@@ -1,6 +1,6 @@
 # StrandCue canonical completion sequence design
 
-**Status:** Proposed for owner review, 25 November 2026. **Authority:** [canonical product specification](2026-10-10-canonical-product-spec.md), later explicit owner decisions, and the owner's 25 November choice of basic wash with exact owned products as the first journey. This document defines the delivery sequence; it does not declare beta readiness or publish guidance.
+**Status:** Approved by the owner, 25 November 2026. **Authority:** [canonical product specification](2026-10-10-canonical-product-spec.md), later explicit owner decisions, and the owner's 25 November choice of basic wash with exact owned products as the first journey. This document defines the delivery sequence; it does not declare beta readiness or publish guidance.
 
 ## Intent and success
 
@@ -42,4 +42,4 @@ Every step has a separate implementation plan and a dated evidence receipt. A fa
 
 Begin Step 0 with read-only reconciliation and a reviewed candidate manifest; prepare the existing basic-wash source material for review in parallel without publishing it. Step 1 needs confirmation of the exact owned shampoo/conditioner labels and two different human content reviewers. Step 3 needs a device/QA owner, real-device access and a feasible recurring backup/restore route. Later sequencing choices from canonical §13, including photo timing, weather opt-in and retailer roles, remain open and are decided before their stage plans. These inputs do not block Step 0.
 
-The [25 November gap map](../../product/canonical-to-current-gap-2026-11-25.md) and [release-closure workstreams](../plans/2026-11-22-release-closure.md) provide the dated starting inventory; neither substitutes for the candidate-specific acceptance ledger.
+The [25 November candidate baseline receipt](../../verification/candidate-baseline-2026-11-25.md) records the starting inventory and dated evidence. The [canonical product specification](2026-10-10-canonical-product-spec.md) defines the requirements for the candidate acceptance ledger.

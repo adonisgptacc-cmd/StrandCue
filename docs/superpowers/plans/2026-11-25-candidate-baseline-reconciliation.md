@@ -39,7 +39,7 @@
 
 **Files:** Create `docs/verification/candidate-baseline-2026-11-25.md`; inspect the eight modified tracked files, all untracked files and their referenced evidence.
 
-**Interfaces:** Produces a table of each path, intended workstream, dependency, verification status and disposition (`include`, `defer`, `needs review`). This table is Task 3's explicit staging allowlist. Do not include secret material or personal account identifiers.
+**Interfaces:** Produces a table of each path, intended workstream, dependency, verification status and disposition (`include`, `defer`, `needs review`). This table is Task 3's explicit staging allowlist for paths from the original dirty checkout. Do not include secret material or personal account identifiers.
 
 - [ ] Capture `git rev-parse HEAD`, `git status --branch --porcelain=v1`, `git ls-files -u`, and `git diff --stat`; record the exact baseline and whether index conflicts exist.
 - [ ] Review each tracked diff and each untracked file; check for secrets/PII before placing its path in the receipt. Group only by demonstrated dependencies (migration correction, callback fallback, Android verifier, product/verification documents).
@@ -59,13 +59,13 @@
 
 ## Task 3: Freeze and verify the candidate
 
-**Files:** Only paths marked `include` and independently reviewed in Task 1; update `docs/verification/candidate-baseline-2026-11-25.md` with final hashes/results. Do not modify product content.
+**Files:** Original dirty checkout paths marked `include` and independently reviewed in Task 1, plus the new `docs/verification/candidate-requirement-ledger-2026-11-25.md` after independent Task 2 review. Update `docs/verification/candidate-baseline-2026-11-25.md` with final hashes and results. Do not modify product content.
 
 **Interfaces:** Produces candidate commit hash, exact file manifest, Node 24 verification result, fresh 86-migration replay/API proof where feasible, and a dated HOLD/ready-for-J-01 verdict. A new Android APK is required before device acceptance, but building/testing that APK belongs to the separate J-01 plan.
 
 - [ ] Run focused tests for each included code group; when a defect is found, add a failing regression, apply the smallest fix, rerun, and request correctness/security review for sensitive changes.
 - [ ] Run `npm run verify` with Node 24 and record each constituent gate. Re-run local migration replay and authenticated Auth/PostgREST/Edge-to-RPC checks using the repository's documented disposable-stack harness; preserve exact commands and exit status in the receipt.
-- [ ] Review `git diff --check`, explicit staged paths, staged diff and secret scan. Stage only Task 1's allowlist, then commit with a conventional message. Record the commit hash; leave deferred work visible and assigned.
+- [ ] Review `git diff --check`, explicit staged paths, staged diff and secret scan. Stage the reviewed include paths from the original checkout, the independently reviewed Task 2 ledger, and the candidate receipt update, then commit with a conventional message. Record the commit hash; leave deferred work visible and assigned.
 - [ ] Recheck the candidate ledger and beta checklist against that hash. Keep beta/public-test status HOLD until reviewed guidance, signed-device J-01 and release gates pass. Publish the next work order for the basic-wash content packet.
 
 ## Handoff

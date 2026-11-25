@@ -6,7 +6,7 @@ The original checkout was on `main` at `4b40d6be8ea1cb218dd5efa45c400a2294b32f44
 
 ## Original checkout staging allowlist
 
-Only rows marked **include** are eligible, subject to independent review and Task 3 verification. Task 2 owns the final wording of the two living documents. Historical receipts retain their original dates. Dispositions apply to the exact local paths reviewed here.
+Original checkout paths are eligible only when marked **include**, independently reviewed and verified in Task 3. Task 2 owns the final wording of the two living documents. The new `docs/verification/candidate-requirement-ledger-2026-11-25.md` is eligible after independent Task 2 review. Historical receipts retain their original dates. Dispositions apply to the exact local paths reviewed here.
 
 | Path | Workstream | Dependency | Verification and disposition |
 | --- | --- | --- | --- |
@@ -21,7 +21,7 @@ Only rows marked **include** are eligible, subject to independent review and Tas
 | `docs/product/canonical-to-current-gap-2026-11-25.md` | Product gap map | Canonical spec, historical ledger and hosted original | **needs review**. Dated work map links to the held hosted original and describes uncommitted source. Reconcile links before staging. |
 | `docs/superpowers/plans/2026-11-22-release-closure.md` | Existing release workstreams | Historical Android, verification and handoff documents | **needs review**. Carry open gates forward without inheriting older proof. Review linked evidence before staging. |
 | `docs/superpowers/plans/2026-11-25-candidate-baseline-reconciliation.md` | Approved Step 0 plan | Completion sequence design | **include** as the plan governing this receipt. |
-| `docs/superpowers/specs/2026-11-25-canonical-completion-sequence-design.md` | Approved completion sequence | Canonical spec and owner-selected first journey | **include** as the governing sequence. Its gap map and release-plan references are pending separate document review. |
+| `docs/superpowers/specs/2026-11-25-canonical-completion-sequence-design.md` | Approved completion sequence | Canonical spec and owner-selected first journey | **include** as the governing sequence. The canonical specification and this receipt supply its product and baseline references. |
 | `docs/verification/android-configured-local-emulator-2026-11-24.md` | Historical configured emulator proof | Configured four-ABI APK at the frozen base | **needs review**. Historical build/sign/install/onboarding proof. Remove local account path information before staging. |
 | `docs/verification/android-current-candidate-build-attempt-2026-11-22.md` | Historical Windows build attempt | Frozen base and Windows native build tools | **defer**. Build HOLD due to native path failures, followed by historical Linux success. |
 | `docs/verification/android-current-candidate-emulator-smoke-2026-11-24.md` | Historical unconfigured emulator proof | Signed two-ABI APK at the frozen base | **defer**. Install and launch passed; missing runtime configuration prevented authenticated proof. |
