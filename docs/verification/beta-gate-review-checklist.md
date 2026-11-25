@@ -7,7 +7,7 @@ and a verdict. One open Sev-1 or one unevidenced row keeps HOLD.
 ## Entrance criteria (all must hold before the review convenes)
 
 - [x] `docs/verification/beta-decisions.md`: all five decisions recorded with decider and date (D1–D4 DECIDED, D5 DEFERRED with date — 2026-09-23/24)
-- [x] `npm run verify`: exit 0 on the release candidate commit (record the hash)
+- [ ] `npm run verify`: **exit 1** on the candidate under Node 24.22.2 — runtime, typecheck, lint, coverage (5,257 passed / 48 skipped), web export and Expo check pass; `audit:control-plane` and `audit:dependencies` are HOLD on review dates that were already past at base `b47a6bc`. Not a gate pass; see the 25 November [candidate baseline receipt](candidate-baseline-2026-11-25.md).
 - [ ] Reconciliation matrix: no row contradicts current evidence
 - [ ] No unresolved Critical or High findings in any lane review (security packet: F1 Low, F2 Medium-accepted pending owner circle — needs Alain sign-off)
 
@@ -15,7 +15,7 @@ and a verdict. One open Sev-1 or one unevidenced row keeps HOLD.
 
 - [ ] Signed Android build on the internal track (build URL + track screenshot) — Plan A written, not executed
 - [x] Real email verification + password recovery, cold and warm starts (device log) — PARTIAL: D3 delivery proven to Gmail (Resend EU, `delivered`); on-device cold/warm recovery pending Plan B/D device runs
-- [ ] Authenticated RLS/API suite green against local Supabase — dated evidence attached, not a passed gate: 2026-11-22 current-main disposable-stack run, 86 migrations and 6 live Auth/PostgREST tests under Node 25.1.0; see the sanitized [25 November candidate baseline receipt](candidate-baseline-2026-11-25.md). Candidate Node 24 rerun pending; hosted isolation remains a separate gate.
+- [ ] Authenticated RLS/API suite green against local Supabase — dated evidence attached, not a passed gate: the 2026-11-22 current-main run used Node 25.1.0; a fresh Node 24.22.2 candidate run on a disposable stack replayed 86 migrations (latest `20261114140000`), passed 6/6 live Auth/PostgREST tests and the Edge-to-RPC harness. Still unchecked: hosted isolation and signed-device acceptance remain separate gates. See the sanitized [25 November candidate baseline receipt](candidate-baseline-2026-11-25.md).
 - [x] Backup/restore rehearsal log showing RPO ≤1h and RTO ≤4h — PARTIAL: RTO 4s proven, restore correctness proven, tombstone reapply + RLS re-validation in log; RPO ≤1h NOT met (no PITR/schedule — F2)
 - [x] Tombstone reapplication + RLS re-validation steps in the rehearsal log — evidenced 2026-09-24 (`{"reapplied": 0}`, 0 unprotected)
 - [ ] Maestro flows green on the device matrix (run output) — Plan B written, not executed

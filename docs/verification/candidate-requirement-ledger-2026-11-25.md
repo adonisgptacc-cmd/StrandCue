@@ -18,6 +18,7 @@ The historical `current-requirement-ledger-2026-11-22.md` is read-only in the or
 - `Cited paths present` — every implementation/test path written for that ID resolves in the candidate source. Path presence is not a test result.
 - `Dated hosted fact 25 Nov` — an environment-level fact from the sanitized receipt (86/86 migrations, authenticated Today RPC HTTP 200, anonymous denied). It is not per-ID or journey acceptance.
 - `Draft only` — artifacts exist but no two-human-reviewed, published content packet is evidenced.
+- `Node 24 suite pass (aggregate)` — the fresh candidate-wide runtime, typecheck, lint, coverage, web export and Expo results are recorded in the receipt. They are not per-ID or journey evidence; a row below moves only when that specific ID or journey has its own qualifying proof.
 - A working mechanism and a released user journey are different things: no component row below closes a J row.
 
 ## Inventory assertions
@@ -39,7 +40,7 @@ The older capability matrix marks EV-01–EV-07 `Partial` (schema, `reviewed-con
 
 - The hosted reconciliation applied all 86 outstanding repository migrations (58 outstanding at the time), latest `20261114140000`, reaching 86/86. This is a dated environment fact, not proof of the 142 IDs.
 - The hosted Today RPC was executable by authenticated callers and unavailable to anonymous callers; an authenticated call returned HTTP 200 and an older configured Android emulator displayed the basic-wash check-in entry. That resolves the observed 404/Today-entry failure but does not complete J-01.
-- Fresh local migration replay, Auth/PostgREST and Edge-to-RPC checks under Node 24 on the candidate remain unverified; hosted owner isolation remains a separate gate.
+- Fresh local migration replay, Auth/PostgREST and Edge-to-RPC checks under Node 24 on the candidate are now recorded in the [25 November candidate baseline receipt](candidate-baseline-2026-11-25.md): 86 migrations, 6/6 live Auth/PostgREST tests and the Edge/RPC harness passed under Node 24.22.2. These remain local mechanism facts, not per-ID or journey acceptance; hosted owner isolation is still a separate gate.
 
 ## Gates that remain open
 
@@ -201,7 +202,7 @@ Journey stages follow the approved design steps (J-01 at R0/R1, J-02–J-04 at R
 
 | Journey | Stage | Current disposition | Local test | Hosted | Reviewed content | Signed device | Unresolved gate | Owner role | Next proof | Source link |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| J-01 First useful plan | R0/R1 | Partial / content blocked | Component paths present; complete-journey test Unverified | Dated hosted fact 25 Nov: Today RPC HTTP 200, anonymous denied, check-in entry on older configured APK — not acceptance | Unverified — no published reviewed packet for this journey | Unverified — no signed-device run on a candidate APK | Human A/B publication; full signed-device run; recovery callback; Node 24/API rerun | Product + Android QA | Reviewed plan from owned facts through execution and completed Cue Check on signed Android | [D] [R] |
+| J-01 First useful plan | R0/R1 | Partial / content blocked | Component paths present; complete-journey test Unverified | Dated hosted fact 25 Nov: Today RPC HTTP 200, anonymous denied, check-in entry on older configured APK — not acceptance | Unverified — no published reviewed packet for this journey | Unverified — no signed-device run on a candidate APK | Human A/B publication; full signed-device run; recovery callback; `npm run verify` exit 1 on two pre-existing review-date HOLDs | Product + Android QA | Reviewed plan from owned facts through execution and completed Cue Check on signed Android | [D] [R] |
 | J-02 Returning wash/styling day | R2 | Partial / content blocked | Component paths present; complete-journey test Unverified | Unverified — no hosted returning-day run | Unverified — no published reviewed packet for this journey | Unverified — no signed-device run on a candidate APK | Reviewed route + signed-device returning-day run | Product + Android QA | Current-context check, eligible route, recorded deviation and optional later check-in on signed Android | [D] [R] |
 | J-03 Treatment programme | R2 | Partial / content blocked | Component paths present; complete-journey test Unverified | Unverified | Unverified — no published reviewed packet for this journey | Unverified — no signed-device run on a candidate APK | Exact reviewed treatment rule + trusted classification | Treatment/content | Exact reviewed treatment, trusted classification, correct due state and interruption rule | [D] [R] |
 | J-04 Learn what works | R2 | Partial | Component paths present; complete-journey test Unverified | Unverified | Unverified — no published reviewed packet for this journey | Unverified — no signed-device run on a candidate APK | Reviewed personal ranking policy + optional photos | Product/engine + media | Eligible comparison, honest personal ranking, later outcome and optional photos; ranking/photos absent | [D] [R] |
