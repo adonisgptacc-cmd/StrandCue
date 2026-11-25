@@ -15,7 +15,7 @@ and a verdict. One open Sev-1 or one unevidenced row keeps HOLD.
 
 - [ ] Signed Android build on the internal track (build URL + track screenshot) — Plan A written, not executed
 - [x] Real email verification + password recovery, cold and warm starts (device log) — PARTIAL: D3 delivery proven to Gmail (Resend EU, `delivered`); on-device cold/warm recovery pending Plan B/D device runs
-- [ ] Authenticated RLS/API suite green against local Supabase (CI or run log)
+- [ ] Authenticated RLS/API suite green against local Supabase — dated evidence attached, not a passed gate: 2026-11-22 current-main disposable-stack run, 86 migrations and 6 live Auth/PostgREST tests under Node 25.1.0; see the sanitized [25 November candidate baseline receipt](candidate-baseline-2026-11-25.md). Candidate Node 24 rerun pending; hosted isolation remains a separate gate.
 - [x] Backup/restore rehearsal log showing RPO ≤1h and RTO ≤4h — PARTIAL: RTO 4s proven, restore correctness proven, tombstone reapply + RLS re-validation in log; RPO ≤1h NOT met (no PITR/schedule — F2)
 - [x] Tombstone reapplication + RLS re-validation steps in the rehearsal log — evidenced 2026-09-24 (`{"reapplied": 0}`, 0 unprotected)
 - [ ] Maestro flows green on the device matrix (run output) — Plan B written, not executed
