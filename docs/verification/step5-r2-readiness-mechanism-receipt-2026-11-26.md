@@ -114,6 +114,15 @@ their failing tests and the green suite rather than a second review of the same 
 
 - Independent correctness review: **NEEDS WORK** on first pass; the single Important finding was
   corrected with three RED→GREEN tests and the integration suites stayed green. No Critical finding.
+- Independent **re-review of commit `46e7d14`** (focused on the Africa/Johannesburg day boundary
+  and the asOf guard): **APPROVED**, no Critical or Important findings. The reviewer verified the
+  SAST formatter's determinism and padding, showed analytically that the UTC-midnight convention
+  and the domain-day semantics agree for all days except the one the helper flags, confirmed the
+  asOf guard and application-selection ordering, and ran 154/154 targeted tests plus the 5262-test
+  suite (48 skipped, exit 0) with clean typecheck and lint. Two non-blocking nits were recorded: a
+  repeated `Date.parse` of the application instant, and a day-precision *application* on the same
+  day as a day-precision wash, which is unreachable in the due-status path because applications
+  selected there are exact and execution-confirmed.
 - Minor findings: (a) the source-local-day comparison was over-broad for the module's UTC-midnight
   convention — resolved by replacing it with the domain-calendar day; the remaining same-domain-day
   cases are genuine ambiguity and correctly fail closed; (b) offset-semantics tests were missing —
@@ -129,6 +138,9 @@ their failing tests and the green suite rather than a second review of the same 
   DEPENDENCY-POLICY-PASS (0 critical, 0 high, reviewed moderates only). Web export succeeded with
   6 web bundles and 3 files. Full log:
   `.superpowers/sdd/2026-11-26-r2-readiness-and-journey-proof/full-verify-final.txt`.
+  A second full `npm run verify` after the re-review and investigations reconfirmed **exit 0** with
+  the same counts (273/8 files, 5262/48 tests, statements 91.21%, METADATA-PASS,
+  DEPENDENCY-POLICY-PASS); log `full-verify-round2.txt` in the same workspace.
 
 ## Requirement IDs covered by this work
 
