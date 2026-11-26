@@ -42,8 +42,8 @@
     "mitigation": "Build patterns remain repository-controlled and CI has bounded jobs. The vulnerable package remains installed.",
     "owner": "StrandCue maintainer",
     "approvedOn": "2026-11-20",
-    "reviewOn": "2026-11-23",
-    "expiresOn": "2026-11-27",
-    "upgradePath": "Update Expo fingerprinting to a version compatible with minimatch 11.0.1 or later, then remove this exception. Recheck by 2026-11-23."
+    "reviewOn": "2026-12-03",
+    "expiresOn": "2026-12-10",
+    "upgradePath": "Update Expo fingerprinting to a version compatible with minimatch 11.0.1 or later, then remove this exception. Recheck by 2026-12-03. Reviewed 2026-11-26: Expo 58.0.26 remains current, @expo/fingerprint 0.21.10 still requires minimatch ^10.2.6, and installed minimatch 10.2.6 is unchanged."
   }
 ]

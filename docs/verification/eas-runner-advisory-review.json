@@ -1,9 +1,9 @@
 {
   "tree": "tools/eas-runner/package.json",
   "lockSha256": "546c8fb284172f47ae7bb3955272e33ddb1e092d591ccbd085da78e91cec6f8f",
-  "reviewedOn": "2026-11-20",
-  "recheckOn": "2026-11-23",
-  "expiresOn": "2026-11-27",
+  "reviewedOn": "2026-11-26",
+  "recheckOn": "2026-12-03",
+  "expiresOn": "2026-12-10",
   "owner": "StrandCue maintainer",
   "audit": {
     "auditReportVersion": 2,
@@ -428,7 +428,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in diff 8.0.3.",
       "compatibility": "EAS pins diff 7.0.0; the patched 8.x major needs upstream API validation.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-03 before the 2026-12-10 expiry. Reviewed 2026-11-26 with the same lock and advisory set; eas-cli 27.11.0 would fix only uuid, not the Expo/oclif/diff/ts-deepmerge ranges."
     },
     {
       "advisoryId": "GHSA-3g3m-2fjr-6pw4",
@@ -448,7 +448,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in glob 14.0.2.",
       "compatibility": "The parent ranges ^13.0.0, ^10.4.2, and ^10.3.10 exclude the patched release.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-03 before the 2026-12-10 expiry. Reviewed 2026-11-26 with the same lock and advisory set; eas-cli 27.11.0 would fix only uuid, not the Expo/oclif/diff/ts-deepmerge ranges."
     },
     {
       "advisoryId": "GHSA-g3hv-75wg-m249",
@@ -470,7 +470,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in minimatch 11.0.1.",
       "compatibility": "Parents request minimatch ^9.0.4 or ^10.2.x; 11.x lies outside those contracts.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-03 before the 2026-12-10 expiry. Reviewed 2026-11-26 with the same lock and advisory set; eas-cli 27.11.0 would fix only uuid, not the Expo/oclif/diff/ts-deepmerge ranges."
     },
     {
       "advisoryId": "GHSA-87mf-gv2c-c62c",
@@ -486,7 +486,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in ts-deepmerge 8.0.0.",
       "compatibility": "EAS pins 6.2.0; 8.x is a major API change requiring upstream validation.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-03 before the 2026-12-10 expiry. Reviewed 2026-11-26 with the same lock and advisory set; eas-cli 27.11.0 would fix only uuid, not the Expo/oclif/diff/ts-deepmerge ranges."
     },
     {
       "advisoryId": "GHSA-w5hq-g745-h8pq",
@@ -506,7 +506,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in uuid 11.1.1.",
       "compatibility": "xcode and Expo tooling require 7.x/8.x; 11.x lies outside their contracts.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-03 before the 2026-12-10 expiry. Reviewed 2026-11-26 with the same lock and advisory set; eas-cli 27.11.0 would fix only uuid, not the Expo/oclif/diff/ts-deepmerge ranges."
     }
   ]
 }

@@ -2,8 +2,8 @@
   {
     "id": "expo-compatible-sdk",
     "source": "node_modules/expo/bundledNativeModules.json",
-    "checked_at": "2026-11-21",
-    "review_after": "2026-11-23",
+    "checked_at": "2026-11-26",
+    "review_after": "2026-12-10",
     "claim": "Installed mobile dependencies agree with the locked versions and installed Expo 58 SDK mapping. Expo install --check and web export passed; no device or native compatibility claim.",
     "evidence": {
       "kind": "installed-expo-sdk",
