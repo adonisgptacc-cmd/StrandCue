@@ -1,0 +1,85 @@
+{
+  "source": "OpenCode Garnier items session, 2026-11-16",
+  "source_session": "ses_e1b17363affe2BHrJO3pXZ0Nfr",
+  "original_attachment_count": 12,
+  "unique_image_count": 9,
+  "byte_duplicate_attachments": [
+    {
+      "attachment_index": 10,
+      "same_as": "image-03.jpeg"
+    },
+    {
+      "attachment_index": 11,
+      "same_as": "image-01.jpeg"
+    },
+    {
+      "attachment_index": 12,
+      "same_as": "image-02.jpeg"
+    }
+  ],
+  "files": [
+    {
+      "attachment_index": 1,
+      "file": "mask-barcode-and-formula-facts.jpeg",
+      "sha256": "d7b2c5b89e4f59535f81e2c7183af61a809d9362e4e6ade1924a4ce0e74d8293",
+      "bytes": 131891,
+      "subject": "mask-barcode-and-formula-facts"
+    },
+    {
+      "attachment_index": 2,
+      "file": "conditioner-barcode.jpeg",
+      "sha256": "776d46d9803ea784ba878af6285271c3071ce1315fa13431b50c808b5144892b",
+      "bytes": 109260,
+      "subject": "conditioner-barcode"
+    },
+    {
+      "attachment_index": 3,
+      "file": "shampoo-front.jpeg",
+      "sha256": "762e8fa37bed071e3611819f544fa86d118342f4f9898c4b086d75dc8e2c033c",
+      "bytes": 120278,
+      "subject": "shampoo-front"
+    },
+    {
+      "attachment_index": 4,
+      "file": "conditioner-front.jpeg",
+      "sha256": "c648143e4b0d285e9fb4cabc46ddfbeafdc53c3c00850dd4fb0a103359e51307",
+      "bytes": 117302,
+      "subject": "conditioner-front"
+    },
+    {
+      "attachment_index": 5,
+      "file": "conditioner-barcode-second-view.jpeg",
+      "sha256": "8b37a9522f739d1e55a580fe26b4a696b3e30ce6bcad20dfc94e6a06feec2a2b",
+      "bytes": 98782,
+      "subject": "conditioner-barcode-second-view"
+    },
+    {
+      "attachment_index": 6,
+      "file": "shelf-labels-and-skus.jpeg",
+      "sha256": "d0124cea7fb89a9c4bcb9e3b70ee48f491db494f5816b11e3651d9f918625fa9",
+      "bytes": 154113,
+      "subject": "shelf-labels-and-skus"
+    },
+    {
+      "attachment_index": 7,
+      "file": "three-products-front.jpeg",
+      "sha256": "09f5687d659592c4e899758abd7f61763631909e137c7ae1008592b669aaf75d",
+      "bytes": 166511,
+      "subject": "three-products-front"
+    },
+    {
+      "attachment_index": 8,
+      "file": "three-products-front-second-view.jpeg",
+      "sha256": "efce76b7fdd64dbd8bfea1437168d2bcb9b170d673173ae2ac4d1f78e1cd64b3",
+      "bytes": 160809,
+      "subject": "three-products-front-second-view"
+    },
+    {
+      "attachment_index": 9,
+      "file": "three-products-barcodes.jpeg",
+      "sha256": "1ae9c4dd343e52a004683c2161a5a9b11fd18dd54b119bf5efe6c4eef658991b",
+      "bytes": 171380,
+      "subject": "three-products-barcodes"
+    }
+  ]
+}
