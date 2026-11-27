@@ -91,3 +91,4 @@ programme rows, events and private receipts deleted).
 Hosted two-owner isolation, a reviewed and published exact treatment rule, signed-device
 accessibility, and wire-level concurrency on the hosted backend remain open gates. Local two-session
 proof does not substitute for any of them. J-03 and beta acceptance stay on HOLD.
+

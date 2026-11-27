@@ -1,6 +1,6 @@
 # Basic-wash source and content review packet — draft
 
-**Prepared:** 26 November 2026. **Status:** Research draft for Human A/B; no claim, capability, rule or product version is approved for publication. **Scope:** a shampoo-then-conditioner wash using exact Garnier Banana 350 ml versions; the 400 ml mask is excluded.
+**Prepared:** 26 November 2026. **Status:** Owner-directed HOLD on Human A/B review, publication and release decision; no claim, capability, rule or product version is approved for publication. The recovered photographs and provenance remain archived. Coding may continue with synthetic test fixtures; resume this packet only on a later owner instruction. **Scope:** a shampoo-then-conditioner wash using exact Garnier Banana 350 ml versions; the 400 ml mask is excluded.
 
 ## Evidence and version candidates
 
