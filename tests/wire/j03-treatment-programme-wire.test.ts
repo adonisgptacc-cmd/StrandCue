@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Client as PgClient } from 'pg';
 import { createHash } from 'crypto';
@@ -14,26 +13,26 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
   const publishableKey = config?.publishableKey ?? '';
   const secretKey = config?.secretKey ?? '';
   const suffix = crypto.randomUUID().replaceAll('-', '').slice(0, 8);
-  const password = 'Local-only-' + suffix + '-Aa1!';
+  const password = `Local-only-${suffix}-Aa1!`;
 
   const options = () => ({
     auth: { persistSession: false, autoRefreshToken: false },
     global: { fetch: createLocalSupabaseFetch(url) },
   });
 
-  let admin: any;
+  let admin: SupabaseClient;
   let pg: PgClient;
   let userA: SupabaseClient;
   let userB: SupabaseClient;
   let userAId: string;
+  let userBId: string;
   let ruleId: string;
   let productId: string;
   let productVersionId: string;
   let programmeId: string;
-  let artefactId: string;
 
   const createUser = async (label: string) => {
-    const email = 'strandcue-j03-' + label + '-' + suffix + '@example.test';
+    const email = `strandcue-j03-${label}-${suffix}@example.test`;
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
@@ -54,18 +53,19 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
 
     admin = createClient(url, secretKey, options()) as SupabaseClient;
 
-    pg = new PgClient({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' });
+    pg = new PgClient({
+      connectionString: 'postgresql://postgres:postgres@127.0.0.1:55322/postgres',
+    });
     await pg.connect();
 
     const brandId = crypto.randomUUID();
     productId = crypto.randomUUID();
     productVersionId = crypto.randomUUID();
     ruleId = 'j03-rule-' + suffix;
-    artefactId = 'j03-artifact-' + suffix;
 
     await pg.query(
       "INSERT INTO public.brands(id, name) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-      [brandId, 'J03 Fixture Brand ' + suffix]
+      [brandId, `J03 Fixture Brand ${suffix}`]
     );
     await pg.query(
       "INSERT INTO public.products(id, brand_id, name, category, market) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING",
@@ -80,6 +80,8 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
       [productVersionId, 'j03-fixture-verifier', ['identity'], 'verified', 'synthetic fixture']
     );
 
+    ruleId = 'j03-rule-' + suffix;
+    const artefactId = 'j03-artifact-' + suffix;
     const rule = {
       ruleId,
       ruleVersion: '1',
@@ -92,6 +94,7 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
       resumptionRule: { ruleId: 'resume-fixture', ruleVersion: '1', policy: 'resume_from_pause' },
     };
     const ruleJson = JSON.stringify(rule);
+    const contentDigest = 'sha256:' + createHash('sha256').update(ruleJson).digest('hex');
     await pg.query(
       `INSERT INTO strandcue_private.programme_rule_publications(artifact_id, artifact_version, content_digest, rule, state, authored_by, reviewed_by, reviewed_at, published_at)
        SELECT $1, $2, 'sha256:' || encode(sha256(convert_to(r::text, 'UTF8')), 'hex'), r, $3, $4, $5, $6, $7
@@ -104,6 +107,7 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
     userA = a.client;
     userAId = a.id;
     userB = b.client;
+    userBId = b.id;
 
     for (const [client, username] of [[userA, 'j03_a_' + suffix], [userB, 'j03_b_' + suffix]]) {
       const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true });
@@ -112,7 +116,6 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
 
     programmeId = crypto.randomUUID();
     const operationId = crypto.randomUUID();
-    // @ts-ignore
     await pg.query(
       `INSERT INTO public.treatment_programmes(enrolment_id, user_id, product_id, product_version_id, rule_id, rule_version, artifact_id, artifact_version, content_digest, start_precision, start_value, status, revision, created_at, updated_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'exact', $10, 'active', 1, $11, $11) ON CONFLICT DO NOTHING`,
@@ -150,6 +153,11 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
       const result = await admin.auth.admin.deleteUser(user.id);
       if (result.error) console.warn('Cleanup warning:', result.error);
     }
+  });
+
+  const opts = () => ({
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: createLocalSupabaseFetch(url) },
   });
 
   describe('J-03 wire-level: owner isolation and programme lifecycle', () => {
@@ -210,22 +218,103 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
       expect(detail.data).toMatchObject({ revision: 1, status: 'active' });
     });
 
+    it('unknown product cannot acquire executable programme state', async () => {
+      await userA.rpc('change_programme', {
+        p_operation_id: crypto.randomUUID(),
+        p_enrolment_id: programmeId,
+        p_expected_revision: 1,
+        p_command: { kind: 'abandon' },
+      });
+
+      const unknownVersionId = crypto.randomUUID();
+      await pg.query(
+        `INSERT INTO public.product_versions(id, product_id, variant, market, structured_directions, lifecycle) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+        [unknownVersionId, productId, 'Unknown Variant', 'ZA', '{}', 'active']
+      );
+
+      const operationId = crypto.randomUUID();
+      const enrol = await userA.rpc('enrol_programme', {
+        p_operation_id: operationId,
+        p_product_id: productId,
+        p_product_version_id: unknownVersionId,
+        p_rule_id: ruleId,
+        p_rule_version: '1',
+        p_start_date: { precision: 'exact', value: '2026-11-01T08:00:00.000Z' },
+        p_selected_application_event_id: null,
+      });
+      expect(enrol.error).toMatchObject({ code: /42501|22023/ });
+      expect(enrol.error?.message).toMatch(/product-unverified|product-mismatch/i);
+    });
+
+    it('draft rule cannot be used for enrolment', async () => {
+      await userA.rpc('change_programme', {
+        p_operation_id: crypto.randomUUID(),
+        p_enrolment_id: programmeId,
+        p_expected_revision: 1,
+        p_command: { kind: 'abandon' },
+      });
+
+      const draftRuleId = `draft-rule-${suffix}`;
+      const draftArtifactId = `draft-artifact-${suffix}`;
+      const draftRule = {
+        ruleId: draftRuleId,
+        ruleVersion: '1',
+        productId,
+        productVersionId,
+        unit: 'wash',
+        applicationWashCounts: false,
+        range: { minimum: 2, maximum: 4 },
+        transitionPolicy: { initialPhaseLimit: 1, reassessmentThreshold: 3, maintenanceThreshold: 5 },
+      };
+      const draftRuleJson = JSON.stringify(draftRule);
+      await pg.query(
+        `INSERT INTO strandcue_private.programme_rule_publications(artifact_id, artifact_version, content_digest, rule, state, authored_by, reviewed_by, reviewed_at, published_at)
+         SELECT $1, $2, 'sha256:' || encode(sha256(convert_to(r::text, 'UTF8')), 'hex'), r, $3, $4, $5, $6, $7
+         FROM (SELECT $8::jsonb r) x ON CONFLICT DO NOTHING`,
+        [draftArtifactId, '1', 'draft', 'J03 Draft Author', 'J03 Draft Reviewer', new Date().toISOString(), null, draftRuleJson]
+      );
+
+      const operationId = crypto.randomUUID();
+      const enrol = await userA.rpc('enrol_programme', {
+        p_operation_id: operationId,
+        p_product_id: productId,
+        p_product_version_id: productVersionId,
+        p_rule_id: draftRuleId,
+        p_rule_version: '1',
+        p_start_date: { precision: 'exact', value: '2026-11-01T08:00:00.000Z' },
+        p_selected_application_event_id: null,
+      });
+      expect(enrol.error).toMatchObject({ code: /42501|22023/ });
+      expect(enrol.error?.message).toMatch(/rule-content-pending|rule-publication-mismatch/i);
+    });
+
     it('owner A can list only their own programmes', async () => {
+      // Enrol a new programme via RPC to verify the list path
+      const enrol = await userA.rpc('enrol_programme', {
+        p_operation_id: crypto.randomUUID(),
+        p_product_id: productId,
+        p_product_version_id: productVersionId,
+        p_rule_id: ruleId,
+        p_rule_version: '1',
+        p_start_date: { precision: 'exact', value: '2026-11-02T08:00:00.000Z' },
+        p_selected_application_event_id: null,
+      });
+      expect(enrol.error).toBeNull();
+      const { data: enrolment } = enrol.data as { enrolmentId: string };
+
       const listA = await userA.rpc('list_programmes', { p_limit: 10, p_cursor: null });
       expect(listA.error).toBeNull();
       expect(listA.data).toBeDefined();
       const dataA = listA.data;
-      const headsA = Array.isArray(dataA) ? dataA : dataA.heads ?? [];
-      if (headsA.length > 0) {
-        for (const prog of headsA) {
-          expect(prog).toMatchObject({ userId: userAId });
-        }
+      const headsA = Array.isArray(dataA) ? dataA : listA.data.heads ?? [];
+      for (const prog of headsA) {
+        expect(prog).toMatchObject({ userId: userAId });
       }
 
       const listB = await userB.rpc('list_programmes', { p_limit: 10, p_cursor: null });
       expect(listB.error).toBeNull();
       const dataB = listB.data;
-      const headsB = Array.isArray(dataB) ? dataB : dataB.heads ?? [];
+      const headsB = Array.isArray(dataB) ? dataB : listB.data.heads ?? [];
       expect(headsB.length).toEqual(0);
     });
   });
