@@ -4,7 +4,7 @@
 
 **Goal:** Implement deterministic Routine Audit (RA-01..RA-06) and person/goal/version/market-specific product comparison using only owned products, existing rule DSL, and synthetic fixtures — no reviewed product facts or catalogue lookup required for the first coding slice.
 
-**Architecture:** Pure domain module `packages/domain/src/routine-audit/` consuming `PreparedInput` from the guidance pipeline, reusing existing rule DSL and `RecommendationAudit` types, producing audit outcomes with traceability to exact facts/rules. First slice is fail-closed when exact reviewed product facts/rules are missing; synthetic fixtures prove mechanics only.
+**Architecture:** Pure domain module `packages/domain/src/routine-audit/` consuming `PreparedGuidanceInput` from the guidance pipeline, reusing existing rule DSL and `RecommendationAudit` types, producing audit outcomes with traceability to exact facts/rules. First slice is fail-closed when exact reviewed product facts/rules are missing; synthetic fixtures prove mechanics only.
 
 **Tech Stack:** TypeScript, Zod, Vitest. No new dependencies.
 
@@ -23,7 +23,7 @@
 
 - Audit outcomes map exactly to RA-01 enum: `keep`, `use_less_often`, `change_order`, `functional_duplicate`, `unsupported_combination`, `missing_prerequisite`, `missing_category`, `no_purchase_needed`, `insufficient_verified_information`.
 - Every outcome carries traceability to exact facts/rules (RA-02).
-- Comparison is person-, goal-, version-, market-specific (RA-03) — uses `PreparedInput` context.
+- Comparison is person-, goal-, version-, market-specific (RA-03) — uses `PreparedGuidanceInput` context.
 - Comparison distinguishes verified directions, evidence, formulation inference, community outcomes, personal outcomes, price, availability (RA-04) — via existing engine types.
 - No universal product score or unsupported precise fit percentage (RA-05).
 - Owned option explicitly preferred when equally feasible (RA-06).
@@ -39,11 +39,11 @@
 
 **Interfaces:**
 - `RoutineAuditOutcome` Zod schema: discriminated union of the 9 outcome kinds with payloads.
-- `RoutineAuditInput` Zod schema: subset of `PreparedInput` needed for audit (Passport baseline, available Shelf products with owner facts, available Tools, goal, time available, current condition snapshot).
+- `RoutineAuditInput` Zod schema: subset of `PreparedGuidanceInput` needed for audit (Passport baseline, available Shelf products with owner facts, available Tools, goal, time available, current condition snapshot).
 - `RoutineAuditResult` Zod schema: array of `RoutineAuditOutcome` plus summary (counts per outcome kind, `no_purchase_needed` boolean).
-- `RoutineAuditRuleEffect` type: maps existing `RuleEffect` to audit outcome kinds.
+- `RoutineAuditRuleEffect` type: maps existing `RecommendationEffect` kinds to audit outcome kinds. Not every `RecommendationEffect` maps to an audit outcome; only those that carry verifiable rule provenance for an owned product's role in the routine.
 
-- [ ] **Step 1: Write failing contract tests.** Assert outcome enum completeness, payload shapes, traceability fields (`ruleId`, `factPath`, `productId`), fail-closed behavior when required facts missing.
+- [ ] **Step 1: Write failing contract tests.** Assert outcome enum completeness (9 kinds), payload shapes, traceability fields (`ruleId`, `factPath`, `productId`), fail-closed behavior when required facts missing.
 - [ ] **Step 2: Run focused tests and confirm failure.** `npm test -- packages/domain/src/routine-audit/types.test.ts`. Expected: FAIL because types don't exist.
 - [ ] **Step 3: Implement contracts.** Add Zod schemas and types. Export from domain index.
 - [ ] **Step 4: Run focused tests.** Expected: PASS.
@@ -60,17 +60,17 @@
 
 **Interfaces:**
 - `evaluateRoutineAudit(input: RoutineAuditInput): RoutineAuditResult` — pure function, no side effects, injected `now` not needed (uses input timestamp).
-- Rules mapping: reuses existing `RuleEffect` kinds (`require`, `exclude`, `order_before`, `order_after`, `wait`, `rinse`, `frequency`, `activation`, `heat_restriction`, `advisory_preference`) to derive audit outcomes.
-- For each owned product: check if it satisfies a `require` for the goal, conflicts with `exclude`, has ordering constraints, has verified directions, has evidence, has personal outcomes, has price/availability.
+- Rules mapping: reuses existing `RecommendationEffect` kinds (`require_capability`, `exclude_capability`, `order_before`, `order_after`, `wait`, `rinse`, `frequency`, `activation`, `heat_restriction`, `prefer_capability`, `assessed_heat_action`) to derive audit outcomes. Only effects that produce verifiable conclusions about an owned product's role map to outcomes.
+- For each owned product: check if it satisfies a `require_capability` for the goal, conflicts with `exclude_capability`, has ordering constraints, has verified directions, has evidence, has personal outcomes, has price/availability.
 - `functional_duplicate` when two products have identical verified directions/claims for the goal.
 - `missing_prerequisite` when a required companion product/category is absent.
 - `missing_category` when no product covers a required routine step category.
 - `no_purchase_needed` when all required categories are covered by owned products with verified directions.
 - `insufficient_verified_information` when any required fact is missing/unverified (fail-closed).
 
-- [ ] **Step 1: Write failing evaluator tests.** Use synthetic fixtures (minimal `PreparedInput` with 2-3 owned products, synthetic rule IDs). Assert each outcome kind is produced correctly, traceability fields populated, fail-closed triggers on missing facts.
+- [ ] **Step 1: Write failing evaluator tests.** Use synthetic fixtures (minimal `PreparedGuidanceInput` with 2-3 owned products, synthetic rule IDs). Assert each outcome kind is produced correctly, traceability fields populated, fail-closed triggers on missing facts.
 - [ ] **Step 2: Run focused tests and confirm failure.** Expected: FAIL because evaluator doesn't exist.
-- [ ] **Step 3: Implement evaluator.** Pure TypeScript, no I/O, deterministic. Reuse `PreparedInput` types from `packages/domain/src/guidance/prepared-input.ts`.
+- [ ] **Step 3: Implement evaluator.** Pure TypeScript, no I/O, deterministic. Reuse `PreparedGuidanceInput` types from `packages/domain/src/guidance/prepared-input.ts`.
 - [ ] **Step 4: Run focused tests.** Expected: PASS.
 - [ ] **Step 5: Commit.** `feat: implement routine audit evaluator`
 
@@ -84,7 +84,7 @@
 - Create: `tests/domain/guidance/routine-audit-integration.test.ts`
 
 **Interfaces:**
-- Audit runs after protocol generation, uses same `PreparedInput`.
+- Audit runs after protocol generation, uses same `PreparedGuidanceInput`.
 - Output included in guidance result as `routineAudit?: RoutineAuditResult` (advisory, does not change protocol).
 - When `no_purchase_needed` is true, include explicit copy in Today preview (reuses P-02 "Owned first" principle).
 
@@ -149,7 +149,7 @@
 
 ## Synthetic fixture requirements (for all tests)
 
-- Minimal `PreparedInput` with:
+- Minimal `PreparedGuidanceInput` with:
   - Passport: pattern `curly`, diameter `medium`, density `high`, goal `frizz_control`
   - Shelf: 2-3 owned products with `confirmed: true`, `directions`, `claims`, `frequency`, `order`, `wait`, `rinse`, `incompatibilities`, `evidence` (some verified, some missing)
   - Tools: 1-2 owned tools with settings
