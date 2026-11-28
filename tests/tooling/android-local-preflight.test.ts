@@ -12,25 +12,6 @@ import {
 
 const SCRATCH_PATH = 'C:\\scb\\build-d8c2818';
 
-function isValidAndroidPreflightEnvironment(): boolean {
-  if (!existsSync(SCRATCH_PATH)) return false;
-  try {
-    const stat = statSync(SCRATCH_PATH);
-    if (!stat.isDirectory()) return false;
-  } catch {
-    return false;
-  }
-  // Check if it's a git repository with the required commit
-  const gitDir = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true });
-  if (gitDir.status !== 0) return false;
-  const head = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
-  if (head.status !== 0 || head.stdout.trim() !== REQUIRED_SOURCE_SHA) return false;
-  return true;
-}
-
-const environmentAvailable = isValidAndroidPreflightEnvironment();
-const describePreflight = environmentAvailable ? describe : describe.skip;
-
 const ready = () => ({
   sourceSha: REQUIRED_SOURCE_SHA,
   sourceIsCommit: true,
@@ -44,7 +25,7 @@ const ready = () => ({
   availableDiskBytes: 80 * 1024 ** 3,
 } as const);
 
-describePreflight('Android local build preflight', () => {
+describe('Android local build preflight — unit tests', () => {
   it('is included in the standard per-file 80% coverage gate', () => {
     const path = 'scripts/android-local-preflight.ts';
     const coverage = config.test?.coverage;
@@ -218,7 +199,27 @@ describePreflight('Android local build preflight', () => {
       write.mockRestore();
     }
   });
+});
 
+function isValidAndroidPreflightEnvironment(): boolean {
+  if (!existsSync(SCRATCH_PATH)) return false;
+  try {
+    const stat = statSync(SCRATCH_PATH);
+    if (!stat.isDirectory()) return false;
+  } catch {
+    return false;
+  }
+  const gitDir = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true });
+  if (gitDir.status !== 0) return false;
+  const head = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  if (head.status !== 0 || head.stdout.trim() !== REQUIRED_SOURCE_SHA) return false;
+  return true;
+}
+
+const environmentAvailable = isValidAndroidPreflightEnvironment();
+const describeIntegration = environmentAvailable ? describe : describe.skip;
+
+describeIntegration('Android local build preflight — integration test', () => {
   it('uses the real local probes without exposing command output', () => {
     const facts = gatherAndroidLocalPreflight(ready().scratchPath);
     expect(facts.sourceSha).toBe(REQUIRED_SOURCE_SHA);
