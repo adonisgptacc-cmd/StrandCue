@@ -237,6 +237,7 @@ async function main() {
   const startResult = run('npx', ['supabase', 'start'], {
     cwd: supabaseWorkDir,
     env: { ...process.env, SUPABASE_CLI_TELEMETRY: '0' },
+    silent: true,
   });
   if (startResult.code !== 0) {
     recordStep('supabase-start', false, { code: startResult.code });
@@ -248,7 +249,13 @@ async function main() {
   // 5. Wait for API and DB readiness.
   log('LAUNCHER', 'Waiting for API and DB readiness...');
   const apiUrl = `http://127.0.0.1:${ports.api}`;
-  const dbUrl = `postgresql://postgres:postgres@127.0.0.1:${ports.db}/postgres`;
+  const dbUrlMatch = startResult.stdout.match(/DB_URL":"([^"]+)"/);
+  if (!dbUrlMatch) {
+    recordStep('parse-credentials', false);
+    await cleanup(supabaseWorkDir, projectId, workDir);
+    process.exit(1);
+  }
+  const dbUrl = dbUrlMatch[1];
   const apiReady = await waitForPort(ports.api);
   const dbReady = await waitForPort(ports.db);
   if (!apiReady || !dbReady) {
@@ -266,7 +273,7 @@ async function main() {
   const migrationCheck = `
 import pkg from 'pg';
 const { Client } = pkg;
-const c = new Client({ connectionString: '${dbUrl.replace(/'/g, "\\'")}' });
+const c = new Client({ connectionString: process.env.STRANDCUE_LOCAL_DB_URL });
 await c.connect();
 const q = async (s) => (await c.query(s)).rows;
 // Collect distinct migration IDs from Supabase migration tracking tables.
@@ -291,7 +298,7 @@ process.exit(0);
   writeFileSync(migScriptPath, migrationCheck);
   const migResult = run('node', [migScriptPath], {
     cwd: REPO_ROOT,
-    env: { ...process.env },
+    env: { ...process.env, STRANDCUE_LOCAL_DB_URL: dbUrl },
   });
   try { rmSync(migScriptPath); } catch {}
   if (migResult.code !== 0) {
@@ -353,7 +360,7 @@ process.exit(0);
   const residualCheck = `
 import pkg from 'pg';
 const { Client } = pkg;
-const c = new Client({ connectionString: '${dbUrl.replace(/'/g, "\\'")}' });
+const c = new Client({ connectionString: process.env.STRANDCUE_LOCAL_DB_URL });
 await c.connect();
 const q = async (s) => (await c.query(s)).rows;
 const tables = [
@@ -379,7 +386,7 @@ process.exit(residual > 0 ? 1 : 0);
   writeFileSync(residScriptPath, residualCheck);
   const residResult = run('node', [residScriptPath], {
     cwd: REPO_ROOT,
-    env: { ...process.env },
+    env: { ...process.env, STRANDCUE_LOCAL_DB_URL: dbUrl },
   });
   try { rmSync(residScriptPath); } catch {}
   const cleanupOk = residResult.code === 0;
