@@ -1,0 +1,81 @@
+{
+  "runId": "wire-760cec19",
+  "projectId": "strandcue-wire-760cec19",
+  "startedAt": "2026-11-28T08:31:11.988Z",
+  "finishedAt": "2026-11-28T08:34:03.481Z",
+  "nodeVersion": "v24.22.3",
+  "migrations": {
+    "appliedCount": 191,
+    "expectedCount": 86,
+    "appliedEqualsExpected": false
+  },
+  "tests": {
+    "passed": true,
+    "testCount": "9",
+    "code": 0
+  },
+  "cleanup": {
+    "residualCheckPassed": true
+  },
+  "teardown": {
+    "containersGone": true,
+    "portsFree": true
+  },
+  "steps": [
+    {
+      "name": "node-version",
+      "ok": true,
+      "at": "2026-11-28T08:31:11.988Z"
+    },
+    {
+      "name": "copy-supabase",
+      "ok": true,
+      "at": "2026-11-28T08:31:12.236Z"
+    },
+    {
+      "name": "port-check",
+      "ok": true,
+      "at": "2026-11-28T08:31:12.739Z"
+    },
+    {
+      "name": "write-config",
+      "ok": true,
+      "at": "2026-11-28T08:31:12.752Z"
+    },
+    {
+      "name": "supabase-start",
+      "ok": true,
+      "at": "2026-11-28T08:31:58.668Z"
+    },
+    {
+      "name": "wait-ready",
+      "ok": true,
+      "at": "2026-11-28T08:31:59.363Z"
+    },
+    {
+      "name": "verify-migrations",
+      "ok": true,
+      "at": "2026-11-28T08:31:59.522Z"
+    },
+    {
+      "name": "wire-test",
+      "ok": true,
+      "at": "2026-11-28T08:32:02.369Z"
+    },
+    {
+      "name": "verify-cleanup",
+      "ok": true,
+      "at": "2026-11-28T08:32:02.510Z"
+    },
+    {
+      "name": "stop-stack",
+      "ok": true,
+      "at": "2026-11-28T08:32:07.628Z"
+    },
+    {
+      "name": "verify-teardown",
+      "ok": true,
+      "at": "2026-11-28T08:34:03.481Z"
+    }
+  ]
+}
