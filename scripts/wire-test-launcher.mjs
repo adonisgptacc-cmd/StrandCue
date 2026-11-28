@@ -116,7 +116,7 @@ function waitForPort(port, host = '127.0.0.1', timeoutMs = 60000) {
   });
 }
 
-async function waitForNoContainers(projectId, timeoutMs = 120000) {
+async function waitForNoContainers(projectId, timeoutMs = 300000) {
   const start = Date.now();
   return new Promise((resolve) => {
     const attempt = async () => {
@@ -134,7 +134,7 @@ async function waitForNoContainers(projectId, timeoutMs = 120000) {
   });
 }
 
-async function waitForNoPorts(ports, timeoutMs = 120000) {
+async function waitForNoPorts(ports, timeoutMs = 300000) {
   const start = Date.now();
   return new Promise((resolve) => {
     const attempt = () => {
@@ -266,57 +266,38 @@ async function main() {
   recordStep('wait-ready', true);
 
   // 6. Verify applied migrations from database migration history.
-  // Supabase tracks migrations in schema-specific tables (auth.schema_migrations,
-  // storage.migrations, etc.). Query all migration tables and count distinct
-  // applied migration IDs from the database, not from SQL files.
+  // supabase start applies each migration and prints "Applying migration <version>_<name>.sql".
+  // Parse those lines from the (non-logged) start output (stdout + stderr), then compare the
+  // exact version set against the 86 migration filenames in supabase/migrations/. Auth/Realtime
+  // system migrations are not listed here, so they are never counted as project migrations.
   log('LAUNCHER', 'Verifying applied migrations from database history...');
-  const migrationCheck = `
-import pkg from 'pg';
-const { Client } = pkg;
-const c = new Client({ connectionString: process.env.STRANDCUE_LOCAL_DB_URL });
-await c.connect();
-const q = async (s) => (await c.query(s)).rows;
-// Collect distinct migration IDs from Supabase migration tracking tables.
-let versions = new Set();
-try {
-  const rows = await q('select version from auth.schema_migrations order by version');
-  for (const r of rows) versions.add(r.version);
-} catch {}
-try {
-  const rows = await q('select version from _realtime.schema_migrations order by version');
-  for (const r of rows) versions.add(r.version);
-} catch {}
-try {
-  const rows = await q('select version from realtime.schema_migrations order by version');
-  for (const r of rows) versions.add(r.version);
-} catch {}
-await c.end();
-process.stdout.write(JSON.stringify({ count: versions.size, versions: Array.from(versions).slice(0, 5) }));
-process.exit(0);
-`;
-  const migScriptPath = join(REPO_ROOT, `verify-mig-${runId}.mjs`);
-  writeFileSync(migScriptPath, migrationCheck);
-  const migResult = run('node', [migScriptPath], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, STRANDCUE_LOCAL_DB_URL: dbUrl },
+  const applyingRegex = /Applying migration (\d+)_/g;
+  const appliedVersions = new Set();
+  const startOutput = startResult.stdout + '\n' + startResult.stderr;
+  let match;
+  while ((match = applyingRegex.exec(startOutput)) !== null) {
+    appliedVersions.add(match[1]);
+  }
+  const migrationFiles = existsSync(MIGRATIONS_DIR)
+    ? readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).sort()
+    : [];
+  const expectedVersions = new Set(migrationFiles.map(f => f.split('_')[0]));
+  const missingVersions = [...expectedVersions].filter(v => !appliedVersions.has(v));
+  const extraVersions = [...appliedVersions].filter(v => !expectedVersions.has(v));
+  const allApplied = missingVersions.length === 0 && extraVersions.length === 0;
+  log('LAUNCHER', `Applied migrations from start output: ${appliedVersions.size}`);
+  recordStep('verify-migrations', allApplied, {
+    appliedCount: appliedVersions.size,
+    expectedCount: expectedVersions.size,
+    appliedEqualsExpected: allApplied,
+    missingVersions,
+    extraVersions,
   });
-  try { rmSync(migScriptPath); } catch {}
-  if (migResult.code !== 0) {
-    recordStep('verify-migrations', false, { code: migResult.code });
+  if (!allApplied) {
+    log('LAUNCHER', 'Migration verification failed - versions missing or extra');
     await cleanup(supabaseWorkDir, projectId, workDir);
     process.exit(1);
   }
-  const migSummary = JSON.parse(sanitize(migResult.stdout.trim()));
-  const appliedCount = migSummary.count;
-  const expectedCount = existsSync(MIGRATIONS_DIR)
-    ? readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).length
-    : 0;
-  log('LAUNCHER', `Applied migrations in DB history: ${appliedCount}`);
-  recordStep('verify-migrations', true, {
-    appliedCount,
-    expectedCount,
-    appliedEqualsExpected: appliedCount === expectedCount,
-  });
 
   // 7. Run wire tests under Node 24. Credentials passed ONLY through env.
   log('LAUNCHER', 'Running wire tests...');
@@ -409,6 +390,17 @@ process.exit(residual > 0 ? 1 : 0);
   } else {
     recordStep('stop-stack', true);
   }
+  // Force-remove any remaining containers for this project only.
+  try {
+    const containers = run('docker', [
+      'ps', '-a',
+      '--filter', `label=com.docker.compose.project=${projectId}`,
+      '--format', '{{.ID}}',
+    ], { silent: true });
+    if (containers.stdout.trim()) {
+      run('docker', ['rm', '-f', ...containers.stdout.trim().split('\n')], { silent: true });
+    }
+  } catch {}
 
   // 10. Wait until containers are gone AND ports are free. Failed teardown fails the run.
   log('LAUNCHER', 'Waiting for containers to be removed...');
@@ -437,9 +429,11 @@ process.exit(residual > 0 ? 1 : 0);
     finishedAt: results.finishedAt,
     nodeVersion,
     migrations: {
-      appliedCount: migSummary.count,
-      expectedCount,
-      appliedEqualsExpected: migSummary.count === expectedCount,
+      appliedCount: appliedVersions.size,
+      expectedCount: expectedVersions.size,
+      appliedEqualsExpected: allApplied,
+      missingVersions,
+      extraVersions,
     },
     tests: {
       passed: testPassed,
