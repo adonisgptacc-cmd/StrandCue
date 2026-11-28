@@ -23,6 +23,19 @@
     "containersGone": true,
     "portsFree": true
   },
+  "reviews": {
+    "correctness": {
+      "verdict": "PASS",
+      "areas": 9,
+      "allAreasPass": true
+    },
+    "dbSecurity": {
+      "verdict": "PASS",
+      "areas": 7,
+      "allAreasPass": true
+    }
+  },
+  "verifyExitCode": 0,
   "steps": [
     {
       "name": "node-version",
