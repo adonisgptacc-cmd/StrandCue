@@ -5,14 +5,24 @@
  * Consumes PreparedGuidanceInput + ReviewedGuidanceBundle from the guidance
  * pipeline and produces audit outcomes with exact fact/rule provenance.
  * Actionable outcomes require non-null provenance matching their claim.
+ * Contextual validation: every outcome must be traceable to a published bundle,
+ * exact owned version, and specific published rule/fact/evidence IDs it cites.
+ * A null, draft or withdrawn bundle permits ONLY insufficient_verified_information.
  */
 
 import { z } from 'zod';
 import type { FactValue } from '../recommendations/types.ts';
-import { FactValueSchema } from '../recommendations/schemas.ts';
 import type { PreparedGuidanceInput } from '../guidance/types.ts';
 import type { ReviewedGuidanceBundle } from '../guidance/types.ts';
+import type { ReviewedCapabilityEntry } from '../guidance/types.ts';
 import type { RecommendationRule } from '../recommendations/types.ts';
+import { FactValueSchema } from '../recommendations/schemas.ts';
+import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
+
+/**
+ * Re-export FactValueSchema for consumers of this module.
+ */
+export { FactValueSchema } from '../recommendations/schemas.ts';
 
 /**
  * The nine canonical audit outcome kinds from RA-01.
@@ -44,20 +54,13 @@ export const AuditProvenanceSchema = z.object({
   ruleVersionId: z.string().nullable(),
   /** The fact path/key in the input that contributed (e.g., "passport.facts.pattern"). */
   factPath: z.string().nullable(),
-  /** The product ID this outcome relates to, if applicable. */
-  productId: z.string().nullable(),
-  /** The product version ID, if applicable. */
-  productVersionId: z.string().nullable(),
+  /** The ownerItemId this outcome relates to (the owner's shelf record). */
+  ownerItemId: z.string().nullable(),
+  /** The product version ID from the reviewed bundle, if applicable. */
+  versionId: z.string().nullable(),
 });
 
 export type AuditProvenance = z.infer<typeof AuditProvenanceSchema>;
-
-/**
- * Validated FactValue: string | number | boolean | null.
- * Replaces z.custom<FactValue>() with runtime validation.
- * Imported from recommendations/schemas.ts for consistency.
- */
-export { FactValueSchema } from '../recommendations/schemas.ts';
 
 /**
  * Payload for the `keep` outcome.
@@ -68,8 +71,8 @@ export { FactValueSchema } from '../recommendations/schemas.ts';
  */
 export const KeepOutcomeSchema = z.object({
   kind: z.literal('keep'),
-  productId: z.string(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string(),
+  versionId: z.string().nullable(),
   productName: z.string(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null || p.factPath !== null,
@@ -86,8 +89,8 @@ export const KeepOutcomeSchema = z.object({
  */
 export const UseLessOftenOutcomeSchema = z.object({
   kind: z.literal('use_less_often'),
-  productId: z.string(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string(),
+  versionId: z.string().nullable(),
   productName: z.string(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null,
@@ -105,8 +108,8 @@ export const UseLessOftenOutcomeSchema = z.object({
  */
 export const ChangeOrderOutcomeSchema = z.object({
   kind: z.literal('change_order'),
-  productId: z.string(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string(),
+  versionId: z.string().nullable(),
   productName: z.string(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null,
@@ -127,13 +130,13 @@ export const ChangeOrderOutcomeSchema = z.object({
  */
 export const FunctionalDuplicateOutcomeSchema = z.object({
   kind: z.literal('functional_duplicate'),
-  productId: z.string(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string(),
+  versionId: z.string().nullable(),
   productName: z.string(),
   /** The other product(s) that duplicate this one's function. Must be non-empty. */
   duplicates: z.array(z.object({
-    productId: z.string(),
-    productVersionId: z.string().nullable(),
+    ownerItemId: z.string(),
+    versionId: z.string().nullable(),
     productName: z.string(),
   })).min(1),
   provenance: AuditProvenanceSchema.refine(
@@ -152,16 +155,16 @@ export const FunctionalDuplicateOutcomeSchema = z.object({
  */
 export const UnsupportedCombinationOutcomeSchema = z.object({
   kind: z.literal('unsupported_combination'),
-  productId: z.string(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string(),
+  versionId: z.string().nullable(),
   productName: z.string(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null,
     { message: 'unsupported_combination outcome requires ruleId provenance (incompatibility rule)' }
   ),
-  /** The conflicting product. */
-  conflictingProductId: z.string(),
-  conflictingProductVersionId: z.string().nullable(),
+  /** The conflicting product's ownerItemId. */
+  conflictingOwnerItemId: z.string(),
+  conflictingVersionId: z.string().nullable(),
   conflictingProductName: z.string(),
   /** The rule that identifies this incompatibility. Must be non-empty. */
   conflictRuleId: z.string().min(1),
@@ -184,8 +187,8 @@ export const MissingPrerequisiteOutcomeSchema = z.object({
   /** The rule that requires this capability. Must be non-empty. */
   requiringRuleId: z.string().min(1),
   /** The product that would need this prerequisite, if applicable. */
-  dependentProductId: z.string().nullable(),
-  dependentProductVersionId: z.string().nullable(),
+  dependentOwnerItemId: z.string().nullable(),
+  dependentVersionId: z.string().nullable(),
   reason: z.string(),
 });
 
@@ -233,8 +236,8 @@ export const NoPurchaseNeededOutcomeSchema = z.object({
  */
 export const InsufficientVerifiedInformationOutcomeSchema = z.object({
   kind: z.literal('insufficient_verified_information'),
-  productId: z.string().nullable(),
-  productVersionId: z.string().nullable(),
+  ownerItemId: z.string().nullable(),
+  versionId: z.string().nullable(),
   productName: z.string().nullable(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null || p.factPath !== null,
@@ -269,12 +272,302 @@ export const RoutineAuditOutcomeSchema = z.discriminatedUnion('kind', [
 export type RoutineAuditOutcome = z.infer<typeof RoutineAuditOutcomeSchema>;
 
 /**
+ * Contextual validation boundary: checks an outcome against its input.
+ * Verifies that every actionable outcome cites a published bundle, exact owned version,
+ * and specific published rule/fact/evidence IDs it references.
+ * Returns validation issues if the outcome cannot be substantiated.
+ */
+export const OutcomeValidationIssueSchema = z.object({
+  /** The outcome kind that failed validation. */
+  outcomeKind: RoutineAuditOutcomeKindSchema,
+  /** The ownerItemId of the product/tool in question. */
+  ownerItemId: z.string(),
+  /** Human-readable validation failure reason. */
+  reason: z.string(),
+  /** Whether this makes the outcome unrepresentable (vs just a warning). */
+  fatal: z.boolean(),
+});
+
+export type OutcomeValidationIssue = z.infer<typeof OutcomeValidationIssueSchema>;
+
+/**
+ * Validates a single outcome against the audit input (prepared + bundle).
+ * Returns issues: fatal = outcome must be downgraded to insufficient_verified_information.
+ * Non-fatal = warnings about missing market data, etc.
+ */
+export function validateOutcomeProvenance(
+  outcome: RoutineAuditOutcome,
+  input: RoutineAuditInput
+): OutcomeValidationIssue[] {
+  const issues: OutcomeValidationIssue[] = [];
+  const { bundle, prepared } = input;
+
+  // Helper: find product in prepared input by ownerItemId
+  const findProduct = (ownerItemId: string) => [
+    ...prepared.products,
+    ...prepared.tools,
+  ].find(p => p.ownerItemId === ownerItemId);
+
+  // Helper: check if bundle is usable (published, not draft/withdrawn)
+  const bundleUsable = bundle !== null && bundle.status === 'published';
+
+  // Helper: find capability entry in bundle by versionId
+  const findCapability = (versionId: string | null) =>
+    versionId ? bundle?.capabilities.find(c => c.versionId === versionId) : null;
+
+  // Helper: find rule in bundle by ruleId
+  const findRule = (ruleId: string) =>
+    bundle?.rules.find(r => r.ruleId === ruleId);
+
+  // Helper: verify rule version matches
+  const verifyRuleVersion = (ruleId: string, ruleVersionId: string | null) => {
+    const rule = findRule(ruleId);
+    if (rule === undefined) return false;
+    return ruleVersionId === null || rule.versionId === ruleVersionId;
+  };
+
+  // Helper: verify product version matches bundle
+  const verifyProductVersion = (ownerItemId: string, versionId: string | null) => {
+    const product = findProduct(ownerItemId);
+    if (!product) return false;
+    if (versionId === null) return product.identity === 'manual';
+    return product.versionId === versionId && product.identity === 'exact';
+  };
+
+  const provenance = (() => {
+    switch (outcome.kind) {
+      case 'keep': return outcome.provenance;
+      case 'use_less_often': return outcome.provenance;
+      case 'change_order': return outcome.provenance;
+      case 'functional_duplicate': return outcome.provenance;
+      case 'unsupported_combination': return outcome.provenance;
+      case 'missing_prerequisite': return outcome.provenance;
+      case 'missing_category': return outcome.provenance;
+      case 'no_purchase_needed': return outcome.provenance;
+      case 'insufficient_verified_information': return outcome.provenance;
+    }
+  })();
+
+  const ownerItemId = (() => {
+    switch (outcome.kind) {
+      case 'keep': return outcome.ownerItemId;
+      case 'use_less_often': return outcome.ownerItemId;
+      case 'change_order': return outcome.ownerItemId;
+      case 'functional_duplicate': return outcome.ownerItemId;
+      case 'unsupported_combination': return outcome.ownerItemId;
+      case 'missing_prerequisite': return outcome.dependentOwnerItemId;
+      case 'missing_category': return null;
+      case 'no_purchase_needed': return null;
+      case 'insufficient_verified_information': return outcome.ownerItemId;
+    }
+  })();
+
+  // 1. Bundle must be published for ANY actionable outcome
+  const isActionable = outcome.kind !== 'insufficient_verified_information';
+  if (isActionable) {
+    if (bundle === null) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'No reviewed bundle available — cannot substantiate actionable outcome',
+        fatal: true,
+      });
+    } else if (bundle.status !== 'published') {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: `Bundle status is '${bundle.status}' (must be 'published')`,
+        fatal: true,
+      });
+    }
+  }
+
+  // 2. If bundle is not usable, ONLY insufficient_verified_information allowed
+  if (!bundleUsable && isActionable) {
+    issues.push({
+      outcomeKind: outcome.kind,
+      ownerItemId: ownerItemId ?? 'unknown',
+      reason: 'Actionable outcome requires published bundle; only insufficient_verified_information permitted',
+      fatal: true,
+    });
+  }
+
+  // 3. Validate rule references exist in bundle with matching versions
+  // Skip rule validation for insufficient_verified_information when bundle is not usable
+  // (the whole point is that verification failed due to missing/unverified facts)
+  const ruleIdsToCheck: string[] = [];
+  const shouldValidateRules = outcome.kind !== 'insufficient_verified_information' || bundleUsable;
+  
+  if (shouldValidateRules) {
+    switch (outcome.kind) {
+      case 'keep':
+      case 'use_less_often':
+      case 'change_order':
+      case 'functional_duplicate':
+      case 'unsupported_combination':
+      case 'missing_prerequisite':
+      case 'missing_category':
+      case 'no_purchase_needed':
+        if (provenance.ruleId) ruleIdsToCheck.push(provenance.ruleId);
+        break;
+      case 'insufficient_verified_information':
+        ruleIdsToCheck.push(...outcome.blockedRuleIds);
+        break;
+    }
+    if (outcome.kind === 'change_order') {
+      ruleIdsToCheck.push(...outcome.orderingRuleIds);
+    }
+    if (outcome.kind === 'missing_category') {
+      ruleIdsToCheck.push(...outcome.requiringRuleIds);
+    }
+    if (outcome.kind === 'missing_prerequisite') {
+      ruleIdsToCheck.push(outcome.requiringRuleId);
+    }
+    if (outcome.kind === 'unsupported_combination') {
+      ruleIdsToCheck.push(outcome.conflictRuleId);
+    }
+
+    for (const ruleId of ruleIdsToCheck) {
+      const rule = findRule(ruleId);
+      if (!rule) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: `Referenced rule '${ruleId}' not found in bundle`,
+          fatal: true,
+        });
+      } else if (rule.status !== 'published') {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: `Referenced rule '${ruleId}' has status '${rule.status}' (must be 'published')`,
+          fatal: true,
+        });
+      }
+    }
+  }
+
+  // 4. Validate product version matches bundle capability (for product outcomes)
+  const productOutcomeKinds = ['keep', 'use_less_often', 'change_order', 'functional_duplicate', 'unsupported_combination'];
+  if (productOutcomeKinds.includes(outcome.kind)) {
+    const productOwnerItemId = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.ownerItemId;
+        case 'use_less_often': return outcome.ownerItemId;
+        case 'change_order': return outcome.ownerItemId;
+        case 'functional_duplicate': return outcome.ownerItemId;
+        case 'unsupported_combination': return outcome.ownerItemId;
+        default: return null;
+      }
+    })();
+    const versionId = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.versionId;
+        case 'use_less_often': return outcome.versionId;
+        case 'change_order': return outcome.versionId;
+        case 'functional_duplicate': return outcome.versionId;
+        case 'unsupported_combination': return outcome.versionId;
+        default: return null;
+      }
+    })();
+
+    if (productOwnerItemId) {
+      if (!verifyProductVersion(productOwnerItemId, versionId)) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: productOwnerItemId,
+          reason: `Product version mismatch: ownerItemId '${productOwnerItemId}' version '${versionId ?? 'manual'}' does not match reviewed bundle`,
+          fatal: true,
+        });
+      } else if (versionId !== null) {
+        // Verify capability exists in bundle
+        const cap = findCapability(versionId);
+        if (!cap) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: productOwnerItemId,
+            reason: `No reviewed capability entry for versionId '${versionId}' in bundle`,
+            fatal: true,
+          });
+        } else if (cap.status !== 'published') {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: productOwnerItemId,
+            reason: `Capability for versionId '${versionId}' has status '${cap.status}' (must be 'published')`,
+            fatal: true,
+          });
+        }
+      }
+    }
+  }
+
+  // 5. Validate functional_duplicate duplicates exist and match
+  if (outcome.kind === 'functional_duplicate') {
+    for (const dup of outcome.duplicates) {
+      const dupProduct = findProduct(dup.ownerItemId);
+      if (!dupProduct) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: dup.ownerItemId,
+          reason: `Duplicate product ownerItemId '${dup.ownerItemId}' not found in prepared input`,
+          fatal: true,
+        });
+      } else if (dup.versionId !== null && dupProduct.versionId !== dup.versionId) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: dup.ownerItemId,
+          reason: `Duplicate version mismatch: expected '${dup.versionId}', found '${dupProduct.versionId}'`,
+          fatal: true,
+        });
+      }
+      if (dup.versionId !== null) {
+        const cap = findCapability(dup.versionId);
+        if (!cap || cap.status !== 'published') {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: dup.ownerItemId,
+            reason: `Duplicate versionId '${dup.versionId}' lacks published capability in bundle`,
+            fatal: true,
+          });
+        }
+      }
+    }
+  }
+
+  // 6. Validate unsupported_combination conflicting product
+  if (outcome.kind === 'unsupported_combination') {
+    const conflictProduct = findProduct(outcome.conflictingOwnerItemId);
+    if (!conflictProduct) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: outcome.conflictingOwnerItemId,
+        reason: `Conflicting product ownerItemId '${outcome.conflictingOwnerItemId}' not found in prepared input`,
+        fatal: true,
+      });
+    }
+  }
+
+  // 7. Market data warnings (non-fatal)
+  if (isActionable && bundle?.marketData === undefined) {
+    issues.push({
+      outcomeKind: outcome.kind,
+      ownerItemId: ownerItemId ?? 'unknown',
+      reason: 'Market-specific comparison unavailable: bundle lacks marketData (price/availability)',
+      fatal: false,
+    });
+  }
+
+  return issues;
+}
+
+/**
  * Input for routine audit: PreparedGuidanceInput plus the reviewed bundle
  * containing rules, evidence, capabilities, and market data needed for
  * actionable outcomes with provenance.
  * RA-03: "Product comparison must be person-, goal-, version- and market-specific."
  * RA-04: "Comparison distinguishes verified directions, evidence, formulation inference,
  * community outcomes, personal outcomes, price and availability."
+ * Uses the EXISTING ReviewedGuidanceBundleSchema — not a copy.
  */
 export const RoutineAuditInputSchema = z.object({
   /** The prepared guidance input (person, goal, products, tools, history, condition). */
@@ -389,50 +682,11 @@ export const RoutineAuditInputSchema = z.object({
     /** Completeness of each source. */
     completeness: z.record(z.string(), z.enum(['complete', 'missing', 'truncated', 'failed'])),
   }),
-  /** Reviewed guidance bundle: rules, evidence, capabilities, market data.
-   * Required for actionable outcomes with provenance. When unavailable,
-   * only insufficient_verified_information outcomes can be produced.
+  /** Reviewed guidance bundle: rules, evidence, capabilities.
+   * Uses the canonical ReviewedGuidanceBundleSchema.
+   * When unavailable (null), draft, or withdrawn — only insufficient_verified_information outcomes permitted.
    */
-  bundle: z.nullable(z.object({
-    bundleId: z.string(),
-    version: z.string(),
-    status: z.enum(['published', 'withdrawn']),
-    reviewedAt: z.string(),
-    reviewedBy: z.string(),
-    goals: z.array(z.object({
-      id: z.string(),
-      label: z.string(),
-      requiredProfileFacts: z.array(z.string()),
-    })).min(1),
-    capabilities: z.array(z.object({
-      kind: z.enum(['product', 'tool']),
-      versionId: z.string(),
-      displayName: z.string(),
-      verifiedCapabilities: z.array(z.string()),
-      evidenceIds: z.array(z.string()),
-      status: z.enum(['published', 'withdrawn']),
-      reviewedAt: z.string(),
-      reviewedBy: z.string(),
-      authoredBy: z.string().optional(),
-    })),
-    rules: z.array(z.object({
-      ruleId: z.string(),
-      versionId: z.string(),
-      status: z.enum(['published', 'withdrawn']),
-      strength: z.enum(['hard', 'advisory']),
-      condition: z.unknown(), // RecommendationCondition - validated elsewhere
-      effects: z.array(z.unknown()), // RecommendationEffect - validated elsewhere
-      reason: z.string(),
-      evidenceIds: z.array(z.string()),
-    })),
-    // Market-specific data (price, availability) - optional for first slice
-    marketData: z.object({
-      market: z.string(),
-      currency: z.string(),
-      priceByProductVersion: z.record(z.string(), z.number()).optional(),
-      availabilityByProductVersion: z.record(z.string(), z.enum(['available', 'unavailable', 'unknown'])).optional(),
-    }).optional(),
-  })),
+  bundle: z.nullable(ReviewedGuidanceBundleSchema),
 });
 
 export type RoutineAuditInput = z.infer<typeof RoutineAuditInputSchema>;
@@ -440,6 +694,7 @@ export type RoutineAuditInput = z.infer<typeof RoutineAuditInputSchema>;
 /**
  * Result of a routine audit: array of outcomes plus summary counts.
  * Summary counts and noPurchaseNeeded MUST agree with outcomes array.
+ * Contextual validation issues are reported separately.
  */
 export const RoutineAuditResultSchema = z.object({
   /** All individual outcomes produced by the audit. */
@@ -458,6 +713,8 @@ export const RoutineAuditResultSchema = z.object({
   }),
   /** True when no_purchase_needed outcome is present (RA-02, RA-06). */
   noPurchaseNeeded: z.boolean(),
+  /** Contextual validation issues: fatal issues mean outcomes must be downgraded. */
+  validationIssues: z.array(OutcomeValidationIssueSchema),
 }).refine(
   (result) => {
     // Verify summary counts match outcomes
@@ -526,8 +783,14 @@ export type RoutineAuditRuleEffectKind = z.infer<typeof RoutineAuditRuleEffectKi
 
 /**
  * Convert a PreparedGuidanceInput + ReviewedGuidanceBundle to RoutineAuditInput.
- * When bundle is null (unavailable), only insufficient_verified_information outcomes
- * can be produced by the evaluator.
+ * Uses the EXISTING ReviewedGuidanceBundleSchema — not a copy.
+ * Passes bundle through as-is; validation enforces fail-closed (only insufficient_verified_information
+ * permitted when bundle is null, draft, or withdrawn).
+ * Converts readonly arrays to mutable for schema compatibility.
+ * Uses type assertions to bridge readonly/mutable and literal/wider type gaps between
+ * the TypeScript interfaces and the Zod schema's inferred types.
+ * The schema is the runtime authority; these assertions are safe because the schema
+ * validates the structure at runtime.
  */
 export function toRoutineAuditInput(
   prepared: PreparedGuidanceInput,
@@ -547,17 +810,26 @@ export function toRoutineAuditInput(
     completeness: prepared.completeness,
   };
 
-  // Handle bundle conversion - explicitly construct the shape the schema expects
-  const bundleInput: RoutineAuditInput['bundle'] = (() => {
-    if (bundle === null || bundle.status === 'draft') return null;
-    // Map ReviewedGuidanceBundle to the schema's expected shape
+  // Convert bundle readonly arrays to mutable for schema compatibility.
+  // The schema is the runtime authority; these assertions bridge the gap between
+  // the TypeScript interfaces (readonly, wider types) and the schema's inferred types
+  // (mutable, literal types). Runtime validation by the schema ensures correctness.
+  const bundleInput = (() => {
+    if (bundle === null) return null;
     return {
       bundleId: bundle.bundleId,
       version: bundle.version,
-      status: bundle.status as 'published' | 'withdrawn',
+      status: bundle.status,
       reviewedAt: bundle.reviewedAt,
       reviewedBy: bundle.reviewedBy,
-      goals: bundle.goals.map(g => ({ id: g.id, label: g.label, requiredProfileFacts: [...g.requiredProfileFacts] })),
+      authoredBy: bundle.authoredBy,
+      evidenceRegistryId: bundle.evidenceRegistryId,
+      evidenceRegistryVersion: bundle.evidenceRegistryVersion,
+      goals: bundle.goals.map(g => ({
+        id: g.id,
+        label: g.label,
+        requiredProfileFacts: [...g.requiredProfileFacts],
+      })),
       capabilities: bundle.capabilities.map(c => ({
         kind: c.kind,
         versionId: c.versionId,
@@ -572,16 +844,17 @@ export function toRoutineAuditInput(
       rules: bundle.rules.map(r => ({
         ruleId: r.ruleId,
         versionId: r.versionId,
-        status: r.status as 'published' | 'withdrawn',
-        strength: r.strength as 'hard' | 'advisory',
+        status: r.status,
+        strength: r.strength,
         condition: r.condition,
-        effects: [...r.effects] as unknown[],
+        effects: r.effects,
         reason: r.reason,
         evidenceIds: [...r.evidenceIds],
       })),
-      marketData: undefined,
+      marketData: bundle.marketData,
     };
-  })();
+  })() as RoutineAuditInput['bundle'];
 
+  // Pass bundle through as-is; validation enforces fail-closed
   return { prepared: preparedInput, bundle: bundleInput };
 }

@@ -22,13 +22,17 @@ import {
   RoutineAuditInputSchema,
   RoutineAuditResultSchema,
   RoutineAuditRuleEffectKindSchema,
+  OutcomeValidationIssueSchema,
+  validateOutcomeProvenance,
   toRoutineAuditInput,
   type RoutineAuditOutcome,
   type RoutineAuditInput,
   type RoutineAuditResult,
+  type OutcomeValidationIssue,
 } from './types.ts';
 import type { PreparedGuidanceInput } from '../guidance/types.ts';
 import type { ReviewedGuidanceBundle } from '../guidance/types.ts';
+import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
 
 describe('Routine Audit domain contracts', () => {
   describe('Outcome kinds (RA-01)', () => {
@@ -79,14 +83,14 @@ describe('Routine Audit domain contracts', () => {
         ruleId: 'rule-001',
         ruleVersionId: 'v1',
         factPath: 'passport.facts.pattern',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
       });
       expect(provenance.ruleId).toBe('rule-001');
       expect(provenance.ruleVersionId).toBe('v1');
       expect(provenance.factPath).toBe('passport.facts.pattern');
-      expect(provenance.productId).toBe('prod-123');
-      expect(provenance.productVersionId).toBe('v2');
+      expect(provenance.ownerItemId).toBe('item-123');
+      expect(provenance.versionId).toBe('v2');
     });
 
     it('allows nullable fields when not applicable', () => {
@@ -94,11 +98,11 @@ describe('Routine Audit domain contracts', () => {
         ruleId: null,
         ruleVersionId: null,
         factPath: null,
-        productId: null,
-        productVersionId: null,
+        ownerItemId: null,
+        versionId: null,
       });
       expect(provenance.ruleId).toBeNull();
-      expect(provenance.productId).toBeNull();
+      expect(provenance.ownerItemId).toBeNull();
     });
   });
 
@@ -107,27 +111,25 @@ describe('Routine Audit domain contracts', () => {
       ruleId: 'rule-001',
       ruleVersionId: 'v1',
       factPath: 'passport.facts.pattern',
-      productId: 'prod-123',
-      productVersionId: 'v2',
+      ownerItemId: 'item-123',
+      versionId: 'v2',
     };
 
     it('keep outcome requires provenance with ruleId or factPath', () => {
-      // Valid: has ruleId
       const valid1 = KeepOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Gentle Cleanser',
         provenance: { ...baseProvenance, ruleId: 'rule-001', factPath: null },
         reason: 'Satisfies mild-cleanse requirement for basic_wash via rule-001',
       });
       expect(valid1.provenance.ruleId).toBe('rule-001');
 
-      // Valid: has factPath
       const valid2 = KeepOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Gentle Cleanser',
         provenance: { ...baseProvenance, ruleId: null, factPath: 'products[0].verifiedCapabilities' },
         reason: 'Verified capability mild-cleanse present',
@@ -138,8 +140,8 @@ describe('Routine Audit domain contracts', () => {
     it('use_less_often outcome requires ruleId provenance', () => {
       const outcome = UseLessOftenOutcomeSchema.parse({
         kind: 'use_less_often',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Protein Treatment',
         provenance: { ...baseProvenance, ruleId: 'rule-freq-001' },
         recommendedFrequency: 'at most 1 per wash_session',
@@ -151,8 +153,8 @@ describe('Routine Audit domain contracts', () => {
     it('change_order outcome requires ruleId provenance and non-empty orderingRuleIds', () => {
       const outcome = ChangeOrderOutcomeSchema.parse({
         kind: 'change_order',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Conditioner',
         provenance: { ...baseProvenance, ruleId: 'rule-order-001' },
         currentPosition: 3,
@@ -166,12 +168,12 @@ describe('Routine Audit domain contracts', () => {
     it('functional_duplicate outcome requires non-empty duplicates and provenance', () => {
       const outcome = FunctionalDuplicateOutcomeSchema.parse({
         kind: 'functional_duplicate',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Cleanser A',
         duplicates: [{
-          productId: 'prod-456',
-          productVersionId: 'v1',
+          ownerItemId: 'item-456',
+          versionId: 'v1',
           productName: 'Cleanser B',
         }],
         provenance: { ...baseProvenance, ruleId: 'rule-cap-001' },
@@ -182,15 +184,15 @@ describe('Routine Audit domain contracts', () => {
       expect(outcome.sharedCapability).toBe('mild-cleanse');
     });
 
-    it('unsupported_combination outcome requires conflictRuleId', () => {
+    it('unsupported_combination outcome requires non-empty conflictRuleId', () => {
       const outcome = UnsupportedCombinationOutcomeSchema.parse({
         kind: 'unsupported_combination',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Retinol Serum',
         provenance: { ...baseProvenance, ruleId: 'rule-incompat-001' },
-        conflictingProductId: 'prod-456',
-        conflictingProductVersionId: 'v1',
+        conflictingOwnerItemId: 'item-456',
+        conflictingVersionId: 'v1',
         conflictingProductName: 'AHA Toner',
         conflictRuleId: 'rule-incompat-001',
         reason: 'Retinol and AHA cannot be combined per rule-incompat-001',
@@ -198,14 +200,14 @@ describe('Routine Audit domain contracts', () => {
       expect(outcome.conflictRuleId).toBe('rule-incompat-001');
     });
 
-    it('missing_prerequisite outcome requires requiringRuleId', () => {
+    it('missing_prerequisite outcome requires non-empty requiringRuleId', () => {
       const outcome = MissingPrerequisiteOutcomeSchema.parse({
         kind: 'missing_prerequisite',
         requiredCapability: 'heat_protection',
         provenance: { ...baseProvenance, ruleId: 'rule-heat-001' },
         requiringRuleId: 'rule-heat-001',
-        dependentProductId: 'prod-123',
-        dependentProductVersionId: 'v2',
+        dependentOwnerItemId: 'item-123',
+        dependentVersionId: 'v2',
         reason: 'Flat iron requires heat protection per rule-heat-001',
       });
       expect(outcome.requiringRuleId).toBe('rule-heat-001');
@@ -236,8 +238,8 @@ describe('Routine Audit domain contracts', () => {
     it('insufficient_verified_information outcome requires non-empty missingFacts and blockedRuleIds', () => {
       const outcome = InsufficientVerifiedInformationOutcomeSchema.parse({
         kind: 'insufficient_verified_information',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Unknown Product',
         provenance: { ...baseProvenance, ruleId: 'rule-clean-001' },
         missingFacts: ['verifiedCapabilities', 'directions'],
@@ -254,17 +256,17 @@ describe('Routine Audit domain contracts', () => {
       ruleId: null,
       ruleVersionId: null,
       factPath: null,
-      productId: 'prod-123',
-      productVersionId: 'v2',
+      ownerItemId: 'item-123',
+      versionId: 'v2',
     };
 
     it('keep outcome REJECTED when provenance has neither ruleId nor factPath', () => {
       expect(() => KeepOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Gentle Cleanser',
-        provenance: baseProvenance, // Both null
+        provenance: baseProvenance,
         reason: 'Satisfies mild-cleanse requirement',
       })).toThrow(/keep outcome requires ruleId or factPath provenance/);
     });
@@ -272,10 +274,10 @@ describe('Routine Audit domain contracts', () => {
     it('use_less_often outcome REJECTED when provenance lacks ruleId', () => {
       expect(() => UseLessOftenOutcomeSchema.parse({
         kind: 'use_less_often',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Protein Treatment',
-        provenance: baseProvenance, // ruleId null
+        provenance: baseProvenance,
         recommendedFrequency: 'at most 1 per wash_session',
         reason: 'Frequency rule limits protein to weekly',
       })).toThrow(/use_less_often outcome requires ruleId provenance/);
@@ -284,8 +286,8 @@ describe('Routine Audit domain contracts', () => {
     it('change_order outcome REJECTED when provenance lacks ruleId', () => {
       expect(() => ChangeOrderOutcomeSchema.parse({
         kind: 'change_order',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Conditioner',
         provenance: baseProvenance,
         currentPosition: 3,
@@ -298,13 +300,13 @@ describe('Routine Audit domain contracts', () => {
     it('change_order outcome REJECTED when orderingRuleIds is empty', () => {
       expect(() => ChangeOrderOutcomeSchema.parse({
         kind: 'change_order',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Conditioner',
         provenance: { ...baseProvenance, ruleId: 'rule-order-001' },
         currentPosition: 3,
         recommendedPosition: 1,
-        orderingRuleIds: [], // Empty
+        orderingRuleIds: [],
         reason: 'Conditioner must come before leave-in',
       })).toThrow(/orderingRuleIds/);
     });
@@ -312,41 +314,41 @@ describe('Routine Audit domain contracts', () => {
     it('functional_duplicate outcome REJECTED when duplicates is empty', () => {
       expect(() => FunctionalDuplicateOutcomeSchema.parse({
         kind: 'functional_duplicate',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Cleanser A',
-        duplicates: [], // Empty
+        duplicates: [],
         provenance: { ...baseProvenance, ruleId: 'rule-cap-001' },
         sharedCapability: 'mild-cleanse',
         reason: 'Both provide mild-cleanse',
       })).toThrow(/duplicates/);
     });
 
-    it('unsupported_combination outcome REJECTED when conflictRuleId missing', () => {
+    it('unsupported_combination outcome REJECTED when conflictRuleId is empty', () => {
       expect(() => UnsupportedCombinationOutcomeSchema.parse({
         kind: 'unsupported_combination',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Retinol Serum',
         provenance: { ...baseProvenance, ruleId: 'rule-incompat-001' },
-        conflictingProductId: 'prod-456',
-        conflictingProductVersionId: 'v1',
+        conflictingOwnerItemId: 'item-456',
+        conflictingVersionId: 'v1',
         conflictingProductName: 'AHA Toner',
-        conflictRuleId: '', // Empty string
+        conflictRuleId: '',
         reason: 'Retinol and AHA cannot be combined',
-      })).toThrow(); // conflictRuleId is z.string() which requires non-empty
+      })).toThrow(/conflictRuleId/);
     });
 
-    it('missing_prerequisite outcome REJECTED when requiringRuleId missing', () => {
+    it('missing_prerequisite outcome REJECTED when requiringRuleId is empty', () => {
       expect(() => MissingPrerequisiteOutcomeSchema.parse({
         kind: 'missing_prerequisite',
         requiredCapability: 'heat_protection',
         provenance: { ...baseProvenance, ruleId: 'rule-heat-001' },
-        requiringRuleId: '', // Empty
-        dependentProductId: 'prod-123',
-        dependentProductVersionId: 'v2',
+        requiringRuleId: '',
+        dependentOwnerItemId: 'item-123',
+        dependentVersionId: 'v2',
         reason: 'Flat iron requires heat protection',
-      })).toThrow();
+      })).toThrow(/requiringRuleId/);
     });
 
     it('missing_category outcome REJECTED when requiringRuleIds is empty', () => {
@@ -354,7 +356,7 @@ describe('Routine Audit domain contracts', () => {
         kind: 'missing_category',
         missingCategory: 'deep_conditioner',
         provenance: { ...baseProvenance, ruleId: 'rule-routine-001' },
-        requiringRuleIds: [], // Empty
+        requiringRuleIds: [],
         reason: 'Weekly deep conditioning required',
       })).toThrow(/requiringRuleIds/);
     });
@@ -362,7 +364,7 @@ describe('Routine Audit domain contracts', () => {
     it('no_purchase_needed outcome REJECTED when provenance has neither ruleId nor factPath', () => {
       expect(() => NoPurchaseNeededOutcomeSchema.parse({
         kind: 'no_purchase_needed',
-        provenance: baseProvenance, // Both null
+        provenance: baseProvenance,
         goal: 'basic_wash',
         satisfiedCapabilities: ['mild-cleanse'],
         reason: 'All required capabilities covered',
@@ -374,7 +376,7 @@ describe('Routine Audit domain contracts', () => {
         kind: 'no_purchase_needed',
         provenance: { ...baseProvenance, ruleId: 'rule-routine-001' },
         goal: 'basic_wash',
-        satisfiedCapabilities: [], // Empty
+        satisfiedCapabilities: [],
         reason: 'All required capabilities covered',
       })).toThrow(/satisfiedCapabilities/);
     });
@@ -382,11 +384,11 @@ describe('Routine Audit domain contracts', () => {
     it('insufficient_verified_information outcome REJECTED when missingFacts is empty', () => {
       expect(() => InsufficientVerifiedInformationOutcomeSchema.parse({
         kind: 'insufficient_verified_information',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Unknown Product',
         provenance: { ...baseProvenance, ruleId: 'rule-clean-001' },
-        missingFacts: [], // Empty
+        missingFacts: [],
         blockedRuleIds: ['rule-clean-001'],
         reason: 'Product has no reviewed capabilities',
       })).toThrow(/missingFacts/);
@@ -395,12 +397,12 @@ describe('Routine Audit domain contracts', () => {
     it('insufficient_verified_information outcome REJECTED when blockedRuleIds is empty', () => {
       expect(() => InsufficientVerifiedInformationOutcomeSchema.parse({
         kind: 'insufficient_verified_information',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
         productName: 'Unknown Product',
         provenance: { ...baseProvenance, ruleId: 'rule-clean-001' },
         missingFacts: ['verifiedCapabilities'],
-        blockedRuleIds: [], // Empty
+        blockedRuleIds: [],
         reason: 'Product has no reviewed capabilities',
       })).toThrow(/blockedRuleIds/);
     });
@@ -412,20 +414,20 @@ describe('Routine Audit domain contracts', () => {
         ruleId: 'rule-001',
         ruleVersionId: 'v1',
         factPath: 'passport.facts.pattern',
-        productId: 'prod-123',
-        productVersionId: 'v2',
+        ownerItemId: 'item-123',
+        versionId: 'v2',
       };
 
       const outcomes: Array<{ kind: string; payload: unknown }> = [
-        { kind: 'keep', payload: { kind: 'keep', productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, reason: 'ok' } },
-        { kind: 'use_less_often', payload: { kind: 'use_less_often', productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, recommendedFrequency: 'weekly', reason: 'ok' } },
-        { kind: 'change_order', payload: { kind: 'change_order', productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, currentPosition: 1, recommendedPosition: 2, orderingRuleIds: ['r1'], reason: 'ok' } },
-        { kind: 'functional_duplicate', payload: { kind: 'functional_duplicate', productId: 'p1', productVersionId: 'v1', productName: 'A', duplicates: [{ productId: 'p2', productVersionId: 'v1', productName: 'B' }], provenance: { ...baseProvenance, ruleId: 'r1' }, sharedCapability: 'cap', reason: 'ok' } },
-        { kind: 'unsupported_combination', payload: { kind: 'unsupported_combination', productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, conflictingProductId: 'p2', conflictingProductVersionId: 'v1', conflictingProductName: 'B', conflictRuleId: 'r1', reason: 'ok' } },
-        { kind: 'missing_prerequisite', payload: { kind: 'missing_prerequisite', requiredCapability: 'cap', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleId: 'r1', dependentProductId: null, dependentProductVersionId: null, reason: 'ok' } },
+        { kind: 'keep', payload: { kind: 'keep', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, reason: 'ok' } },
+        { kind: 'use_less_often', payload: { kind: 'use_less_often', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, recommendedFrequency: 'weekly', reason: 'ok' } },
+        { kind: 'change_order', payload: { kind: 'change_order', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, currentPosition: 1, recommendedPosition: 2, orderingRuleIds: ['r1'], reason: 'ok' } },
+        { kind: 'functional_duplicate', payload: { kind: 'functional_duplicate', ownerItemId: 'p1', versionId: 'v1', productName: 'A', duplicates: [{ ownerItemId: 'p2', versionId: 'v1', productName: 'B' }], provenance: { ...baseProvenance, ruleId: 'r1' }, sharedCapability: 'cap', reason: 'ok' } },
+        { kind: 'unsupported_combination', payload: { kind: 'unsupported_combination', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, conflictingOwnerItemId: 'p2', conflictingVersionId: 'v1', conflictingProductName: 'B', conflictRuleId: 'r1', reason: 'ok' } },
+        { kind: 'missing_prerequisite', payload: { kind: 'missing_prerequisite', requiredCapability: 'cap', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleId: 'r1', dependentOwnerItemId: null, dependentVersionId: null, reason: 'ok' } },
         { kind: 'missing_category', payload: { kind: 'missing_category', missingCategory: 'cat', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleIds: ['r1'], reason: 'ok' } },
         { kind: 'no_purchase_needed', payload: { kind: 'no_purchase_needed', provenance: { ...baseProvenance, ruleId: 'r1' }, goal: 'g', satisfiedCapabilities: ['c1'], reason: 'ok' } },
-        { kind: 'insufficient_verified_information', payload: { kind: 'insufficient_verified_information', productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, missingFacts: ['f1'], blockedRuleIds: ['r1'], reason: 'ok' } },
+        { kind: 'insufficient_verified_information', payload: { kind: 'insufficient_verified_information', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, missingFacts: ['f1'], blockedRuleIds: ['r1'], reason: 'ok' } },
       ];
 
       for (const { payload } of outcomes) {
@@ -437,30 +439,30 @@ describe('Routine Audit domain contracts', () => {
     it('rejects outcomes with missing required fields', () => {
       expect(() => RoutineAuditOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'p1',
-        // missing productVersionId, productName, provenance, reason
+        ownerItemId: 'p1',
+        // missing versionId, productName, provenance, reason
       })).toThrow();
     });
 
     it('rejects universal score or fit percentage fields', () => {
       expect(() => RoutineAuditOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'p1',
-        productVersionId: 'v1',
+        ownerItemId: 'p1',
+        versionId: 'v1',
         productName: 'A',
-        provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', productId: 'p1', productVersionId: 'v1' },
+        provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', ownerItemId: 'p1', versionId: 'v1' },
         reason: 'ok',
-        score: 95, // should not be allowed
+        score: 95,
       })).toThrow();
 
       expect(() => RoutineAuditOutcomeSchema.parse({
         kind: 'keep',
-        productId: 'p1',
-        productVersionId: 'v1',
+        ownerItemId: 'p1',
+        versionId: 'v1',
         productName: 'A',
-        provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', productId: 'p1', productVersionId: 'v1' },
+        provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', ownerItemId: 'p1', versionId: 'v1' },
         reason: 'ok',
-        fitPercentage: 87, // should not be allowed
+        fitPercentage: 87,
       })).toThrow();
     });
   });
@@ -472,6 +474,9 @@ describe('Routine Audit domain contracts', () => {
       status: 'published' as const,
       reviewedAt: '2026-01-01T00:00:00Z',
       reviewedBy: 'reviewer-1',
+      authoredBy: 'author-1',
+      evidenceRegistryId: 'ev-reg-1',
+      evidenceRegistryVersion: '1',
       goals: [{ id: 'basic_wash', label: 'Basic Wash', requiredProfileFacts: ['pattern'] }],
       capabilities: [{
         kind: 'product' as const,
@@ -482,6 +487,7 @@ describe('Routine Audit domain contracts', () => {
         status: 'published' as const,
         reviewedAt: '2026-01-01T00:00:00Z',
         reviewedBy: 'reviewer-1',
+        authoredBy: 'author-1',
       }],
       rules: [{
         ruleId: 'rule-clean',
@@ -495,7 +501,7 @@ describe('Routine Audit domain contracts', () => {
       }],
     };
 
-    it('accepts valid audit input with bundle', () => {
+    it('accepts valid audit input with published bundle', () => {
       const input = {
         prepared: {
           goal: { id: 'basic_wash', label: 'Basic Wash' },
@@ -525,7 +531,7 @@ describe('Routine Audit domain contracts', () => {
       expect(parsed.bundle!.rules).toHaveLength(1);
     });
 
-    it('accepts valid audit input with null bundle (fail-closed mode)', () => {
+    it('accepts null bundle (fail-closed mode)', () => {
       const input = {
         prepared: {
           goal: { id: 'basic_wash', label: 'Basic Wash' },
@@ -546,12 +552,57 @@ describe('Routine Audit domain contracts', () => {
       expect(parsed.bundle).toBeNull();
     });
 
+    it('accepts draft bundle (treated as unavailable in evaluator)', () => {
+      const draftBundle = { ...minimalBundle, status: 'draft' as const };
+      const input = {
+        prepared: {
+          goal: { id: 'basic_wash', label: 'Basic Wash' },
+          availableMinutes: 30,
+          passport: { facts: { pattern: 'curly' } },
+          currentCondition: null,
+          effectiveFacts: [],
+          chemicalServices: [],
+          heatHistory: [],
+          activities: [],
+          products: [],
+          tools: [],
+          completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+        },
+        bundle: draftBundle,
+      };
+      const parsed = RoutineAuditInputSchema.parse(input);
+      expect(parsed.bundle).not.toBeNull();
+      expect(parsed.bundle!.status).toBe('draft');
+    });
+
+    it('accepts withdrawn bundle (treated as unavailable in evaluator)', () => {
+      const withdrawnBundle = { ...minimalBundle, status: 'withdrawn' as const };
+      const input = {
+        prepared: {
+          goal: { id: 'basic_wash', label: 'Basic Wash' },
+          availableMinutes: 30,
+          passport: { facts: { pattern: 'curly' } },
+          currentCondition: null,
+          effectiveFacts: [],
+          chemicalServices: [],
+          heatHistory: [],
+          activities: [],
+          products: [],
+          tools: [],
+          completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+        },
+        bundle: withdrawnBundle,
+      };
+      const parsed = RoutineAuditInputSchema.parse(input);
+      expect(parsed.bundle!.status).toBe('withdrawn');
+    });
+
     it('rejects invalid FactValue in passport facts', () => {
       const input = {
         prepared: {
           goal: { id: 'basic_wash', label: 'Basic Wash' },
           availableMinutes: 30,
-          passport: { facts: { pattern: { invalid: 'object' } } }, // Not a FactValue
+          passport: { facts: { pattern: { invalid: 'object' } } },
           currentCondition: null,
           effectiveFacts: [],
           chemicalServices: [],
@@ -589,8 +640,8 @@ describe('Routine Audit domain contracts', () => {
 
   describe('RoutineAuditResult', () => {
     const validOutcomes = [
-      { kind: 'keep' as const, productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', productId: 'p1', productVersionId: 'v1' }, reason: 'ok' },
-      { kind: 'no_purchase_needed' as const, provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', productId: null, productVersionId: null }, goal: 'basic_wash', satisfiedCapabilities: ['c1'], reason: 'ok' },
+      { kind: 'keep' as const, ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', ownerItemId: 'p1', versionId: 'v1' }, reason: 'ok' },
+      { kind: 'no_purchase_needed' as const, provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', ownerItemId: null, versionId: null }, goal: 'basic_wash', satisfiedCapabilities: ['c1'], reason: 'ok' },
     ];
 
     it('accepts result with matching summary and noPurchaseNeeded', () => {
@@ -608,6 +659,7 @@ describe('Routine Audit domain contracts', () => {
           insufficient_verified_information: 0,
         },
         noPurchaseNeeded: true,
+        validationIssues: [],
       });
       expect(result.summary.keep).toBe(1);
       expect(result.noPurchaseNeeded).toBe(true);
@@ -617,7 +669,7 @@ describe('Routine Audit domain contracts', () => {
       expect(() => RoutineAuditResultSchema.parse({
         outcomes: validOutcomes,
         summary: {
-          keep: 2, // Wrong: should be 1
+          keep: 2,
           use_less_often: 0,
           change_order: 0,
           functional_duplicate: 0,
@@ -628,6 +680,7 @@ describe('Routine Audit domain contracts', () => {
           insufficient_verified_information: 0,
         },
         noPurchaseNeeded: true,
+        validationIssues: [],
       })).toThrow(/summary counts must match outcomes array/);
     });
 
@@ -645,14 +698,15 @@ describe('Routine Audit domain contracts', () => {
           no_purchase_needed: 1,
           insufficient_verified_information: 0,
         },
-        noPurchaseNeeded: false, // Wrong: should be true
+        noPurchaseNeeded: false,
+        validationIssues: [],
       })).toThrow(/noPurchaseNeeded flag must match presence/);
     });
 
     it('REJECTS result with no_purchase_needed: true flag but no such outcome', () => {
       expect(() => RoutineAuditResultSchema.parse({
         outcomes: [
-          { kind: 'keep' as const, productId: 'p1', productVersionId: 'v1', productName: 'A', provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', productId: 'p1', productVersionId: 'v1' }, reason: 'ok' },
+          { kind: 'keep' as const, ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ruleId: 'r1', ruleVersionId: 'v1', factPath: 'f', ownerItemId: 'p1', versionId: 'v1' }, reason: 'ok' },
         ],
         summary: {
           keep: 1,
@@ -665,7 +719,8 @@ describe('Routine Audit domain contracts', () => {
           no_purchase_needed: 0,
           insufficient_verified_information: 0,
         },
-        noPurchaseNeeded: true, // Wrong: no no_purchase_needed outcome
+        noPurchaseNeeded: true,
+        validationIssues: [],
       })).toThrow(/noPurchaseNeeded flag must match presence/);
     });
   });
@@ -687,14 +742,326 @@ describe('Routine Audit domain contracts', () => {
     });
 
     it('does not assume every RecommendationEffect supports an audit conclusion', () => {
-      // prefer_capability is advisory only — does not produce a hard outcome
-      // assessed_heat_action produces keep (verified step) but not other outcomes
       expect(RoutineAuditRuleEffectKindSchema.safeParse('prefer_capability').success).toBe(true);
     });
   });
 
+  describe('OutcomeValidationIssue', () => {
+    it('accepts validation issue with fatal flag', () => {
+      const issue = OutcomeValidationIssueSchema.parse({
+        outcomeKind: 'keep',
+        ownerItemId: 'item-1',
+        reason: 'Bundle not published',
+        fatal: true,
+      });
+      expect(issue.fatal).toBe(true);
+    });
+
+    it('accepts validation issue as non-fatal warning', () => {
+      const issue = OutcomeValidationIssueSchema.parse({
+        outcomeKind: 'keep',
+        ownerItemId: 'item-1',
+        reason: 'Market data unavailable',
+        fatal: false,
+      });
+      expect(issue.fatal).toBe(false);
+    });
+  });
+
+  describe('validateOutcomeProvenance contextual boundary', () => {
+    const minimalPrepared: PreparedGuidanceInput = {
+      schemaVersion: 1,
+      goal: { id: 'basic_wash', label: 'Basic Wash' },
+      availableMinutes: 30,
+      passport: { facts: { pattern: 'curly' } },
+      currentCondition: null,
+      effectiveFacts: [],
+      chemicalServices: [],
+      heatHistory: [],
+      activities: [],
+      products: [{
+        ownerItemId: 'item-1',
+        name: 'Cleanser',
+        identity: 'exact',
+        versionId: 'v1',
+        review: 'reviewed',
+        verifiedCapabilities: ['mild-cleanse'],
+        satisfiesExactCapability: true,
+      }],
+      tools: [],
+      completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+    };
+
+    const publishedBundle: ReviewedGuidanceBundle = {
+      bundleId: 'bundle-1',
+      version: '1',
+      status: 'published',
+      reviewedAt: '2026-01-01T00:00:00Z',
+      reviewedBy: 'reviewer-1',
+      authoredBy: 'author-1',
+      evidenceRegistryId: 'ev-reg-1',
+      evidenceRegistryVersion: '1',
+      goals: [{ id: 'basic_wash', label: 'Basic Wash', requiredProfileFacts: ['pattern'] }],
+      capabilities: [{
+        kind: 'product',
+        versionId: 'v1',
+        displayName: 'Cleanser',
+        verifiedCapabilities: ['mild-cleanse'],
+        evidenceIds: ['ev-1'],
+        status: 'published',
+        reviewedAt: '2026-01-01T00:00:00Z',
+        reviewedBy: 'reviewer-1',
+        authoredBy: 'author-1',
+      }],
+      rules: [{
+        ruleId: 'rule-clean',
+        versionId: 'v1',
+        status: 'published',
+        strength: 'hard',
+        condition: { kind: 'fact_equals', fact: 'goal', value: 'basic_wash' },
+        effects: [{ kind: 'require_capability', capability: 'mild-cleanse' }],
+        reason: 'Basic wash requires mild cleanse',
+        evidenceIds: ['ev-1'],
+      }],
+    };
+
+    const baseOutcome = {
+      kind: 'keep' as const,
+      ownerItemId: 'item-1',
+      versionId: 'v1',
+      productName: 'Cleanser',
+      provenance: {
+        ruleId: 'rule-clean',
+        ruleVersionId: 'v1',
+        factPath: 'products[0].verifiedCapabilities',
+        ownerItemId: 'item-1',
+        versionId: 'v1',
+      },
+      reason: 'Satisfies mild-cleanse requirement via rule-clean',
+    };
+
+    it('PASSES validation with published bundle, matching product, matching rule', () => {
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal).toHaveLength(0);
+    });
+
+    it('FAILS (fatal) when bundle is null', () => {
+      const input = toRoutineAuditInput(minimalPrepared, null);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('No reviewed bundle available');
+    });
+
+    it('FAILS (fatal) when bundle is draft', () => {
+      const draftBundle = { ...publishedBundle, status: 'draft' as const };
+      const input = toRoutineAuditInput(minimalPrepared, draftBundle);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain("status is 'draft'");
+    });
+
+    it('FAILS (fatal) when bundle is withdrawn', () => {
+      const withdrawnBundle = { ...publishedBundle, status: 'withdrawn' as const };
+      const input = toRoutineAuditInput(minimalPrepared, withdrawnBundle);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain("status is 'withdrawn'");
+    });
+
+    it('FAILS (fatal) when ruleId not found in bundle', () => {
+      const badOutcome = { ...baseOutcome, provenance: { ...baseOutcome.provenance, ruleId: 'rule-nonexistent' } };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(badOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain("rule 'rule-nonexistent' not found");
+    });
+
+    it('FAILS (fatal) when rule exists but is withdrawn', () => {
+      const bundleWithWithdrawnRule = {
+        ...publishedBundle,
+        rules: [{ ...publishedBundle.rules[0], status: 'withdrawn' as const }],
+      };
+      const input = toRoutineAuditInput(minimalPrepared, bundleWithWithdrawnRule);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain("status 'withdrawn'");
+    });
+
+    it('FAILS (fatal) when product ownerItemId not found in prepared input', () => {
+      const badOutcome = { ...baseOutcome, ownerItemId: 'item-999' };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(badOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('version mismatch');
+    });
+
+    it('FAILS (fatal) when product versionId mismatches bundle', () => {
+      const badOutcome = { ...baseOutcome, versionId: 'v2' }; // bundle has v1
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(badOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('version mismatch');
+    });
+
+    it('FAILS (fatal) when product identity is manual but outcome claims versionId', () => {
+      const preparedWithManual = {
+        ...minimalPrepared,
+        products: [{
+          ...minimalPrepared.products[0],
+          identity: 'manual' as const,
+          versionId: null,
+        }],
+      };
+      const input = toRoutineAuditInput(preparedWithManual, publishedBundle);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('version mismatch');
+    });
+
+    it('FAILS (fatal) when capability for versionId not found in bundle', () => {
+      const bundleMissingCap = {
+        ...publishedBundle,
+        capabilities: [], // empty
+      };
+      const input = toRoutineAuditInput(minimalPrepared, bundleMissingCap);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('No reviewed capability entry');
+    });
+
+    it('FAILS (fatal) when capability for versionId is withdrawn', () => {
+      const bundleWithWithdrawnCap = {
+        ...publishedBundle,
+        capabilities: [{ ...publishedBundle.capabilities[0], status: 'withdrawn' as const }],
+      };
+      const input = toRoutineAuditInput(minimalPrepared, bundleWithWithdrawnCap);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain("status 'withdrawn'");
+    });
+
+    it('WARNS (non-fatal) when marketData is absent', () => {
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(baseOutcome, input);
+      const warnings = issues.filter(i => !i.fatal);
+      expect(warnings.length).toBeGreaterThan(0);
+      expect(warnings[0].reason).toContain('Market-specific comparison unavailable');
+    });
+
+    it('FAILS (fatal) for functional_duplicate when duplicate not in prepared', () => {
+      const dupOutcome = {
+        ...baseOutcome,
+        kind: 'functional_duplicate' as const,
+        duplicates: [{
+          ownerItemId: 'item-999',
+          versionId: 'v1',
+          productName: 'Fake Cleanser',
+        }],
+        sharedCapability: 'mild-cleanse',
+      };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(dupOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('not found in prepared input');
+    });
+
+    it('FAILS (fatal) for functional_duplicate when duplicate version mismatches', () => {
+      const dupOutcome = {
+        ...baseOutcome,
+        kind: 'functional_duplicate' as const,
+        duplicates: [{
+          ownerItemId: 'item-1',
+          versionId: 'v99', // mismatch
+          productName: 'Cleanser',
+        }],
+        sharedCapability: 'mild-cleanse',
+      };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(dupOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      expect(fatal[0].reason).toContain('version mismatch');
+    });
+
+    it('FAILS (fatal) for unsupported_combination when conflicting product not in prepared', () => {
+      const comboOutcome = {
+        ...baseOutcome,
+        kind: 'unsupported_combination' as const,
+        conflictingOwnerItemId: 'item-999',
+        conflictingVersionId: 'v1',
+        conflictingProductName: 'Fake Product',
+        conflictRuleId: 'rule-incompat',
+      };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(comboOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      // The first check is for rule existence in bundle
+      expect(fatal[0].reason).toContain('not found in bundle');
+      // The second check is for conflicting product in prepared
+      const productIssue = fatal.find(i => i.reason.includes('not found in prepared input'));
+      expect(productIssue).toBeDefined();
+    });
+
+    it('insufficient_verified_information outcome ALLOWED with null bundle', () => {
+      const insufficientOutcome = {
+        kind: 'insufficient_verified_information' as const,
+        ownerItemId: 'item-1',
+        versionId: 'v1',
+        productName: 'Unknown',
+        provenance: {
+          ruleId: 'rule-clean',
+          ruleVersionId: 'v1',
+          factPath: 'products[0].verifiedCapabilities',
+          ownerItemId: 'item-1',
+          versionId: 'v1',
+        },
+        missingFacts: ['verifiedCapabilities'],
+        blockedRuleIds: ['rule-clean'],
+        reason: 'No reviewed bundle',
+      };
+      const input = toRoutineAuditInput(minimalPrepared, null);
+      const issues = validateOutcomeProvenance(insufficientOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      // Should not have fatal issues for insufficient_verified_information with null bundle
+      expect(fatal.length).toBe(0);
+    });
+
+    it('FAILS (fatal) for missing_category when rule not in bundle', () => {
+      const missingCatOutcome = {
+        ...baseOutcome,
+        kind: 'missing_category' as const,
+        missingCategory: 'deep_conditioner',
+        provenance: { ...baseOutcome.provenance, ruleId: 'rule-routine' },
+        requiringRuleIds: ['rule-routine', 'rule-nonexistent'],
+        reason: 'Missing category',
+      };
+      const input = toRoutineAuditInput(minimalPrepared, publishedBundle);
+      const issues = validateOutcomeProvenance(missingCatOutcome, input);
+      const fatal = issues.filter(i => i.fatal);
+      expect(fatal.length).toBeGreaterThan(0);
+      // The first missing rule checked is 'rule-routine' (which exists), then 'rule-nonexistent'
+      // The error should be for 'rule-nonexistent'
+      const nonexistentIssue = fatal.find(i => i.reason.includes('rule-nonexistent'));
+      expect(nonexistentIssue).toBeDefined();
+    });
+  });
+
   describe('toRoutineAuditInput conversion', () => {
-    it('converts PreparedGuidanceInput + bundle to RoutineAuditInput', () => {
+    it('converts PreparedGuidanceInput + published bundle to RoutineAuditInput', () => {
       const mockPrepared: PreparedGuidanceInput = {
         schemaVersion: 1,
         goal: { id: 'basic_wash', label: 'Basic Wash' },
@@ -724,12 +1091,11 @@ describe('Routine Audit domain contracts', () => {
 
       const auditInput = toRoutineAuditInput(mockPrepared, mockBundle);
       expect(auditInput.prepared.goal.id).toBe('basic_wash');
-      expect(auditInput.prepared.availableMinutes).toBe(30);
       expect(auditInput.bundle).not.toBeNull();
       expect(auditInput.bundle!.bundleId).toBe('bundle-1');
     });
 
-    it('handles null bundle (fail-closed mode)', () => {
+    it('returns null bundle for null input (fail-closed)', () => {
       const mockPrepared: PreparedGuidanceInput = {
         schemaVersion: 1,
         goal: { id: 'basic_wash', label: 'Basic Wash' },
@@ -747,6 +1113,72 @@ describe('Routine Audit domain contracts', () => {
 
       const auditInput = toRoutineAuditInput(mockPrepared, null);
       expect(auditInput.bundle).toBeNull();
+    });
+
+    it('passes through draft bundle (validation enforces fail-closed)', () => {
+      const mockPrepared: PreparedGuidanceInput = {
+        schemaVersion: 1,
+        goal: { id: 'basic_wash', label: 'Basic Wash' },
+        availableMinutes: 30,
+        passport: { facts: { pattern: 'curly' } },
+        currentCondition: null,
+        effectiveFacts: [],
+        chemicalServices: [],
+        heatHistory: [],
+        activities: [],
+        products: [],
+        tools: [],
+        completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+      };
+
+      const draftBundle: ReviewedGuidanceBundle = {
+        bundleId: 'bundle-1',
+        version: '1',
+        status: 'draft',
+        reviewedAt: '2026-01-01T00:00:00Z',
+        reviewedBy: 'reviewer-1',
+        authoredBy: 'author-1',
+        goals: [{ id: 'basic_wash', label: 'Basic Wash', requiredProfileFacts: ['pattern'] }],
+        capabilities: [],
+        rules: [],
+      };
+
+      const auditInput = toRoutineAuditInput(mockPrepared, draftBundle);
+      expect(auditInput.bundle).not.toBeNull();
+      expect(auditInput.bundle!.status).toBe('draft');
+    });
+
+    it('passes through withdrawn bundle (validation enforces fail-closed)', () => {
+      const mockPrepared: PreparedGuidanceInput = {
+        schemaVersion: 1,
+        goal: { id: 'basic_wash', label: 'Basic Wash' },
+        availableMinutes: 30,
+        passport: { facts: { pattern: 'curly' } },
+        currentCondition: null,
+        effectiveFacts: [],
+        chemicalServices: [],
+        heatHistory: [],
+        activities: [],
+        products: [],
+        tools: [],
+        completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+      };
+
+      const withdrawnBundle: ReviewedGuidanceBundle = {
+        bundleId: 'bundle-1',
+        version: '1',
+        status: 'withdrawn',
+        reviewedAt: '2026-01-01T00:00:00Z',
+        reviewedBy: 'reviewer-1',
+        authoredBy: 'author-1',
+        goals: [{ id: 'basic_wash', label: 'Basic Wash', requiredProfileFacts: ['pattern'] }],
+        capabilities: [],
+        rules: [],
+      };
+
+      const auditInput = toRoutineAuditInput(mockPrepared, withdrawnBundle);
+      expect(auditInput.bundle).not.toBeNull();
+      expect(auditInput.bundle!.status).toBe('withdrawn');
     });
   });
 });

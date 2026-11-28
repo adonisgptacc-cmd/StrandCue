@@ -392,6 +392,13 @@ export const ReviewedGuidanceBundleSchema = frozen(
       goals: z.array(GuidanceGoalSchema).min(1),
       capabilities: z.array(ReviewedCapabilityRegistryEntrySchema),
       rules: z.array(ReviewedBundleRuleSchema),
+      /** Optional market-specific data for RA-03/RA-04 product comparison. */
+      marketData: z.object({
+        market: nonEmptyString,
+        currency: nonEmptyString,
+        priceByProductVersion: z.record(nonEmptyString, z.number()).optional(),
+        availabilityByProductVersion: z.record(nonEmptyString, z.enum(['available', 'unavailable', 'unknown'])).optional(),
+      }).optional(),
     })
     .strict()
     .superRefine((bundle, context) => {

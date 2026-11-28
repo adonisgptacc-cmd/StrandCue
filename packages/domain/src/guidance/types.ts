@@ -132,7 +132,7 @@ export type ReviewedBundleStatus = 'draft' | 'published' | 'withdrawn';
 
 export interface ReviewedGuidanceBundle {
   readonly bundleId: string;
-  readonly version: string;
+  readonly version: '1' | '2';
   readonly status: ReviewedBundleStatus;
   readonly reviewedAt: string;
   /** Named human reviewer of the bundle as a whole. */
@@ -149,6 +149,13 @@ export interface ReviewedGuidanceBundle {
   readonly goals: readonly GuidanceGoal[];
   readonly capabilities: readonly ReviewedCapabilityEntry[];
   readonly rules: readonly RecommendationRule[];
+  /** Optional market-specific data for RA-03/RA-04 product comparison. */
+  readonly marketData?: {
+    readonly market: string;
+    readonly currency: string;
+    readonly priceByProductVersion?: Readonly<Record<string, number>>;
+    readonly availabilityByProductVersion?: Readonly<Record<string, 'available' | 'unavailable' | 'unknown'>>;
+  };
 }
 
 export type GuidanceGapKind =
