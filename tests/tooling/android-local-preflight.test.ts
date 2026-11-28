@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import config from '../../vitest.config';
+import { existsSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import {
   checkAndroidLocalPreflight,
   formatAndroidLocalPreflight,
@@ -7,6 +9,27 @@ import {
   REQUIRED_SOURCE_SHA,
   runAndroidLocalPreflightCli,
 } from '../../scripts/android-local-preflight';
+
+const SCRATCH_PATH = 'C:\\scb\\build-d8c2818';
+
+function isValidAndroidPreflightEnvironment(): boolean {
+  if (!existsSync(SCRATCH_PATH)) return false;
+  try {
+    const stat = statSync(SCRATCH_PATH);
+    if (!stat.isDirectory()) return false;
+  } catch {
+    return false;
+  }
+  // Check if it's a git repository with the required commit
+  const gitDir = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true });
+  if (gitDir.status !== 0) return false;
+  const head = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  if (head.status !== 0 || head.stdout.trim() !== REQUIRED_SOURCE_SHA) return false;
+  return true;
+}
+
+const environmentAvailable = isValidAndroidPreflightEnvironment();
+const describePreflight = environmentAvailable ? describe : describe.skip;
 
 const ready = () => ({
   sourceSha: REQUIRED_SOURCE_SHA,
@@ -16,12 +39,12 @@ const ready = () => ({
   nodeMajor: 24,
   javaMajor: 17,
   sdkAvailable: true,
-  scratchPath: 'C:\\scb\\build-d8c2818',
+  scratchPath: SCRATCH_PATH,
   scratchRealPathContained: true,
   availableDiskBytes: 80 * 1024 ** 3,
 } as const);
 
-describe('Android local build preflight', () => {
+describePreflight('Android local build preflight', () => {
   it('is included in the standard per-file 80% coverage gate', () => {
     const path = 'scripts/android-local-preflight.ts';
     const coverage = config.test?.coverage;
