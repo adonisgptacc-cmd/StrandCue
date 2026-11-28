@@ -1,10 +1,10 @@
 # R3 Verification Receipt — 2026-11-28
 
-**Branch:** `codex/r2-readiness-journey-proof` (HEAD `db6009e`)
+**Branch:** `codex/r2-readiness-journey-proof` (HEAD `344aaac`)
 
 ## Summary
 
-Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B (weather/travel) on the Windows host using fnm Node 24.22.3. Applied minor test-stability fix from independent review. Identified and fixed environment-only test failure in `android-local-preflight.test.ts`. Verified two previously SIGKILLed database tests pass on Windows.
+Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B (weather/travel) on the Windows host using fnm Node 24.22.3. Applied minor test-stability fix from independent review. Identified and fixed environment-only test failure in `android-local-preflight.test.ts`. Verified two previously SIGKILLed database tests pass on Windows. **Corrected the test boundary** so pure unit tests run unconditionally and only the integration test is conditional — full coverage gate now passes.
 
 ## Node 24 Setup
 
@@ -41,27 +41,27 @@ Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B
 
 **Root cause:** Docker resource constraints (SIGKILL), not test/code defects.
 
-### Android-Local-Preflight Test — Fixed
+### Android-Local-Preflight Test — Corrected Boundary
 | Aspect | Finding |
 |---|---|
-| Docker failure | Environment-only: scratch path `C:\scb\build-d8c2818` doesn't exist in Docker |
-| Windows host failure | Environment-only: same path doesn't exist on this Windows host |
-| Test nature | Integration test requiring specific local Android build environment |
-| Fix applied | Made test conditional: skips if scratch path doesn't exist, isn't a git repo, or lacks required commit |
-| Coverage impact | `scripts/android-local-preflight.ts` coverage drops below 80% threshold (expected, test skipped) |
+| Original issue | Skipping entire file broke coverage gate for `scripts/android-local-preflight.ts` |
+| Fix applied | Separated 24 pure unit tests (unconditional `describe`) from 1 integration test (conditional `describeIntegration`) |
+| Unit tests | Cover `checkAndroidLocalPreflight`, `formatAndroidLocalPreflight`, `gatherAndroidLocalPreflight` with mocked probes, CLI with mocked gather |
+| Integration test | Skips when scratch path `C:\scb\build-d8c2818` missing, not a git repo, or lacks required commit |
+| Result | 24 tests pass, 1 skipped; full coverage gate now passes |
 
-### Full Test Suite (VITEST_MAX_WORKERS=4)
+### Full Test Suite with Coverage (VITEST_MAX_WORKERS=4)
 | Metric | Count |
 |---|---|
-| Test files | 276 passed, 10 skipped (286 total) |
-| Tests | 5,254 passed, 83 skipped (5,337 total) |
-| Exit code | 1 (coverage threshold failure for android-local-preflight.ts only) |
+| Test files | 277 passed, 9 skipped (286 total) |
+| Tests | 5,278 passed, 59 skipped (5,337 total) |
+| Exit code | **0** ✅ |
 
-### Coverage Thresholds
-| File | Status |
-|---|---|
-| All critical modules (including `auth.tsx` at 81.63% branches) | ✅ PASS |
-| `scripts/android-local-preflight.ts` | ❌ FAIL (11.29% statements, 3.89% branches, 0% functions, 12.28% lines) — expected, integration test skipped |
+### Coverage Thresholds — ALL PASS
+| File | Statements | Branches | Functions | Lines | Status |
+|---|---|---|---|---|---|
+| All critical modules (including `auth.tsx` at 81.63% branches) | ≥80% | ≥80% | ≥80% | ≥80% | ✅ PASS |
+| `scripts/android-local-preflight.ts` | **85.48%** | **85.71%** | **81.25%** | **87.71%** | ✅ PASS |
 
 ### Static Verification
 | Check | Result |
@@ -70,7 +70,9 @@ Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B
 | `npm run typecheck` (domain + mobile) | ✅ PASS |
 | `npm run lint` | ⚠️ Native binding issue (npm optional dependency bug, not code defect) |
 | `audit:control-plane` | ✅ PASS |
+| `audit:dependencies` | ✅ PASS (0 critical, 0 high, 3 moderate, 1 reviewed) |
 | `export:web` | ⚠️ Expo CLI not in PATH (environment, not code defect) |
+| `check:expo` | ⚠️ Expo CLI not in PATH (environment, not code defect) |
 
 ## Constraints Honored
 
@@ -87,6 +89,7 @@ Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B
 1. `0d153f1` — docs: correct R3 7A receipt to this checkout; fix auth test stability
 2. `9d155f9` — docs: record R3 item 7B weather/travel verification evidence
 3. `db6009e` — test: make android-local-preflight integration test conditional on environment
+4. `344aaac` — test: separate android-local-preflight unit tests from integration test
 
 ## Files Added/Modified
 
@@ -97,7 +100,16 @@ Completed Node 24 verification of R3 Item 7A (reminders/calendar) and R3 Item 7B
 
 **Modified:**
 - `tests/mobile/auth-refresh-clear.test.tsx` (test stability fix)
-- `tests/tooling/android-local-preflight.test.ts` (conditional integration test)
+- `tests/tooling/android-local-preflight.test.ts` (corrected test boundary)
+
+## Independent Review Checklist
+
+- [ ] Test boundary correctly separates unit vs integration tests
+- [ ] Unit tests cover all logic in `checkAndroidLocalPreflight`, `formatAndroidLocalPreflight`, `gatherAndroidLocalPreflight`, `runAndroidLocalPreflightCli`
+- [ ] Integration test only exercises `gatherAndroidLocalPreflight` with live probes
+- [ ] Coverage gate for `scripts/android-local-preflight.ts` passes at ≥80% all dimensions
+- [ ] No coverage thresholds lowered
+- [ ] Receipt accurately reflects corrected run (exit code 0)
 
 ## Item 8 / R3 Routine Audit — Inventory Started
 
