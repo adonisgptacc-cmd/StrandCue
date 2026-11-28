@@ -669,11 +669,11 @@ describe('departing-owner reminder cleanup failure on user switch', () => {
     accountMocks.clearReminderOwner.mockRejectedValueOnce(new Error('storage locked'));
     await emitAuthEvent('SIGNED_IN');
     await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id));
-    await tick();
+    // Wait for the final user/notice/loading state to settle instead of a short timer
+    await vi.waitFor(() => expect(observed().user).toBeNull());
+    await vi.waitFor(() => expect(observed().notice).toMatch(/could not be cleared/i));
+    await vi.waitFor(() => expect(observed().loading).toBe(false));
 
-    expect(observed().user).toBeNull();
-    expect(observed().notice).toMatch(/could not be cleared/i);
-    expect(observed().loading).toBe(false);
     expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id);
     await act(async () => { renderer.unmount(); });
   });
