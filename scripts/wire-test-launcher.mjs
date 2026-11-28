@@ -266,18 +266,35 @@ async function main() {
   recordStep('wait-ready', true);
 
   // 6. Verify applied migrations from database migration history.
-  // supabase start applies each migration and prints "Applying migration <version>_<name>.sql".
-  // Parse those lines from the (non-logged) start output (stdout + stderr), then compare the
-  // exact version set against the 86 migration filenames in supabase/migrations/. Auth/Realtime
-  // system migrations are not listed here, so they are never counted as project migrations.
+  // Query supabase_migrations.schema_migrations directly on the database
+  // to confirm all migration files have been applied. Do NOT use CLI
+  // "Applying migration" lines as DB history.
   log('LAUNCHER', 'Verifying applied migrations from database history...');
-  const applyingRegex = /Applying migration (\d+)_/g;
-  const appliedVersions = new Set();
-  const startOutput = startResult.stdout + '\n' + startResult.stderr;
-  let match;
-  while ((match = applyingRegex.exec(startOutput)) !== null) {
-    appliedVersions.add(match[1]);
+  const migrationCheck = `
+import pkg from 'pg';
+const { Client } = pkg;
+const c = new Client({ connectionString: process.env.STRANDCUE_LOCAL_DB_URL });
+await c.connect();
+const { rows } = await c.query('select version from supabase_migrations.schema_migrations order by version');
+const versions = rows.map(r => r.version);
+await c.end();
+process.stdout.write(JSON.stringify({ count: versions.length, versions }));
+process.exit(0);
+`;
+  const migScriptPath = join(REPO_ROOT, `verify-mig-${runId}.mjs`);
+  writeFileSync(migScriptPath, migrationCheck);
+  const migResult = run('node', [migScriptPath], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, STRANDCUE_LOCAL_DB_URL: dbUrl },
+  });
+  try { rmSync(migScriptPath); } catch {}
+  if (migResult.code !== 0) {
+    recordStep('verify-migrations', false, { code: migResult.code });
+    await cleanup(supabaseWorkDir, projectId, workDir);
+    process.exit(1);
   }
+  const migSummary = JSON.parse(sanitize(migResult.stdout.trim()));
+  const appliedVersions = new Set(migSummary.versions);
   const migrationFiles = existsSync(MIGRATIONS_DIR)
     ? readdirSync(MIGRATIONS_DIR).filter(f => f.endsWith('.sql')).sort()
     : [];
@@ -285,7 +302,7 @@ async function main() {
   const missingVersions = [...expectedVersions].filter(v => !appliedVersions.has(v));
   const extraVersions = [...appliedVersions].filter(v => !expectedVersions.has(v));
   const allApplied = missingVersions.length === 0 && extraVersions.length === 0;
-  log('LAUNCHER', `Applied migrations from start output: ${appliedVersions.size}`);
+  log('LAUNCHER', `Applied migrations from DB history: ${appliedVersions.size}`);
   recordStep('verify-migrations', allApplied, {
     appliedCount: appliedVersions.size,
     expectedCount: expectedVersions.size,
