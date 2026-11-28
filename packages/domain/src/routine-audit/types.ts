@@ -271,6 +271,17 @@ export const RoutineAuditOutcomeSchema = z.discriminatedUnion('kind', [
 
 export type RoutineAuditOutcome = z.infer<typeof RoutineAuditOutcomeSchema>;
 
+// Individual outcome type exports for consumers
+export type KeepOutcome = z.infer<typeof KeepOutcomeSchema>;
+export type UseLessOftenOutcome = z.infer<typeof UseLessOftenOutcomeSchema>;
+export type ChangeOrderOutcome = z.infer<typeof ChangeOrderOutcomeSchema>;
+export type FunctionalDuplicateOutcome = z.infer<typeof FunctionalDuplicateOutcomeSchema>;
+export type UnsupportedCombinationOutcome = z.infer<typeof UnsupportedCombinationOutcomeSchema>;
+export type MissingPrerequisiteOutcome = z.infer<typeof MissingPrerequisiteOutcomeSchema>;
+export type MissingCategoryOutcome = z.infer<typeof MissingCategoryOutcomeSchema>;
+export type NoPurchaseNeededOutcome = z.infer<typeof NoPurchaseNeededOutcomeSchema>;
+export type InsufficientVerifiedInformationOutcome = z.infer<typeof InsufficientVerifiedInformationOutcomeSchema>;
+
 /**
  * Contextual validation boundary: checks an outcome against its input.
  * Verifies that every actionable outcome cites a published bundle, exact owned version,
@@ -443,11 +454,23 @@ export function validateOutcomeProvenance(
           reason: `Referenced rule '${ruleId}' has status '${rule.status}' (must be 'published')`,
           fatal: true,
         });
+      } else {
+        // Check rule version matches if specified in provenance
+        const provenanceRuleVersionId = provenance.ruleVersionId;
+        if (provenanceRuleVersionId !== null && rule.versionId !== provenanceRuleVersionId) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: ownerItemId ?? 'unknown',
+            reason: `Rule version mismatch: cited '${provenanceRuleVersionId}', bundle has '${rule.versionId}'`,
+            fatal: true,
+          });
+        }
       }
     }
   }
 
   // 4. Validate product version matches bundle capability (for product outcomes)
+  // Reject manual/null-version products unless explicit reviewed binding proves them.
   const productOutcomeKinds = ['keep', 'use_less_often', 'change_order', 'functional_duplicate', 'unsupported_combination'];
   if (productOutcomeKinds.includes(outcome.kind)) {
     const productOwnerItemId = (() => {
@@ -472,7 +495,18 @@ export function validateOutcomeProvenance(
     })();
 
     if (productOwnerItemId) {
-      if (!verifyProductVersion(productOwnerItemId, versionId)) {
+      const product = findProduct(productOwnerItemId);
+      const isManual = product?.identity === 'manual' || versionId === null;
+      
+      // Reject manual/null-version products unless explicit reviewed binding proves them
+      if (isManual) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: productOwnerItemId,
+          reason: 'Manual or null-version product cannot satisfy actionable outcome without reviewed bundle binding',
+          fatal: true,
+        });
+      } else if (!verifyProductVersion(productOwnerItemId, versionId)) {
         issues.push({
           outcomeKind: outcome.kind,
           ownerItemId: productOwnerItemId,
@@ -547,17 +581,194 @@ export function validateOutcomeProvenance(
     }
   }
 
-  // 7. Market data warnings (non-fatal)
+  // 7. Market data — unavailable (not just warning) for market-specific outcomes
+  // RA-03/RA-04 require trusted market data for price/availability comparison.
+  // If marketData is absent, market-specific outcomes cannot be substantiated.
   if (isActionable && bundle?.marketData === undefined) {
-    issues.push({
-      outcomeKind: outcome.kind,
-      ownerItemId: ownerItemId ?? 'unknown',
-      reason: 'Market-specific comparison unavailable: bundle lacks marketData (price/availability)',
-      fatal: false,
-    });
+    // For outcomes that implicitly claim market-specific comparison (no_purchase_needed,
+    // functional_duplicate with price consideration), this is fatal.
+    // For others, we note it as a limitation but don't block the outcome itself.
+    const marketSensitiveKinds = ['no_purchase_needed', 'functional_duplicate'];
+    if (marketSensitiveKinds.includes(outcome.kind)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'Market-specific comparison unavailable: bundle lacks marketData (price/availability)',
+        fatal: true,
+      });
+    } else {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'Market data unavailable: price/availability comparison not substantiated',
+        fatal: false,
+      });
+    }
   }
 
   return issues;
+}
+
+/**
+ * Public fail-closed API: validates outcomes and returns only substantiated ones.
+ * 
+ * For each outcome:
+ * - If zero fatal validation issues: include as-is.
+ * - If fatal issues exist: downgrade to `insufficient_verified_information` with
+ *   the validation reasons as `missingFacts` and `blockedRuleIds`.
+ * - Market-specific outcomes (no_purchase_needed, functional_duplicate) are
+ *   downgraded when marketData is absent.
+ * 
+ * This is the ONLY public boundary Task 2 should use. Callers do not need to
+ * inspect validation issues — the result is already fail-closed.
+ * 
+ * @param outcomes Raw outcomes from the evaluator (may be unsubstantiated)
+ * @param input Audit input (prepared + bundle)
+ * @returns Fail-closed outcomes ready for presentation
+ */
+export function validateAndDowngradeOutcomes(
+  outcomes: RoutineAuditOutcome[],
+  input: RoutineAuditInput
+): RoutineAuditOutcome[] {
+  return outcomes.map(outcome => {
+    const issues = validateOutcomeProvenance(outcome, input);
+    const fatalIssues = issues.filter(i => i.fatal);
+    
+    if (fatalIssues.length === 0) {
+      return outcome;
+    }
+    
+    // Downgrade to insufficient_verified_information
+    const ownerItemId = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.ownerItemId;
+        case 'use_less_often': return outcome.ownerItemId;
+        case 'change_order': return outcome.ownerItemId;
+        case 'functional_duplicate': return outcome.ownerItemId;
+        case 'unsupported_combination': return outcome.ownerItemId;
+        case 'missing_prerequisite': return outcome.dependentOwnerItemId;
+        case 'missing_category': return null;
+        case 'no_purchase_needed': return null;
+        case 'insufficient_verified_information': return outcome.ownerItemId;
+      }
+    })();
+    
+    const versionId = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.versionId;
+        case 'use_less_often': return outcome.versionId;
+        case 'change_order': return outcome.versionId;
+        case 'functional_duplicate': return outcome.versionId;
+        case 'unsupported_combination': return outcome.versionId;
+        case 'missing_prerequisite': return outcome.dependentVersionId;
+        case 'missing_category': return null;
+        case 'no_purchase_needed': return null;
+        case 'insufficient_verified_information': return outcome.versionId;
+      }
+    })();
+    
+    const productName = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.productName;
+        case 'use_less_often': return outcome.productName;
+        case 'change_order': return outcome.productName;
+        case 'functional_duplicate': return outcome.productName;
+        case 'unsupported_combination': return outcome.productName;
+        case 'missing_prerequisite': return null;
+        case 'missing_category': return null;
+        case 'no_purchase_needed': return null;
+        case 'insufficient_verified_information': return outcome.productName;
+      }
+    })();
+    
+    const provenance = (() => {
+      switch (outcome.kind) {
+        case 'keep': return outcome.provenance;
+        case 'use_less_often': return outcome.provenance;
+        case 'change_order': return outcome.provenance;
+        case 'functional_duplicate': return outcome.provenance;
+        case 'unsupported_combination': return outcome.provenance;
+        case 'missing_prerequisite': return outcome.provenance;
+        case 'missing_category': return outcome.provenance;
+        case 'no_purchase_needed': return outcome.provenance;
+        case 'insufficient_verified_information': return outcome.provenance;
+      }
+    })();
+    
+    const missingFacts = fatalIssues.map(i => i.reason);
+    const blockedRuleIds = fatalIssues
+      .map(i => {
+        // Extract rule IDs from fatal issue reasons where possible
+        const match = i.reason.match(/rule['\s]([a-zA-Z0-9_-]+)/i);
+        return match ? match[1] : null;
+      })
+      .filter((r): r is string => r !== null);
+    
+    return {
+      kind: 'insufficient_verified_information',
+      ownerItemId,
+      versionId,
+      productName,
+      provenance,
+      missingFacts,
+      blockedRuleIds: blockedRuleIds.length > 0 ? blockedRuleIds : ['validation_failed'],
+      reason: `Downgraded from ${outcome.kind}: ${fatalIssues.map(i => i.reason).join('; ')}`,
+    } satisfies InsufficientVerifiedInformationOutcome;
+  });
+}
+
+/**
+ * Check if an outcome claims market-specific comparison.
+ * Used to gate market-dependent outcomes when marketData is absent.
+ */
+export function isMarketSensitiveOutcome(outcome: RoutineAuditOutcome): boolean {
+  return ['no_purchase_needed', 'functional_duplicate'].includes(outcome.kind);
+}
+
+/**
+ * Result of the fail-closed validation pass.
+ */
+export interface ValidatedAuditResult {
+  /** Outcomes that passed validation (zero fatal issues). */
+  validatedOutcomes: RoutineAuditOutcome[];
+  /** Outcomes that were downgraded to insufficient_verified_information. */
+  downgradedOutcomes: RoutineAuditOutcome[];
+  /** Whether any market-sensitive outcomes were blocked by missing market data. */
+  marketDataMissing: boolean;
+}
+
+/**
+ * Convenience function: run validation and downgrade, return structured result.
+ * This is the primary public API for Task 2.
+ */
+export function validateAuditResult(
+  outcomes: RoutineAuditOutcome[],
+  input: RoutineAuditInput
+): ValidatedAuditResult {
+  const validatedOutcomes: RoutineAuditOutcome[] = [];
+  const downgradedOutcomes: RoutineAuditOutcome[] = [];
+  let marketDataMissing = false;
+  
+  for (const outcome of outcomes) {
+    const issues = validateOutcomeProvenance(outcome, input);
+    const fatalIssues = issues.filter(i => i.fatal);
+    const hasMarketFatal = issues.some(i => 
+      i.reason.includes('Market-specific comparison unavailable') && i.fatal
+    );
+    
+    if (fatalIssues.length === 0) {
+      validatedOutcomes.push(outcome);
+    } else {
+      const downgraded = validateAndDowngradeOutcomes([outcome], input)[0];
+      downgradedOutcomes.push(downgraded);
+    }
+    
+    if (hasMarketFatal) {
+      marketDataMissing = true;
+    }
+  }
+  
+  return { validatedOutcomes, downgradedOutcomes, marketDataMissing };
 }
 
 /**
