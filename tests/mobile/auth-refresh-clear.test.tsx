@@ -624,7 +624,7 @@ describe('refresh epoch, app state and recovery-callback neighbours', () => {
     accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerB }, error: null });
     accountMocks.clearReminderOwner.mockReturnValueOnce(cleanup.promise);
     await emitAuthEvent('SIGNED_IN');
-    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id));
 
     await emitAuthEvent('SIGNED_OUT');
     expect(observed().user).toBeNull();
@@ -656,5 +656,25 @@ describe('refresh epoch, app state and recovery-callback neighbours', () => {
     await act(async () => {
       renderer.unmount();
     });
+  });
+});
+
+describe('departing-owner reminder cleanup failure on user switch', () => {
+  it('clears the account with the reminder-cleanup notice when departing-owner reminder cleanup fails', async () => {
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerA }, error: null });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().user).toEqual(ownerA);
+
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerB }, error: null });
+    accountMocks.clearReminderOwner.mockRejectedValueOnce(new Error('storage locked'));
+    await emitAuthEvent('SIGNED_IN');
+    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id));
+    await tick();
+
+    expect(observed().user).toBeNull();
+    expect(observed().notice).toMatch(/could not be cleared/i);
+    expect(observed().loading).toBe(false);
+    expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id);
+    await act(async () => { renderer.unmount(); });
   });
 });
