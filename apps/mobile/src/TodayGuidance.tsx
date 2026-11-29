@@ -51,6 +51,7 @@ import { recordRecommendationRun } from './guidance/recommendation-run-api';
 import { hasMatchingTrustedReceipt, requestTodayGuidance } from './guidance/today-guidance-server-api';
 import { useTodayRestore } from './guidance/today-restore';
 import { GuidanceGapResolver } from './GuidanceGapResolver';
+import { TodayVerificationCard } from './TodayVerificationCard';
 import { TodayCheckIn } from './TodayCheckIn';
 import { ProtocolExecution, type TerminalAbandonReceipt } from './ProtocolExecution';
 import type { GuidanceRoute } from './navigation';
@@ -461,6 +462,20 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     return 'setup';
   }, [result]);
 
+  /**
+   * The optional advisory is shown only for a decision from this request's
+   * own trusted result. Fail-closed statuses never carry it, and a retry keeps
+   * the old result hidden while a new read is in flight. The controller's
+   * live() guard and owner reset already discard stale results before they
+   * reach this point, so no earlier owner's advisory can appear here.
+   */
+  const advisory = useMemo(() => {
+    if (result === null || preflight.phase !== 'result') return null;
+    if (result.status !== 'ready' && result.status !== 'needs_input'
+      && result.status !== 'rule_conflict' && result.status !== 'unsupported') return null;
+    return result.audit ?? null;
+  }, [result, preflight.phase]);
+
   const handleNavigate = useCallback((route: GuidanceRoute) => {
     onNavigate(route);
   }, [onNavigate]);
@@ -618,6 +633,8 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           {statusTitle(result)}
         </Text>
         <CheckInSummary draft={preflight.checkIn} />
+
+        {advisory !== null && <TodayVerificationCard audit={advisory} />}
 
         {result.status === 'source_error' && (
           <Text style={styles.body}>{result.detail}</Text>

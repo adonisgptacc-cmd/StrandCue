@@ -154,7 +154,32 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 - [x] Independent correctness review: **APPROVED**. One Important test-coverage finding (four trusted-ready statuses and the `needs_setup` exclusion) was resolved with three added tests; no remaining blocker. Minor notes: narrow category union still widened to `string[]` at the advisory boundary (compile-time only); deep evaluator import documented as deliberate.
 - [x] All release HOLDs preserved (Garnier review, R2/R3 release, beta); no push, deploy, publication or hosted mutation.
 
-### Task 4: Mobile audit display (Today advisory card) — DEFERRED
+### Task 4: Mobile audit display (Today verification-gap card) ✅ COMPLETE — advisory only
+
+**Files:**
+- Created: `apps/mobile/src/TodayVerificationCard.tsx`
+- Modified: `apps/mobile/src/TodayGuidance.tsx`
+- Modified: `apps/mobile/src/guidance/today-guidance-server-api.ts`
+- Modified: `apps/mobile/src/guidance/guidance-copy.ts`
+- Created: `tests/mobile/today-verification-card.test.tsx`
+- Modified: `tests/mobile/today-guidance.test.tsx`, `tests/mobile/today-guidance-server-api.test.ts`, `tests/mobile/today-guidance-audit.test.ts`
+
+**Boundary:** The server client schema now allowlists the advisory to the neutral `ownerCopy` and `gapCount`. `outcomeKinds` is accepted only for transport compatibility with the core result and is dropped before the client object; any other field (diagnostics, formal outcomes, identifiers) refuses the response. The card receives only `TodayAdvisory` and shows no other audit data.
+
+**Behavior:** The card renders only for one of the four decision statuses, only while the phase is `result`, and only when that result carries an advisory. `needs_setup`, `content_pending`, `source_error`, an absent advisory and a retry keep it hidden. It follows the controller's existing `live()`/`ownerToken`/epoch guards and owner reset, so a failed source read, owner switch, sign-out or stale response cannot show an earlier owner's audit. Zero gaps use cautious wording that explicitly does not confirm the whole routine or product set. Nothing here changes a decision, Start eligibility, receipt, fingerprint, persistence or `isClientPersistableGuidanceResult`.
+
+**Accessibility:** one labelled `accessibilityRole="header"`; every copy line carries a matching `accessibilityLabel`; existing theme heading (20 px) and body (15 px) styles, with no fixed height, `numberOfLines` truncation or `allowFontScaling={false}`. Copy passes the existing banned-word scan (no purchase pressure or outcome promise).
+
+**Verification evidence (synthetic fixtures only):**
+- [x] TDD: failure first — component/screenshot-free render, strict boundary and controller tests all failed before implementation and pass after.
+- [x] Focused suites: 4 files / 75 tests pass; full `tests/mobile`: 124 files / 1932 tests pass.
+- [x] Typecheck: root and mobile `tsc --noEmit` exit 0; `git diff --check` exit 0.
+- [x] Full Node 24.22.2 coverage run with the original configuration and `--configLoader=runner`: 281 files passed / 9 skipped, 5431 tests passed / 59 skipped; exit 1 **only** from the same four pre-existing per-file coverage floors in untouched files (`guidance/schemas.ts`, `current-condition.ts`). Not a pass; not caused by this slice.
+- [x] Direct gates: `check:runtime` NODE-RUNTIME-PASS v24.22.2; `audit:control-plane` 0; `audit:dependencies` 0; `export:web` 0 via the direct Expo CLI.
+- [ ] Lint blocked: pre-existing ESLint native binding failure (`unrs-resolver`, rule `import/namespace`), exit 2.
+- [ ] `npm run verify`: exit 1 at typecheck because this worktree's `node_modules/.bin` has no Windows shims; gates above were run directly. `check:expo` exits 1 on pre-existing Expo SDK version drift.
+- [x] Independent correctness and accessibility review: **APPROVED**, no Critical/Important/Minor findings. Confirmed no card existed at `293bab7` and no hosted or product-content action occurred.
+- [x] All release HOLDs preserved (Garnier review, R2/R3 release, beta); no push, deploy, publication or hosted mutation.
 
 ### Task 5: Verify, document, and review — DEFERRED
 

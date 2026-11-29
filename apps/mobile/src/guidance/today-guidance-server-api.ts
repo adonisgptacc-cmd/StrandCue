@@ -8,6 +8,32 @@ import { supabase } from '../client';
 const uuid = z.string().uuid();
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
 const reviewDigest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+
+/**
+ * The advisory crossing the client boundary is allowlisted to the neutral
+ * owner copy and the gap count. `outcomeKinds` is accepted only because the
+ * server result carries it; it is dropped before the client sees the object.
+ * Any other field — diagnostics, formal outcomes, identifiers — refuses the
+ * whole response instead of being silently displayed.
+ */
+const advisory = z.object({
+  ownerCopy: z.object({
+    summary: z.string(),
+    items: z.array(z.string()),
+    categories: z.array(z.string()),
+  }).strict(),
+  gapCount: z.number().int().nonnegative(),
+  outcomeKinds: z.array(z.string()).optional(),
+}).strict();
+
+export interface TodayAdvisory {
+  readonly ownerCopy: {
+    readonly summary: string;
+    readonly items: readonly string[];
+    readonly categories: readonly string[];
+  };
+  readonly gapCount: number;
+}
 const heatAssessmentBinding = z.object({
   assessmentId: uuid,
   sourceFingerprint: reviewDigest,
@@ -88,6 +114,7 @@ const provenance = z.object({
   input: RecommendationContextSchema,
   decision,
   setup: z.array(GuidanceGapSchema).optional(),
+  audit: advisory.optional(),
 });
 
 export type ServerDecisionResult = {
@@ -101,6 +128,8 @@ export type ServerDecisionResult = {
   readonly inputFingerprint: string;
   readonly input: RecommendationContext;
   readonly setup?: readonly GuidanceGap[];
+  /** Optional advisory verification copy; never an audit outcome or diagnostic. */
+  readonly audit?: TodayAdvisory;
   readonly receipt?: z.output<typeof receipt>;
 };
 export type TodayServerResult = ServerDecisionResult
@@ -128,14 +157,19 @@ export async function requestTodayGuidance(command: { readonly requestId: string
   }
   const value = provenance.parse(data);
   if (value.requestId !== parsed.requestId || value.decision.requestId !== parsed.requestId || value.decision.status !== status) throw new Error('Today guidance response did not match this request');
+  const { audit: parsedAudit, ...trustedProvenance } = value;
+  // Only the neutral owner copy and the count cross into the client object.
+  const advisoryFields = parsedAudit === undefined
+    ? {}
+    : { audit: { ownerCopy: parsedAudit.ownerCopy, gapCount: parsedAudit.gapCount } };
   if (status === 'ready') {
     const boundId = value.decision.heatAssessmentBinding?.assessmentId;
     if (boundId !== (parsed.assessmentId ?? undefined)) throw new Error('Today guidance assessment did not match this request');
     const proof = receipt.parse((data as Record<string, unknown>).receipt);
     if (proof.requestId !== parsed.requestId || proof.inputFingerprint !== value.inputFingerprint) throw new Error('Today guidance receipt did not match this request');
-    return { ...value, status, receipt: proof };
+    return { ...trustedProvenance, ...advisoryFields, status, receipt: proof };
   }
   if (value.decision.heatAssessmentBinding !== undefined) throw new Error('Nonready guidance cannot carry an assessment binding');
-  if (status === 'needs_input' || status === 'rule_conflict' || status === 'unsupported') return { ...value, status };
+  if (status === 'needs_input' || status === 'rule_conflict' || status === 'unsupported') return { ...trustedProvenance, ...advisoryFields, status };
   throw new Error('Unknown Today guidance response');
 }

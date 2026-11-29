@@ -444,3 +444,17 @@ export const selectedShelfItemUnknownLabel = 'A product from your shelf is selec
 export const shelfItemVersionLabel = (name: string): string => `The exact version of ${name}`;
 export const EXECUTION_REASON_ABANDON_LABEL = 'Reason for stopping';
 export const EXECUTION_EMPTY_REASON = 'Add a short reason so your record stays honest.';
+
+/**
+ * Item 8 Task 4: the optional Today verification card. It reports only the
+ * checked verification categories and the neutral owner copy from the domain.
+ * It never states that a routine or a product set is fully verified, and it
+ * carries no advice, score or purchase direction.
+ */
+export const VERIFICATION_CARD_HEADING = 'Verification checks';
+export const VERIFICATION_SCOPE =
+  'Only reviewed information already connected to this plan was checked.';
+export const VERIFICATION_ZERO_GAP =
+  'No gaps were found in the categories checked for this plan. This does not confirm every product or your whole routine.';
+export const VERIFICATION_GAP_COUNT = (count: number): string =>
+  `${count} verification gap${count === 1 ? '' : 's'} found in the checked categories.`;

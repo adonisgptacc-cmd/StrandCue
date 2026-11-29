@@ -437,4 +437,18 @@ describe('advisory routine audit on the Today pipeline', () => {
       auditFailure.shouldThrow = false;
     }
   });
+
+  it('leaves the client-persistable gate unchanged whether or not an advisory is present', () => {
+    const withoutAdvisory = { status: 'ready' } as never;
+    const withAdvisory = {
+      status: 'ready',
+      audit: {
+        outcomeKinds: ['insufficient_verified_information'],
+        ownerCopy: { summary: 'No verification gaps identified.', items: [], categories: [] },
+        gapCount: 0,
+      },
+    } as never;
+    expect(isClientPersistableGuidanceResult(withoutAdvisory)).toBe(false);
+    expect(isClientPersistableGuidanceResult(withAdvisory)).toBe(false);
+  });
 });

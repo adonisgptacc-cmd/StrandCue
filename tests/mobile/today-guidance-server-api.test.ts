@@ -28,6 +28,15 @@ function readyResponse(heatAssessmentBinding: unknown) {
     engineVersion: '1', bundleId: 'fixture', bundleVersion: '1', inputFingerprint: 'c'.repeat(64),
     input: { requestId: command.requestId, asOf: command.currentCondition.observedAt, goal: 'basic_wash',
       profileFacts: {}, products: [], tools: [], historyFacts: {}, environmentFacts: {}, rules: [] },
+    audit: {
+      outcomeKinds: ['insufficient_verified_information'],
+      ownerCopy: {
+        summary: 'Some items need attention in Product verification.',
+        items: ['Product version cannot be verified.'],
+        categories: ['product'],
+      },
+      gapCount: 1,
+    },
     decision: { status: 'ready', requestId: command.requestId, confidence: 'high', noPurchaseNeeded: true,
       steps: [{ stepId: 'step-1', position: 1, action: 'wait', productId: null, productVersionId: null,
         toolId: null, toolVersionId: null, waitSeconds: 30, rinse: null, reasons: ['fixture'] }],
@@ -175,5 +184,34 @@ describe('authenticated Today guidance request', () => {
     await expect(requestTodayGuidance({ ...command, assessmentId: binding.assessmentId })).rejects.toThrow();
     mocks.invoke.mockResolvedValueOnce({ data: readyResponse(undefined), error: null });
     await expect(requestTodayGuidance({ ...command, assessmentId: binding.assessmentId })).rejects.toThrow();
+  });
+
+  it('passes only the neutral owner copy and gap count through the client boundary', async () => {
+    mocks.invoke.mockResolvedValueOnce({ data: readyResponse(undefined), error: null });
+    const result = await requestTodayGuidance(command);
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready') throw new Error('Expected a ready result');
+    expect(result.audit).toEqual({
+      ownerCopy: {
+        summary: 'Some items need attention in Product verification.',
+        items: ['Product version cannot be verified.'],
+        categories: ['product'],
+      },
+      gapCount: 1,
+    });
+    expect(result.audit).not.toHaveProperty('outcomeKinds');
+  });
+
+  it('rejects an advisory that carries internal diagnostics or extra fields', async () => {
+    const base = readyResponse(undefined);
+    const withDiagnostics = {
+      ...base,
+      audit: {
+        ...base.audit,
+        internalDiagnostics: [{ code: 'PRODUCT_MANUAL', detail: 'secret-owner-item' }],
+      },
+    };
+    mocks.invoke.mockResolvedValueOnce({ data: withDiagnostics, error: null });
+    await expect(requestTodayGuidance(command)).rejects.toThrow();
   });
 });
