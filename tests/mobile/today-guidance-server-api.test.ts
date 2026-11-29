@@ -214,4 +214,14 @@ describe('authenticated Today guidance request', () => {
     mocks.invoke.mockResolvedValueOnce({ data: withDiagnostics, error: null });
     await expect(requestTodayGuidance(command)).rejects.toThrow();
   });
+
+  it('rejects an advisory whose gap count disagrees with its owner copy', async () => {
+    const base = readyResponse(undefined);
+    const inconsistent = {
+      ...base,
+      audit: { ...base.audit, gapCount: 0 },
+    };
+    mocks.invoke.mockResolvedValueOnce({ data: inconsistent, error: null });
+    await expect(requestTodayGuidance(command)).rejects.toThrow();
+  });
 });

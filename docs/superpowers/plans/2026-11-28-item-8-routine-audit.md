@@ -181,7 +181,21 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 - [x] Independent correctness and accessibility review: **APPROVED**, no Critical/Important/Minor findings. Confirmed no card existed at `293bab7` and no hosted or product-content action occurred.
 - [x] All release HOLDs preserved (Garnier review, R2/R3 release, beta); no push, deploy, publication or hosted mutation.
 
-### Task 5: Verify, document, and review — DEFERRED
+### Task 5: Verify, document, and review — COMPLETE (verification only; no release gate closed)
+
+**Verification evidence (2026-11-29, portable Node v24.22.2):** full receipt at `docs/verification/routine-audit-task5-closeout-2026-11-29.md`.
+
+- [x] Requirement-by-requirement evidence table for RA-01–RA-06 distinguishes implemented contract, working local behavior, synthetic test proof and release acceptance. The eight actionable outcomes and RA-03/RA-04/RA-06 comparison remain **Not started**; RA-01–RA-06 are **not** collectively complete.
+- [x] Focused Routine Audit, guidance, server-boundary and Today UI suites: 6 files / 206 tests pass (exit 0). Added a same-mounted owner-switch card test and proved it fails (`exit 1`) when `owner_changed` is temporarily mutated to keep the prior result; original restored. Added a strict `gapCount`/`items.length` client refinement with a TDD RED/GREEN pair.
+- [x] Typecheck root and mobile exit 0; lint exit 0 after repairing the local ESLint native binding and removing the duplicate export plus unused-import/array-type warnings introduced by Tasks 1–2; `git diff --check` exit 0.
+- [x] Full coverage with the original thresholds and `--configLoader=runner`: 281 files passed / 9 skipped, 5433 tests passed / 59 skipped, exit 0. Per-file floors did **not** reproduce; no threshold was lowered.
+- [x] Independent correctness, security/privacy and accessibility reviews: all three **APPROVED** for the advisory-only scope, no Critical or Important findings. Minor items left open are device/TalkBack evidence and non-blocking hardening; see the closeout receipt.
+- [x] Direct gates under Node 24: `check:runtime` PASS, `audit:control-plane` 0, `check:expo` 0, `audit:dependencies` 0, `export:web` 0. Expo SDK drift did not reproduce; no policy date was refreshed.
+- [x] `npm run verify` with the original configuration reaches `test:coverage` then exits 1 on a pre-existing Vite/rolldown `sourcemapPathTransform` config-load error. Not fixed here: the task requires the original configuration. All constituents pass with `--configLoader=runner`.
+- [x] Trust-boundary walk complete; advisory cannot change decisions, Start eligibility, receipts, fingerprints, persistence or fail-closed behavior, and diagnostics/identifiers cannot reach the card.
+- [x] Local tooling defects repaired environment-only: Windows native resolver binding extracted from npm cache; local `.cmd` shims created for `tsc`/`vitest`/`eslint`/`expo`. No lockfile or tracked source change from these repairs.
+- [ ] Device/emulator and TalkBack/VoiceOver evidence: **NOT RUN**.
+- [ ] Garnier review, R2/R3 acceptance and beta remain **HOLD**; no push, merge, deploy, hosted mutation, product-content review or publication.
 
 ---
 

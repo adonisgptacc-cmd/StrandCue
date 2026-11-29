@@ -5,10 +5,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { FactValueSchema } from '../recommendations/schemas.ts';
 import {
   RoutineAuditOutcomeKindSchema,
   AuditProvenanceSchema,
-  FactValueSchema,
   KeepOutcomeSchema,
   UseLessOftenOutcomeSchema,
   ChangeOrderOutcomeSchema,
@@ -27,15 +27,9 @@ import {
   validateAndDowngradeOutcomes,
   validateAuditResult,
   toRoutineAuditInput,
-  type RoutineAuditOutcome,
-  type RoutineAuditInput,
-  type RoutineAuditResult,
-  type OutcomeValidationIssue,
   type InsufficientVerifiedInformationOutcome,
 } from './types.ts';
-import type { PreparedGuidanceInput } from '../guidance/types.ts';
-import type { ReviewedGuidanceBundle } from '../guidance/types.ts';
-import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
+import type { PreparedGuidanceInput, ReviewedGuidanceBundle } from '../guidance/types.ts';
 
 describe('Routine Audit domain contracts', () => {
   describe('Outcome kinds (RA-01)', () => {
@@ -421,7 +415,7 @@ describe('Routine Audit domain contracts', () => {
         versionId: 'v2',
       };
 
-      const outcomes: Array<{ kind: string; payload: unknown }> = [
+      const outcomes: { kind: string; payload: unknown }[] = [
         { kind: 'keep', payload: { kind: 'keep', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, reason: 'ok' } },
         { kind: 'use_less_often', payload: { kind: 'use_less_often', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, recommendedFrequency: 'weekly', reason: 'ok' } },
         { kind: 'change_order', payload: { kind: 'change_order', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, currentPosition: 1, recommendedPosition: 2, orderingRuleIds: ['r1'], reason: 'ok' } },

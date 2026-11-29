@@ -57,7 +57,7 @@ export const InsufficientVerifiedCopy = {
   /** Tool temperature not recorded. */
   TOOL_TEMPERATURE_MISSING: 'Tool temperature unverified.',
 
-  /** Owner switched — no content for this owner. */
+  /** Reserved: owner isolation is enforced by the trusted input boundary; not emitted in this slice. */
   OWNER_SWITCH: 'No reviewed content available for this account.',
 
   /** Generic fallback. */

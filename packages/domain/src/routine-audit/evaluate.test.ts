@@ -13,12 +13,9 @@ import {
   evaluateInsufficientVerified,
   InsufficientVerifiedCopy,
   buildSummary,
-  GapCategoryLabel,
 } from './evaluate.ts';
-import { toRoutineAuditInput } from './types.ts';
-import type { PreparedGuidanceInput } from '../guidance/types.ts';
-import type { ReviewedGuidanceBundle } from '../guidance/types.ts';
-import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
+import { toRoutineAuditInput, validateAuditResult } from './types.ts';
+import type { PreparedGuidanceInput, ReviewedGuidanceBundle } from '../guidance/types.ts';
 
 describe('Routine Audit narrow evaluator — insufficient_verified_information slice', () => {
   const minimalPrepared: PreparedGuidanceInput = {
@@ -493,7 +490,6 @@ describe('Routine Audit narrow evaluator — insufficient_verified_information s
 
   describe('Review finding: provenance accepted by validateAuditResult', () => {
     it('evaluateInsufficientVerified outcomes pass validateAuditResult without downgrade', () => {
-      const { validateAuditResult } = require('./types.ts');
       const manualPrepared = {
         ...minimalPrepared,
         products: [{ ...minimalPrepared.products[0], identity: 'manual' as const, versionId: null }],

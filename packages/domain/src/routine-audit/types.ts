@@ -11,18 +11,9 @@
  */
 
 import { z } from 'zod';
-import type { FactValue } from '../recommendations/types.ts';
-import type { PreparedGuidanceInput } from '../guidance/types.ts';
-import type { ReviewedGuidanceBundle } from '../guidance/types.ts';
-import type { ReviewedCapabilityEntry } from '../guidance/types.ts';
-import type { RecommendationRule } from '../recommendations/types.ts';
-import { FactValueSchema } from '../recommendations/schemas.ts';
+import type { PreparedGuidanceInput, ReviewedGuidanceBundle } from '../guidance/types.ts';
 import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
-
-/**
- * Re-export FactValueSchema for consumers of this module.
- */
-export { FactValueSchema } from '../recommendations/schemas.ts';
+import { FactValueSchema } from '../recommendations/schemas.ts';
 
 /**
  * The nine canonical audit outcome kinds from RA-01.
@@ -330,13 +321,6 @@ export function validateOutcomeProvenance(
   const findRule = (ruleId: string) =>
     bundle?.rules.find(r => r.ruleId === ruleId);
 
-  // Helper: verify rule version matches
-  const verifyRuleVersion = (ruleId: string, ruleVersionId: string | null) => {
-    const rule = findRule(ruleId);
-    if (rule === undefined) return false;
-    return ruleVersionId === null || rule.versionId === ruleVersionId;
-  };
-
   // Helper: verify product version matches bundle
   const verifyProductVersion = (ownerItemId: string, versionId: string | null) => {
     const product = findProduct(ownerItemId);
@@ -624,7 +608,7 @@ export function validateOutcomeProvenance(
  * @returns Fail-closed outcomes ready for presentation
  */
 export function validateAndDowngradeOutcomes(
-  outcomes: RoutineAuditOutcome[],
+  outcomes: readonly RoutineAuditOutcome[],
   input: RoutineAuditInput
 ): RoutineAuditOutcome[] {
   return outcomes.map(outcome => {
@@ -739,7 +723,7 @@ export interface ValidatedAuditResult {
  * This is the primary public API for Task 2.
  */
 export function validateAuditResult(
-  outcomes: RoutineAuditOutcome[],
+  outcomes: readonly RoutineAuditOutcome[],
   input: RoutineAuditInput
 ): ValidatedAuditResult {
   const validatedOutcomes: RoutineAuditOutcome[] = [];

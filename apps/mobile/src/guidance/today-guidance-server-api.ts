@@ -24,7 +24,10 @@ const advisory = z.object({
   }).strict(),
   gapCount: z.number().int().nonnegative(),
   outcomeKinds: z.array(z.string()).optional(),
-}).strict();
+}).strict().refine(
+  value => value.gapCount === value.ownerCopy.items.length,
+  { message: 'Today guidance advisory gap count did not match its owner copy' },
+);
 
 export interface TodayAdvisory {
   readonly ownerCopy: {

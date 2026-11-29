@@ -1194,4 +1194,61 @@ describe('task 4: Today verification-gap card', () => {
     expect(hasCard(renderer)).toBe(false);
     await act(async () => { renderer.unmount(); });
   });
+
+  it('drops an earlier owner’s card on a same-mounted owner switch and ignores a late response', async () => {
+    const marked = (mark: string) => readyResult({
+      audit: {
+        ownerCopy: {
+          summary: 'Some items need attention in Product verification.',
+          items: [`Synthetic ${mark} verification note.`],
+          categories: ['product'],
+        },
+        gapCount: 1,
+      },
+    });
+
+    mocks.generate.mockResolvedValue(marked('same-mounted-owner-a'));
+    let renderer = await render(OWNER);
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(true);
+    expect(text(renderer)).toContain('synthetic same-mounted-owner-a verification note.');
+
+    // No key: the very same mounted instance receives a different ownerId.
+    // The controller must discard the stored result synchronously, before any
+    // frame can paint the previous owner's advisory.
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { ownerId: 'owner-2', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    expect(hasCard(renderer)).toBe(false);
+    expect(text(renderer)).not.toContain('synthetic same-mounted-owner-a verification note.');
+    expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    await act(async () => { renderer.unmount(); });
+
+    // A response already in flight for the earlier owner must not paint either.
+    mocks.generate.mockImplementation(
+      () => new Promise(resolve => { setTimeout(() => resolve(marked('same-mounted-stale')), 25); }),
+    );
+    await act(async () => {
+      renderer = create(createElement(TodayGuidance, { ownerId: OWNER, onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await completeCheckIn(renderer);
+    await act(async () => {
+      button(renderer, 'Generate my plan').props.onPress();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { ownerId: 'owner-3', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await Promise.resolve();
+    });
+    expect(text(renderer)).not.toContain('synthetic same-mounted-stale verification note.');
+    expect(hasCard(renderer)).toBe(false);
+    expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    await act(async () => { renderer.unmount(); });
+  });
 });
