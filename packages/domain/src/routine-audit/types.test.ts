@@ -827,14 +827,27 @@ describe('Routine Audit domain contracts', () => {
       ownerItemId: 'item-1',
       versionId: 'v1',
       productName: 'Cleanser',
+      capability: 'mild-cleanse',
+      goalId: 'basic_wash',
       provenance: {
         ruleId: 'rule-clean',
         ruleVersionId: 'v1',
         factPath: 'products[0].verifiedCapabilities',
         ownerItemId: 'item-1',
         versionId: 'v1',
+        evidenceIds: ['ev-1'],
       },
       reason: 'Satisfies mild-cleanse requirement via rule-clean',
+    };
+
+    // Non-keep outcomes below borrow the common fields but must not inherit
+    // keep-only provenance fields (the canonical schemas are strict).
+    const keepOnlyFields = {
+      ownerItemId: baseOutcome.ownerItemId,
+      versionId: baseOutcome.versionId,
+      productName: baseOutcome.productName,
+      provenance: baseOutcome.provenance,
+      reason: baseOutcome.reason,
     };
 
     it('PASSES validation with published bundle, matching product, matching rule', () => {
@@ -959,7 +972,7 @@ describe('Routine Audit domain contracts', () => {
 
     it('FAILS (fatal) for functional_duplicate when duplicate not in prepared', () => {
       const dupOutcome = {
-        ...baseOutcome,
+        ...keepOnlyFields,
         kind: 'functional_duplicate' as const,
         duplicates: [{
           ownerItemId: 'item-999',
@@ -977,7 +990,7 @@ describe('Routine Audit domain contracts', () => {
 
     it('FAILS (fatal) for functional_duplicate when duplicate version mismatches', () => {
       const dupOutcome = {
-        ...baseOutcome,
+        ...keepOnlyFields,
         kind: 'functional_duplicate' as const,
         duplicates: [{
           ownerItemId: 'item-1',
@@ -995,7 +1008,7 @@ describe('Routine Audit domain contracts', () => {
 
     it('FAILS (fatal) for unsupported_combination when conflicting product not in prepared', () => {
       const comboOutcome = {
-        ...baseOutcome,
+        ...keepOnlyFields,
         kind: 'unsupported_combination' as const,
         conflictingOwnerItemId: 'item-999',
         conflictingVersionId: 'v1',
@@ -1039,7 +1052,6 @@ describe('Routine Audit domain contracts', () => {
 
     it('FAILS (fatal) for missing_category when rule not in bundle', () => {
       const missingCatOutcome = {
-        ...baseOutcome,
         kind: 'missing_category' as const,
         missingCategory: 'deep_conditioner',
         provenance: { ...baseOutcome.provenance, ruleId: 'rule-routine' },
@@ -1246,12 +1258,15 @@ describe('Fail-closed public API', () => {
     ownerItemId: 'item-1',
     versionId: 'v1',
     productName: 'Cleanser',
+    capability: 'mild-cleanse',
+    goalId: 'basic_wash',
     provenance: {
       ruleId: 'rule-clean',
       ruleVersionId: 'v1',
       factPath: 'products[0].verifiedCapabilities',
       ownerItemId: 'item-1',
       versionId: 'v1',
+      evidenceIds: ['ev-1'],
     },
     reason: 'Satisfies mild-cleanse requirement via rule-clean',
   };

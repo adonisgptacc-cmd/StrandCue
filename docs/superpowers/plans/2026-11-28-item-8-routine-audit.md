@@ -199,11 +199,24 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 
 ---
 
+### Task 6: First actionable outcome `keep` — COMPLETE for the domain-only mechanism proof
+
+**Scope:** pure domain `keep` emission only. No Today card, server response, persistence or UI exposure. The existing `insufficient_verified_information` behavior is unchanged. Local synthetic-fixture proof, not published product advice.
+
+- [x] Contract repair: `AuditProvenanceSchema` carries `evidenceIds`; `KeepOutcome` also carries `capability` and `goalId` (schema-optional, validator-enforced). `validateOutcomeProvenance` substantiates the whole claim: published bundle, rule matched by `ruleId` + `ruleVersionId` with a matching `require_capability` effect, goal relevance via the shared helper, exact reviewed product verifying the capability, exact product-kind published binding with evidence, and evidence restricted to that rule/binding. A `safeParse` boundary rejects ill-typed contracts (`goal-relevance.ts`, `types.ts`).
+- [x] Evaluator: `evaluateKeep` gates on an applied published goal-specific `require_capability` rule, rule evidence, exact version, published binding with evidence, and capability agreement in prepared and published data; it forces the trusted prepared goal into rule evaluation so a passport `goal` fact cannot shadow it. `not(goal=current)` is not goal-relevant. `evaluateRoutineAudit` composes with the unchanged gap evaluator and passes every outcome through `validateAuditResult`.
+- [x] TDD: 28 `keep` tests (20 initial RED→GREEN plus 7 review-finding negatives plus 1 goal-relevance branch test). Legacy contract/evaluator suites 129/129 pass. Focused guidance + owner-boundary suites 9 files / 237 tests pass. Typechecks, lint and `git diff --check` exit 0.
+- [x] Independent correctness and security/privacy reviews found no Critical defects; both Important findings in each review were resolved and confirmed by follow-up review. Remaining minors are defense-in-depth follow-ups: the validator does not re-run `evaluateRules` applicability, and the intentionally unchanged gap evaluator can diverge from `keep` under passport-goal shadowing.
+- [x] Original-config `npm run verify` under Node 24 on the final tree: **exit 0** — coverage 282 files / 9 skipped, 5461 tests / 59 skipped, statements 91.17% / branches 85.04% / functions 91.99% / lines 94.04%; all other gates pass. Full evidence at `docs/verification/routine-audit-keep-domain-2026-11-29.md`.
+- [ ] Actionable outcomes other than `keep`, product comparison, device/screen-reader evidence and public acceptance remain open. Garnier, R2/R3 and beta remain **HOLD**; no push, merge, deploy, hosted mutation, product-content review or publication.
+
+---
+
 ## Follow-on work (not in first slice)
 
 | Requirement | Next slice |
 |---|---|
-| Actionable outcome: `keep` | Requires reviewed test: `require_capability` + exact version + published capability + evidence |
+| Actionable outcome: `keep` | Domain-only proof complete (Task 6). Still requires reviewed product content and a separate UI/server slice before any owner can see it; no publication or product-content decision is implied |
 | Actionable outcome: `use_less_often` | Requires reviewed test: `frequency` effect + exact version + published capability + evidence |
 | Actionable outcome: `change_order` | Requires reviewed test: `order_before`/`order_after` + exact version + published capability + evidence |
 | Actionable outcome: `functional_duplicate` | Requires reviewed test: duplicate capability + exact versions + published capabilities + evidence + marketData |

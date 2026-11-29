@@ -14,6 +14,7 @@ import { z } from 'zod';
 import type { PreparedGuidanceInput, ReviewedGuidanceBundle } from '../guidance/types.ts';
 import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
 import { FactValueSchema } from '../recommendations/schemas.ts';
+import { conditionMentionsGoal } from './goal-relevance.ts';
 
 /**
  * The nine canonical audit outcome kinds from RA-01.
@@ -49,6 +50,8 @@ export const AuditProvenanceSchema = z.object({
   ownerItemId: z.string().nullable(),
   /** The product version ID from the reviewed bundle, if applicable. */
   versionId: z.string().nullable(),
+  /** Evidence IDs from the reviewed bundle that substantiate this outcome. */
+  evidenceIds: z.array(z.string()).optional(),
 });
 
 export type AuditProvenance = z.infer<typeof AuditProvenanceSchema>;
@@ -65,6 +68,12 @@ export const KeepOutcomeSchema = z.object({
   ownerItemId: z.string(),
   versionId: z.string().nullable(),
   productName: z.string(),
+  /** The capability the cited rule requires and the exact binding verifies.
+   * Required in practice: validateOutcomeProvenance rejects a keep without it. */
+  capability: z.string().optional(),
+  /** The trusted goal the cited rule is relevant to.
+   * Required in practice: validateOutcomeProvenance rejects a keep without it. */
+  goalId: z.string().optional(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null || p.factPath !== null,
     { message: 'keep outcome requires ruleId or factPath provenance' }
@@ -303,6 +312,17 @@ export function validateOutcomeProvenance(
 ): OutcomeValidationIssue[] {
   const issues: OutcomeValidationIssue[] = [];
   const { bundle, prepared } = input;
+
+  // Ill-typed or contract-violating objects cannot bypass the checks below.
+  const contractCheck = RoutineAuditOutcomeSchema.safeParse(outcome);
+  if (!contractCheck.success) {
+    return [{
+      outcomeKind: 'insufficient_verified_information',
+      ownerItemId: 'unknown',
+      reason: `Outcome does not conform to the canonical audit contract: ${contractCheck.error.issues[0]?.message ?? 'invalid outcome'}`,
+      fatal: true,
+    }];
+  }
 
   // Helper: find product in prepared input by ownerItemId
   const findProduct = (ownerItemId: string) => [
@@ -584,6 +604,115 @@ export function validateOutcomeProvenance(
         reason: 'Market data unavailable: price/availability comparison not substantiated',
         fatal: false,
       });
+    }
+  }
+
+  // 3b. `keep` is the first actionable outcome, so the validator must
+  // substantiate the whole claim, not just the shape of its identifiers:
+  // a goal-relevant published rule version requiring the claimed capability,
+  // an exact reviewed owned product that verifies it, and evidence attached
+  // to that rule and that exact published product binding. Nothing is inferred
+  // from product names, barcode text, ingredients or marketing copy.
+  if (outcome.kind === 'keep') {
+    if (provenance.ruleId == null || provenance.ruleVersionId == null || provenance.factPath == null) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep outcome requires rule, rule version and fact provenance',
+        fatal: true,
+      });
+    }
+    if (outcome.goalId !== prepared.goal.id) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep outcome goal does not match the prepared goal',
+        fatal: true,
+      });
+    }
+    const ruleId = provenance.ruleId;
+    const ruleVersionId = provenance.ruleVersionId;
+    const keepRule = ruleId != null && ruleVersionId != null
+      ? bundle?.rules.find(r => r.ruleId === ruleId && r.versionId === ruleVersionId)
+      : undefined;
+    if (keepRule === undefined || keepRule.status !== 'published') {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep rule is not a published rule version in the bundle',
+        fatal: true,
+      });
+    } else {
+      const requiresCapability = keepRule.effects.some(
+        effect => effect.kind === 'require_capability' && effect.capability === outcome.capability,
+      );
+      if (!requiresCapability) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'keep rule does not require the claimed capability',
+          fatal: true,
+        });
+      }
+      if (outcome.goalId === undefined || !conditionMentionsGoal(keepRule.condition, outcome.goalId)) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'keep rule is not relevant to the claimed goal',
+          fatal: true,
+        });
+      }
+    }
+    const keepProduct = findProduct(outcome.ownerItemId);
+    if (keepProduct === undefined || keepProduct.identity !== 'exact'
+      || keepProduct.versionId !== outcome.versionId
+      || keepProduct.review !== 'reviewed'
+      || outcome.capability === undefined
+      || !keepProduct.verifiedCapabilities.includes(outcome.capability)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep product does not exactly verify the claimed capability',
+        fatal: true,
+      });
+    }
+    const keepBinding = bundle?.capabilities.find(
+      entry => entry.versionId === outcome.versionId && entry.kind === 'product',
+    );
+    if (keepBinding === undefined || keepBinding.status !== 'published'
+      || keepBinding.evidenceIds.length === 0
+      || outcome.capability === undefined
+      || !keepBinding.verifiedCapabilities.includes(outcome.capability)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep binding does not publish the claimed capability with evidence',
+        fatal: true,
+      });
+    }
+    const cited = provenance.evidenceIds ?? [];
+    if (cited.length === 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'keep outcome cites no evidence IDs',
+        fatal: true,
+      });
+    } else {
+      const allowed = new Set<string>([
+        ...(keepRule?.evidenceIds ?? []),
+        ...(keepBinding?.status === 'published' ? keepBinding.evidenceIds : []),
+      ]);
+      for (const id of cited) {
+        if (!allowed.has(id)) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: ownerItemId ?? 'unknown',
+            reason: `Cited evidence '${id}' is not attached to the published rule or product binding`,
+            fatal: true,
+          });
+        }
+      }
     }
   }
 

@@ -12,9 +12,13 @@
 import type {
   RoutineAuditInput,
   InsufficientVerifiedInformationOutcome,
+  KeepOutcome,
+  RoutineAuditOutcome,
 } from './types.ts';
 import {
   InsufficientVerifiedInformationOutcomeSchema,
+  KeepOutcomeSchema,
+  validateAuditResult,
 } from './types.ts';
 import {
   InsufficientVerifiedCopy,
@@ -23,6 +27,7 @@ import {
 } from './copy.ts';
 import { evaluateRules } from '../recommendations/evaluate-rules.ts';
 import type { RecommendationContext } from '../recommendations/types.ts';
+import { conditionMentionsGoal } from './goal-relevance.ts';
 
 /**
  * Internal diagnostic entry — never shown to owner.
@@ -122,13 +127,18 @@ function makeInsufficientOutcome(
  * Uses prepared products/tools as candidates (available when exact-bound with published capability).
  * Rules come from the bundle; goal/profile facts come from prepared input.
  */
-function buildRecommendationContext(input: RoutineAuditInput): RecommendationContext {
+function buildRecommendationContext(input: RoutineAuditInput, goalOverride?: string): RecommendationContext {
   const { prepared, bundle } = input;
   return {
     requestId: 'audit-eval',
     asOf: bundle?.reviewedAt ?? '1970-01-01T00:00:00Z',
     goal: prepared.goal.id,
-    profileFacts: { ...prepared.passport.facts },
+    // The trusted prepared goal is authoritative. Without this override a
+    // passport fact named `goal` could shadow it inside the rule engine.
+    profileFacts: {
+      ...prepared.passport.facts,
+      ...(goalOverride === undefined ? {} : { goal: goalOverride }),
+    },
     products: prepared.products.map(p => ({
       productId: p.ownerItemId,
       versionId: p.versionId ?? 'unknown',
@@ -405,6 +415,115 @@ export function evaluateInsufficientVerified(input: RoutineAuditInput): Insuffic
     ownerCopy,
     internalDiagnostics: diagnostics,
     outcomes: outcomesList,
+  };
+}
+
+/**
+ * Pure `keep` evaluator. Emits an outcome only when every gate holds:
+ * published bundle, an applied and published goal-specific rule with a
+ * `require_capability` effect and evidence, an exact-version owned product
+ * whose prepared capabilities and exact published binding both verify that
+ * capability with evidence. Every other path fails closed with no `keep`.
+ *
+ * The decision never depends on the product's name, barcode text, ingredients
+ * or marketing copy. The owner-recorded name is copied only as a label.
+ */
+export function evaluateKeep(input: RoutineAuditInput): readonly KeepOutcome[] {
+  const { prepared, bundle } = input;
+  if (bundle === null || bundle.status !== 'published') return [];
+
+  // Force the trusted prepared goal so rule applicability and goal relevance
+  // agree, even if a passport fact named `goal` would otherwise shadow it.
+  const context = buildRecommendationContext(input, prepared.goal.id);
+  const { applied } = evaluateRules(context);
+  const keeps: KeepOutcome[] = [];
+  const seen = new Set<string>();
+
+  for (const evaluation of applied) {
+    const rule = bundle.rules.find(
+      entry => entry.ruleId === evaluation.ruleId && entry.versionId === evaluation.versionId,
+    );
+    if (rule === undefined || rule.status !== 'published') continue;
+    if (!conditionMentionsGoal(rule.condition, prepared.goal.id)) continue;
+    if (rule.evidenceIds.length === 0) continue;
+
+    for (const effect of rule.effects) {
+      if (effect.kind !== 'require_capability') continue;
+      const requiredCapability = effect.capability;
+
+      for (const product of prepared.products) {
+        if (product.identity !== 'exact' || product.versionId === null) continue;
+        if (product.review !== 'reviewed' || product.satisfiesExactCapability !== true) continue;
+        if (!product.verifiedCapabilities.includes(requiredCapability)) continue;
+
+        const binding = hasExactReviewedBinding(product, bundle, 'product');
+        if (!binding.exact || binding.capability === null) continue;
+        if (binding.capability.status !== 'published') continue;
+        if (binding.capability.evidenceIds.length === 0) continue;
+        if (!binding.capability.verifiedCapabilities.includes(requiredCapability)) continue;
+
+        // One keep per (owner item, capability). evaluateRules already orders
+        // applied rules by ruleId/version, so duplicates resolve deterministically.
+        const key = `${product.ownerItemId}\u0000${requiredCapability}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        const evidenceIds = Array.from(new Set([
+          ...rule.evidenceIds,
+          ...binding.capability.evidenceIds,
+        ])).sort();
+
+        keeps.push(KeepOutcomeSchema.parse({
+          kind: 'keep',
+          ownerItemId: product.ownerItemId,
+          versionId: product.versionId,
+          productName: product.name,
+          capability: requiredCapability,
+          goalId: prepared.goal.id,
+          provenance: {
+            ruleId: rule.ruleId,
+            ruleVersionId: rule.versionId,
+            factPath: 'goal',
+            ownerItemId: product.ownerItemId,
+            versionId: product.versionId,
+            evidenceIds,
+          },
+          reason: `Reviewed guidance requires ${requiredCapability} for ${prepared.goal.label}; this exact product version verifies it.`,
+        }));
+      }
+    }
+  }
+
+  return keeps.sort((left, right) =>
+    left.ownerItemId.localeCompare(right.ownerItemId)
+    || (left.versionId ?? '').localeCompare(right.versionId ?? '')
+    || JSON.stringify(left.provenance).localeCompare(JSON.stringify(right.provenance)),
+  );
+}
+
+export interface RoutineAuditEvaluationResult {
+  /** Neutral owner copy from the unchanged gap evaluator. */
+  ownerCopy: InsufficientVerifiedResult['ownerCopy'];
+  /** Internal diagnostics from the unchanged gap evaluator. */
+  internalDiagnostics: readonly InternalDiagnostic[];
+  /** All outcomes after the fail-closed validation boundary. */
+  outcomes: readonly RoutineAuditOutcome[];
+}
+
+/**
+ * Composes the unchanged insufficient-only evaluator with the narrow `keep`
+ * slice. Every emitted outcome passes through `validateAuditResult`; any that
+ * cannot be substantiated is downgraded to insufficient_verified_information.
+ * No UI, server or persistence behavior is changed by this function.
+ */
+export function evaluateRoutineAudit(input: RoutineAuditInput): RoutineAuditEvaluationResult {
+  const gaps = evaluateInsufficientVerified(input);
+  const keeps = evaluateKeep(input);
+  const validation = validateAuditResult([...keeps, ...gaps.outcomes], input);
+  return {
+    ownerCopy: gaps.ownerCopy,
+    internalDiagnostics: gaps.internalDiagnostics,
+    outcomes: [...validation.validatedOutcomes, ...validation.downgradedOutcomes],
   };
 }
 
