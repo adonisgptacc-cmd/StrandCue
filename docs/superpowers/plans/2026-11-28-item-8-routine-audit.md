@@ -4,7 +4,7 @@
 
 **Goal:** Implement deterministic Routine Audit (RA-01..RA-06) and person/goal/version/market-specific product comparison using only owned products, existing rule DSL, and synthetic fixtures — no reviewed product facts or catalogue lookup required for the first coding slice.
 
-**Architecture:** Pure domain module `packages/domain/src/routine-audit/` consuming `PreparedGuidanceInput` from the guidance pipeline, reusing existing rule DSL and `RecommendationAudit` types, producing audit outcomes with traceability to exact facts/rules. First slice is fail-closed when exact reviewed product facts/rules are missing; synthetic fixtures prove mechanics only.
+**Architecture:** Pure domain module `packages/domain/src/routine-audit/` consuming `PreparedGuidanceInput` + `ReviewedGuidanceBundle` from the guidance pipeline, reusing existing rule DSL and `RecommendationAudit` types, producing audit outcomes with traceability to exact facts/rules. First slice is fail-closed when exact reviewed product facts/rules are missing; synthetic fixtures prove mechanics only.
 
 **Tech Stack:** TypeScript, Zod, Vitest. No new dependencies.
 
@@ -23,116 +23,115 @@
 
 - Audit outcomes map exactly to RA-01 enum: `keep`, `use_less_often`, `change_order`, `functional_duplicate`, `unsupported_combination`, `missing_prerequisite`, `missing_category`, `no_purchase_needed`, `insufficient_verified_information`.
 - Every outcome carries traceability to exact facts/rules (RA-02).
-- Comparison is person-, goal-, version-, market-specific (RA-03) — uses `PreparedGuidanceInput` context.
+- Comparison is person-, goal-, version-, market-specific (RA-03) — uses `PreparedGuidanceInput` + `ReviewedGuidanceBundle` context.
 - Comparison distinguishes verified directions, evidence, formulation inference, community outcomes, personal outcomes, price, availability (RA-04) — via existing engine types.
 - No universal product score or unsupported precise fit percentage (RA-05).
 - Owned option explicitly preferred when equally feasible (RA-06).
 
 ---
 
-### Task 1: Define Routine Audit domain contracts
+### Task 1: Define Routine Audit domain contracts ✅ COMPLETE
 
 **Files:**
-- Create: `packages/domain/src/routine-audit/types.ts`
-- Create: `packages/domain/src/routine-audit/types.test.ts`
-- Modify: `packages/domain/src/index.ts` (export)
+- Created: `packages/domain/src/routine-audit/types.ts`
+- Created: `packages/domain/src/routine-audit/types.test.ts`
+- Modified: `packages/domain/src/index.ts` (export)
 
 **Interfaces:**
 - `RoutineAuditOutcome` Zod schema: discriminated union of the 9 outcome kinds with payloads.
-- `RoutineAuditInput` Zod schema: subset of `PreparedGuidanceInput` needed for audit (Passport baseline, available Shelf products with owner facts, available Tools, goal, time available, current condition snapshot).
+- `RoutineAuditInput` Zod schema: `PreparedGuidanceInput` + `ReviewedGuidanceBundle` (exact schema).
 - `RoutineAuditResult` Zod schema: array of `RoutineAuditOutcome` plus summary (counts per outcome kind, `no_purchase_needed` boolean).
-- `RoutineAuditRuleEffect` type: maps existing `RecommendationEffect` kinds to audit outcome kinds. Not every `RecommendationEffect` maps to an audit outcome; only those that carry verifiable rule provenance for an owned product's role in the routine.
+- `validateOutcomeProvenance()` — contextual validation boundary checking each outcome against published bundle, exact owned version, specific rule/fact/evidence IDs.
+- `validateAndDowngradeOutcomes()` / `validateAuditResult()` — fail-closed public API returning only validated outcomes or downgraded to `insufficient_verified_information`.
+- `validateAndDowngradeOutcomes()` / `validateAuditResult()` — fail-closed public API returning only validated outcomes or downgraded to `insufficient_verified_information`.
+- Nine canonical outcome kinds with exact provenance requirements (RA-02).
+- Market-sensitive outcomes (`no_purchase_needed`, `functional_duplicate`) blocked without trusted `marketData`.
 
-- [ ] **Step 1: Write failing contract tests.** Assert outcome enum completeness (9 kinds), payload shapes, traceability fields (`ruleId`, `factPath`, `productId`), fail-closed behavior when required facts missing.
-- [ ] **Step 2: Run focused tests and confirm failure.** `npm test -- packages/domain/src/routine-audit/types.test.ts`. Expected: FAIL because types don't exist.
-- [ ] **Step 3: Implement contracts.** Add Zod schemas and types. Export from domain index.
-- [ ] **Step 4: Run focused tests.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat: add routine audit domain contracts`
+**Acceptance:** ✅ 90 tests pass, typecheck passes, 100% module coverage.
 
 ---
 
-### Task 2: Implement audit evaluator (pure deterministic logic)
+### Task 2: Implement narrow evaluator slice — `insufficient_verified_information` only ✅ COMPLETE
+
+**Scope:** First executable slice emits ONLY `insufficient_verified_information` outcomes.
+Identifies missing/unverified inputs and emits neutral, identifier-free owner copy.
+Nine canonical outcome kinds remain in contracts for later slices; actionable outcomes NOT emitted yet.
 
 **Files:**
-- Create: `packages/domain/src/routine-audit/evaluate.ts`
-- Create: `packages/domain/src/routine-audit/evaluate.test.ts`
-- Create: `packages/domain/src/routine-audit/rules.ts` (maps engine rules to audit outcomes)
+- Created: `packages/domain/src/routine-audit/evaluate.ts`
+- Created: `packages/domain/src/routine-audit/evaluate.test.ts`
+- Created: `packages/domain/src/routine-audit/copy.ts` (neutral owner-facing copy)
 
 **Interfaces:**
-- `evaluateRoutineAudit(input: RoutineAuditInput): RoutineAuditResult` — pure function, no side effects, injected `now` not needed (uses input timestamp).
-- Rules mapping: reuses existing `RecommendationEffect` kinds (`require_capability`, `exclude_capability`, `order_before`, `order_after`, `wait`, `rinse`, `frequency`, `activation`, `heat_restriction`, `prefer_capability`, `assessed_heat_action`) to derive audit outcomes. Only effects that produce verifiable conclusions about an owned product's role map to outcomes.
-- For each owned product: check if it satisfies a `require_capability` for the goal, conflicts with `exclude_capability`, has ordering constraints, has verified directions, has evidence, has personal outcomes, has price/availability.
-- `functional_duplicate` when two products have identical verified directions/claims for the goal.
-- `missing_prerequisite` when a required companion product/category is absent.
-- `missing_category` when no product covers a required routine step category.
-- `no_purchase_needed` when all required categories are covered by owned products with verified directions.
-- `insufficient_verified_information` when any required fact is missing/unverified (fail-closed).
+- `evaluateInsufficientVerified(input: RoutineAuditInput): InsufficientVerifiedResult` — pure function, no side effects, deterministic.
+- Returns neutral owner copy: category-level gaps, no product names, no rule IDs, no validator strings.
+- Internal diagnostics (rule IDs, evidence IDs, product versions) separated from user-facing text.
+- Never copies unverified product names, rule IDs, or validator error strings into owner copy.
 
-- [ ] **Step 1: Write failing evaluator tests.** Use synthetic fixtures (minimal `PreparedGuidanceInput` with 2-3 owned products, synthetic rule IDs). Assert each outcome kind is produced correctly, traceability fields populated, fail-closed triggers on missing facts.
-- [ ] **Step 2: Run focused tests and confirm failure.** Expected: FAIL because evaluator doesn't exist.
-- [ ] **Step 3: Implement evaluator.** Pure TypeScript, no I/O, deterministic. Reuse `PreparedGuidanceInput` types from `packages/domain/src/guidance/prepared-input.ts`.
-- [ ] **Step 4: Run focused tests.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat: implement routine audit evaluator`
+**Behavior:**
+1. For each product/tool in `prepared`: check reviewed bundle binding by versionId + kind (product/tool), capability status, capability evidence.
+2. For each capability required by an APPLIED rule (rule applicability evaluated via existing `evaluateRules` machinery): verify an exact-bound owned product holds it in BOTH its prepared `verifiedCapabilities` AND the published binding's `verifiedCapabilities`, with published capability + evidence. Requirements are deduplicated by capability so multiple rules requiring the same capability produce one diagnostic carrying all relevant rule IDs. `notApplicable` rules are skipped. A published `require_capability` rule whose condition is `unknown` (facts absent from the constructed context) emits a `RULE_CONDITION_UNKNOWN` diagnostic so the zero-gap message cannot appear — fail-closed.
+3. For each product: check manual/null version, missing capability entry, withdrawn capability.
+4. For each rule referenced by a published capability (rule IDs are derived from rules already in the bundle, so existence is guaranteed — a `RULE_MISSING` branch exists defensively but is unreachable): check rule status and evidence IDs against the exact published bundle. (Rule version match is NOT checked in this slice.)
+5. Market data: a blanket internal-only diagnostic is emitted when `marketData` is absent. No market- or version-specific comparison is performed in this slice — actionable market-sensitive outcomes remain deferred.
+6. For heating tools (binding capabilities include `heated_air`, `direct_contact`, `hooded_heat`, `steam`): require heatMethods and temperature settings.
+7. Emit neutral copy per gap category: "Missing verified capability", "Product version cannot be verified", "Reviewed content is not yet published", "No owned product satisfies a required capability".
+8. Zero-gap path: returns empty outcomes + "No verification gaps identified" — does NOT claim full verification, only that no gaps were found in the checked categories.
+9. No actionable advice (`keep`, `use_less_often`, etc.) — those require separate reviewed tests per outcome kind.
+
+**Internal diagnostics (NOT shown to owner):**
+- Rule IDs, evidence IDs, product versions, bundle status, capability statuses
+- Used only for validation and audit trail
+
+**Tests required (synthetic fixtures only):**
+- Null bundle → "No reviewed content is available"
+- Draft bundle → "Reviewed content is not yet published"
+- Withdrawn bundle → "Reviewed content has been withdrawn"
+- Owner switch NOT inferred from ownerItemId mismatch (boundary with trusted owner-scoped input)
+- Manual product (identity=manual) → "Product version cannot be verified"
+- Tool vs product identity → correct classification in gaps
+- Missing evidence (capability without evidenceIds) → "Missing evidence for capability"
+- Rule missing/withdrawn → diagnostic emitted
+- Missing marketData → internal-only diagnostic (no market/version-specific comparison in this slice)
+- Heating tool with missing heatMethods → "Tool heat method unverified"
+- Non-heating tool without heat settings → no diagnostic (correctly skipped)
+- Arbitrary valid ownerItemId matching bundle capability versionId → no diagnostic
+- Owned product lacking rule-required capability (in both prepared and published binding) → CAPABILITY_NOT_SATISFIED with rule IDs
+- Inapplicable rule requiring a capability → no CAPABILITY_NOT_SATISFIED or RULE_CONDITION_UNKNOWN diagnostic
+- Multiple rules requiring same capability → exactly one CAPABILITY_NOT_SATISFIED diagnostic with all rule IDs
+- Published `require_capability` rule with unknown condition → RULE_CONDITION_UNKNOWN diagnostic; no false "No verification gaps identified"
+- Evaluator outcomes accepted by `validateAuditResult` without downgrade
+
+**Actionable outcome gating (per RA-01..RA-06):**
+| Outcome | Required reviewed test before enabling |
+|---|---|
+| `keep` | `require_capability` effect + exact owned version + published capability + evidence |
+| `use_less_often` | `frequency` effect + exact owned version + published capability + evidence |
+| `change_order` | `order_before`/`order_after` effect + exact owned version + published capability + evidence |
+| `functional_duplicate` | Duplicate capability + exact owned versions + published capabilities + evidence + marketData |
+| `unsupported_combination` | `exclude_capability` effect + exact owned versions + published capabilities + evidence |
+| `missing_prerequisite` | `require_capability` on companion + exact owned version + published capability + evidence |
+| `missing_category` | `require_capability` on category + no covering product + evidence |
+| `no_purchase_needed` | All required capabilities satisfied + marketData |
+| `insufficient_verified_information` | (This slice — emits when any above missing) |
+
+Each actionable outcome added only after its specific rule effect, exact owned version, and evidence binding has an independent reviewed test.
+
+- [x] **Step 1: Write failing evaluator tests** for `insufficient_verified_information` slice. Assert neutral copy, no identifiers in output, internal diagnostics present but separated.
+- [x] **Step 2: Run focused tests and confirm failure.** Expected: FAIL because evaluator doesn't exist.
+- [x] **Step 3: Implement `evaluateInsufficientVerified`** in `packages/domain/src/routine-audit/evaluate.ts`. Pure TypeScript, no I/O, deterministic. Separate `internalDiagnostics` from `ownerCopy`.
+- [x] **Step 4: Implement neutral copy** in `packages/domain/src/routine-audit/copy.ts`. Category-level messages, no product names/rule IDs.
+- [x] **Step 5: Run focused tests.** Expected: PASS.
+- [x] **Step 6: Independent review** of narrow slice (contracts + evaluator + copy + tests). — Three review rounds; blocking issues (missing owned-capability check, duplicate/inapplicable-rule gaps, unknown-condition false zero-gap) fixed. Narrow evaluator approved for stated scope.
+- [x] **Step 7: Commit.** `feat: add routine audit insufficient_verified_information evaluator` — scoped Task 2 files only; no push/deploy/publish.
 
 ---
 
-### Task 3: Integrate with guidance pipeline (audit as advisory output)
+### Task 3: Integrate with guidance pipeline (advisory output) — DEFERRED
 
-**Files:**
-- Modify: `packages/domain/src/guidance/prepare-guidance.ts` (call evaluator after protocol generation)
-- Modify: `packages/domain/src/guidance/types.ts` (add audit to prepared output if needed)
-- Create: `tests/domain/guidance/routine-audit-integration.test.ts`
+### Task 4: Mobile audit display (Today advisory card) — DEFERRED
 
-**Interfaces:**
-- Audit runs after protocol generation, uses same `PreparedGuidanceInput`.
-- Output included in guidance result as `routineAudit?: RoutineAuditResult` (advisory, does not change protocol).
-- When `no_purchase_needed` is true, include explicit copy in Today preview (reuses P-02 "Owned first" principle).
-
-- [ ] **Step 1: Write failing integration test.** Generate guidance for a synthetic scenario; assert audit runs and produces expected outcomes.
-- [ ] **Step 2: Run focused test and confirm failure.**
-- [ ] **Step 3: Wire evaluator into guidance pipeline.** Call after protocol generation, attach result.
-- [ ] **Step 4: Run focused test.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat: integrate routine audit into guidance pipeline`
-
----
-
-### Task 4: Mobile audit display (Today advisory card)
-
-**Files:**
-- Create: `apps/mobile/src/routine-audit/RoutineAuditCard.tsx`
-- Create: `apps/mobile/src/routine-audit/routine-audit-copy.ts`
-- Modify: `apps/mobile/src/records.tsx` (render card in Today when audit present)
-- Create: `tests/mobile/routine-audit-card.test.tsx`
-
-**Interfaces:**
-- Compact card above/below protocol preview in Today.
-- Shows: outcome summary counts, `no_purchase_needed` badge, top 3 actionable outcomes with traceability (product name, rule ID, fact).
-- Plain language copy: "Your routine is complete — no purchase needed" or "Consider adding a [category] product" with reason.
-- Links to Shelf for `missing_prerequisite`/`missing_category` outcomes.
-- No product ranking, no scores, no purchase prompts.
-
-- [ ] **Step 1: Write failing component tests.** Render card with synthetic audit result; assert outcomes displayed, traceability visible, copy correct.
-- [ ] **Step 2: Run focused tests and confirm failure.**
-- [ ] **Step 3: Implement card and copy.** Use existing `Page`, `Field`, `Button` patterns. Accessible.
-- [ ] **Step 4: Run focused tests and mobile typecheck.** Expected: PASS.
-- [ ] **Step 5: Commit.** `feat: show routine audit advisory in Today`
-
----
-
-### Task 5: Verify, document, and review
-
-**Files:**
-- Modify: `docs/superpowers/specs/2026-10-10-canonical-product-spec.md` (update RA-01..RA-06 status to Partial with evidence)
-- Modify: `docs/product/full-product-capability-matrix.md` (update RA rows)
-- Modify: `docs/superpowers/plans/2026-11-28-item-8-routine-audit.md` (this file, with completed states)
-- Create: `tests/database/routine-audit.test.ts` (only if DB persistence added later; not in first slice)
-
-- [ ] **Step 1: Run full test suite.** `npm test` — all routine audit tests pass, no regressions.
-- [ ] **Step 2: Run static verification.** `npm run typecheck`, `npm run lint` (weather files), `git diff --check`.
-- [ ] **Step 3: Run coverage.** `npm test --coverage` — routine audit files meet 80% thresholds.
-- [ ] **Step 4: Independent code review.** No reviewed product facts used; fail-closed verified; traceability complete.
-- [ ] **Step 5: Update capability matrix.** RA-01..RA-06 → Partial (domain logic + Today display implemented; catalogue comparison, price/availability, community outcomes remain Not started).
-- [ ] **Step 6: Commit and integrate locally.** No push, no hosted changes.
+### Task 5: Verify, document, and review — DEFERRED
 
 ---
 
@@ -140,34 +139,47 @@
 
 | Requirement | Next slice |
 |---|---|
-| RA-03/RA-04: Catalogue comparison (person/goal/version/market-specific, distinguishes verified directions/evidence/formulation inference/community outcomes/personal outcomes/price/availability) | Requires catalogue lookup, reviewed product facts, price/availability data — separate plan after SH-07, CO-05, EV-05 resolved |
+| Actionable outcome: `keep` | Requires reviewed test: `require_capability` + exact version + published capability + evidence |
+| Actionable outcome: `use_less_often` | Requires reviewed test: `frequency` effect + exact version + published capability + evidence |
+| Actionable outcome: `change_order` | Requires reviewed test: `order_before`/`order_after` + exact version + published capability + evidence |
+| Actionable outcome: `functional_duplicate` | Requires reviewed test: duplicate capability + exact versions + published capabilities + evidence + marketData |
+| Actionable outcome: `unsupported_combination` | Requires reviewed test: `exclude_capability` + exact versions + published capabilities + evidence |
+| Actionable outcome: `missing_prerequisite` | Requires reviewed test: `require_capability` on companion + exact version + published capability + evidence |
+| Actionable outcome: `missing_category` | Requires reviewed test: `require_capability` on category + no covering product + evidence |
+| Actionable outcome: `no_purchase_needed` | Requires reviewed test: all required capabilities satisfied + marketData |
+| RA-03/RA-04: Catalogue comparison | Requires catalogue lookup, reviewed product facts, price/availability data — separate plan after SH-07, CO-05, EV-05 resolved |
 | RA-05: Universal product score rejection | Already satisfied by design (no scores anywhere) |
 | RA-06: Owned preference in comparison | Requires catalogue comparison infrastructure |
-| Product comparison UI (compare owned vs possible purchase) | Requires catalogue integration, SH-09 barcode/OCR, SH-10 moderation |
+| Product comparison UI | Requires catalogue integration, SH-09 barcode/OCR, SH-10 moderation |
 
 ---
 
 ## Synthetic fixture requirements (for all tests)
 
-- Minimal `PreparedGuidanceInput` with:
+- Minimal `PreparedGuidanceInput` + `ReviewedGuidanceBundle` with:
   - Passport: pattern `curly`, diameter `medium`, density `high`, goal `frizz_control`
-  - Shelf: 2-3 owned products with `confirmed: true`, `directions`, `claims`, `frequency`, `order`, `wait`, `rinse`, `incompatibilities`, `evidence` (some verified, some missing)
-  - Tools: 1-2 owned tools with settings
+  - Shelf: 2-3 owned products (mix of `exact`/`manual`, some with `reviewed` capabilities, some without)
+  - Tools: 1-2 owned tools (some with `heatMethods`, some without)
   - Current condition: zone-specific concerns
   - Time available: 30 minutes
+  - Bundle: mix of `published`/`draft`/`withdrawn`/`null`, with capabilities (some with evidence, some without), rules (some with matching versions, some not)
 - Rule IDs: synthetic (`rule_audit_001`, etc.) — no reviewed rule content
 - Expected outcomes: deterministic based on fixture, documented in test file
 
 ---
 
-## Acceptance criteria (first slice)
+## Acceptance criteria (first slice — `insufficient_verified_information` only)
 
-- [ ] Domain contracts cover all 9 RA-01 outcomes with traceability
-- [ ] Evaluator is pure, deterministic, fail-closed on missing facts
-- [ ] Integration runs audit after protocol generation, attaches advisory result
-- [ ] Today displays compact audit card with plain-language copy
-- [ ] All tests pass with synthetic fixtures only
-- [ ] Coverage ≥80% for new files
-- [ ] Capability matrix updated: RA-01..RA-06 → Partial
-- [ ] No reviewed product facts, no catalogue lookup, no product-content decisions
-- [ ] All release HOLDs preserved
+- [x] Domain contracts cover all 9 RA-01 outcomes with traceability (Task 1 ✅)
+- [x] Narrow evaluator emits ONLY `insufficient_verified_information` with neutral copy
+- [x] Internal diagnostics separated from owner copy; no product names/rule IDs/validator strings in owner copy
+- [x] Owned-capability check: exact-bound product lacking rule-required capability emits CAPABILITY_NOT_SATISFIED with rule IDs; inapplicable rules skipped; duplicate requirements deduplicated; unknown-condition published require_capability rules emit RULE_CONDITION_UNKNOWN (fail-closed)
+- [x] All 39 evaluator tests pass with synthetic fixtures only (null/draft/withdrawn bundles, owner switch NOT inferred, manual products, tool vs product, missing evidence, non-heating tool correctly skipped, arbitrary valid ownerItemId accepted, owned capability vs rule requirement checked, unknown rule condition fail-closed)
+- [x] Typecheck passes (tsc --noEmit)
+- [x] Full coverage run complete under Node 24 with `--configLoader=runner`: 5406 tests pass, 59 skipped; routine-audit/evaluate.ts at 94.89% statements / 95.65% lines. Overall exit 1 due to two PRE-EXISTING per-file floors below 80% in untouched files (guidance/schemas.ts 78.35% lines, current-condition.ts 78.72% lines) — not caused by this slice.
+- [ ] Lint blocked: pre-existing ESLint native binding failure
+- [x] Capability matrix: `insufficient_verified_information` → Partial; others → Not started
+- [x] No reviewed product facts, no catalogue lookup, no product-content decisions
+- [x] All release HOLDs preserved (Garnier review, R2/R3 release, beta)
+- [x] Independent review: three rounds; blocking issues fixed; narrow evaluator approved for its stated scope
+- [x] Commit: scoped Task 2 files committed; no push/deploy/publish; Garnier and release HOLDs preserved

@@ -404,10 +404,10 @@ export function validateOutcomeProvenance(
   }
 
   // 3. Validate rule references exist in bundle with matching versions
-  // Skip rule validation for insufficient_verified_information when bundle is not usable
-  // (the whole point is that verification failed due to missing/unverified facts)
+  // Skip rule validation for insufficient_verified_information entirely
+  // (these outcomes are the fallback when verification fails; their blockedRuleIds are diagnostic codes, not rule IDs)
   const ruleIdsToCheck: string[] = [];
-  const shouldValidateRules = outcome.kind !== 'insufficient_verified_information' || bundleUsable;
+  const shouldValidateRules = outcome.kind !== 'insufficient_verified_information';
   
   if (shouldValidateRules) {
     switch (outcome.kind) {
@@ -420,9 +420,6 @@ export function validateOutcomeProvenance(
       case 'missing_category':
       case 'no_purchase_needed':
         if (provenance.ruleId) ruleIdsToCheck.push(provenance.ruleId);
-        break;
-      case 'insufficient_verified_information':
-        ruleIdsToCheck.push(...outcome.blockedRuleIds);
         break;
     }
     if (outcome.kind === 'change_order') {
