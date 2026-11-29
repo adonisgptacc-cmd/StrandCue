@@ -140,9 +140,15 @@ describe('Routine Audit domain contracts', () => {
         ownerItemId: 'item-123',
         versionId: 'v2',
         productName: 'Protein Treatment',
+        capability: 'protein',
+        goalId: 'basic_wash',
+        unit: 'calendar_time',
+        windowStart: '2026-11-01T00:00:00.000Z',
+        windowEnd: '2026-11-30T23:59:59.999Z',
+        maximum: 2,
+        observedCount: 4,
         provenance: { ...baseProvenance, ruleId: 'rule-freq-001' },
-        recommendedFrequency: 'at most 1 per wash_session',
-        reason: 'Frequency rule limits protein to weekly',
+        reason: 'The reviewed frequency maximum was exceeded in the checked window.',
       });
       expect(outcome.provenance.ruleId).toBe('rule-freq-001');
     });
@@ -274,9 +280,15 @@ describe('Routine Audit domain contracts', () => {
         ownerItemId: 'item-123',
         versionId: 'v2',
         productName: 'Protein Treatment',
+        capability: 'protein',
+        goalId: 'basic_wash',
+        unit: 'calendar_time',
+        windowStart: '2026-11-01T00:00:00.000Z',
+        windowEnd: '2026-11-30T23:59:59.999Z',
+        maximum: 2,
+        observedCount: 4,
         provenance: baseProvenance,
-        recommendedFrequency: 'at most 1 per wash_session',
-        reason: 'Frequency rule limits protein to weekly',
+        reason: 'The reviewed frequency maximum was exceeded in the checked window.',
       })).toThrow(/use_less_often outcome requires ruleId provenance/);
     });
 
@@ -417,7 +429,7 @@ describe('Routine Audit domain contracts', () => {
 
       const outcomes: { kind: string; payload: unknown }[] = [
         { kind: 'keep', payload: { kind: 'keep', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, reason: 'ok' } },
-        { kind: 'use_less_often', payload: { kind: 'use_less_often', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, recommendedFrequency: 'weekly', reason: 'ok' } },
+        { kind: 'use_less_often', payload: { kind: 'use_less_often', ownerItemId: 'p1', versionId: 'v1', productName: 'A', capability: 'cleanse', goalId: 'basic_wash', unit: 'calendar_time', windowStart: '2026-11-01T00:00:00.000Z', windowEnd: '2026-11-30T23:59:59.999Z', maximum: 2, observedCount: 4, provenance: { ...baseProvenance, ruleId: 'r1' }, reason: 'ok' } },
         { kind: 'change_order', payload: { kind: 'change_order', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, currentPosition: 1, recommendedPosition: 2, orderingRuleIds: ['r1'], reason: 'ok' } },
         { kind: 'functional_duplicate', payload: { kind: 'functional_duplicate', ownerItemId: 'p1', versionId: 'v1', productName: 'A', duplicates: [{ ownerItemId: 'p2', versionId: 'v1', productName: 'B' }], provenance: { ...baseProvenance, ruleId: 'r1' }, sharedCapability: 'cap', reason: 'ok' } },
         { kind: 'unsupported_combination', payload: { kind: 'unsupported_combination', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, conflictingOwnerItemId: 'p2', conflictingVersionId: 'v1', conflictingProductName: 'B', conflictRuleId: 'r1', reason: 'ok' } },

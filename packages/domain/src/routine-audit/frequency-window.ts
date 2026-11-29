@@ -137,6 +137,18 @@ export function compareUsageToFrequencyRule(args: {
   }
 
   const { rule, effectIndex } = candidates[0];
+  // Policy resolved from existing contracts: only a hard rule produces
+  // directive bounds. Advisory frequency effects become advisory notes in
+  // apply-effects.ts, never a bound, so they cannot support an overuse claim.
+  if (rule.strength !== 'hard') {
+    return result('insufficient', ['RULE_STRENGTH_ADVISORY'], {
+      ...base,
+      ruleId: rule.ruleId,
+      ruleVersionId: rule.versionId,
+      effectIndex,
+      ruleEvidenceIds: [...rule.evidenceIds],
+    });
+  }
   const effect = rule.effects[effectIndex];
   if (effect.kind !== 'frequency') {
     return result('insufficient', ['NOT_A_FREQUENCY_EFFECT'], base);

@@ -13,11 +13,14 @@ import type {
   RoutineAuditInput,
   InsufficientVerifiedInformationOutcome,
   KeepOutcome,
+  UseLessOftenOutcome,
   RoutineAuditOutcome,
+  FrequencyClaimEvidence,
 } from './types.ts';
 import {
   InsufficientVerifiedInformationOutcomeSchema,
   KeepOutcomeSchema,
+  UseLessOftenOutcomeSchema,
   validateAuditResult,
 } from './types.ts';
 import {
@@ -27,7 +30,10 @@ import {
 } from './copy.ts';
 import { evaluateRules } from '../recommendations/evaluate-rules.ts';
 import type { RecommendationContext } from '../recommendations/types.ts';
+import type { PreparedGuidanceInput } from '../guidance/types.ts';
 import { conditionMentionsGoal } from './goal-relevance.ts';
+import { compareUsageToFrequencyRule, type FrequencyComparisonResult } from './frequency-window.ts';
+import type { TrustedUsageInputResult } from './usage-input.ts';
 
 /**
  * Internal diagnostic entry — never shown to owner.
@@ -512,15 +518,90 @@ export interface RoutineAuditEvaluationResult {
 }
 
 /**
- * Composes the unchanged insufficient-only evaluator with the narrow `keep`
- * slice. Every emitted outcome passes through `validateAuditResult`; any that
- * cannot be substantiated is downgraded to insufficient_verified_information.
- * No UI, server or persistence behavior is changed by this function.
+ * Build a `use_less_often` outcome only from a fully substantiated
+ * `exceeds_maximum` comparison. Returns null for every other state and for any
+ * missing provenance field, so a partial comparison can never become advice.
  */
-export function evaluateRoutineAudit(input: RoutineAuditInput): RoutineAuditEvaluationResult {
+function makeUseLessOutcome(
+  comparison: FrequencyComparisonResult,
+  prepared: RoutineAuditInput['prepared'],
+): UseLessOftenOutcome | null {
+  if (comparison.state !== 'exceeds_maximum') return null;
+  const p = comparison.provenance;
+  if (p.ruleId === null || p.ruleVersionId === null || p.ownerItemId === null
+    || p.versionId === null || p.capability === null || p.unit === null
+    || p.windowStart === null || p.windowEnd === null
+    || comparison.observedCount === null || comparison.maximum === null) return null;
+  const product = prepared.products.find(item => item.ownerItemId === p.ownerItemId);
+  if (product === undefined) return null;
+  const evidenceIds = Array.from(new Set([...p.ruleEvidenceIds, ...p.bindingEvidenceIds])).sort();
+  const parsed = UseLessOftenOutcomeSchema.safeParse({
+    kind: 'use_less_often',
+    ownerItemId: p.ownerItemId,
+    versionId: p.versionId,
+    productName: product.name,
+    capability: p.capability,
+    goalId: p.goalId,
+    unit: p.unit,
+    windowStart: p.windowStart,
+    windowEnd: p.windowEnd,
+    maximum: comparison.maximum,
+    observedCount: comparison.observedCount,
+    provenance: {
+      ruleId: p.ruleId,
+      ruleVersionId: p.ruleVersionId,
+      factPath: p.factPath ?? 'goal',
+      ownerItemId: p.ownerItemId,
+      versionId: p.versionId,
+      evidenceIds,
+    },
+    reason: `Reviewed frequency maximum was exceeded for ${p.capability} in the checked window.`,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+/**
+ * Composes the unchanged insufficient-only evaluator with the `keep` and
+ * `use_less_often` slices. Every emitted outcome passes through
+ * `validateAuditResult`; any that cannot be substantiated is downgraded to
+ * insufficient_verified_information. Usage is optional and must come from the
+ * trusted usage-input contract. No UI, server or persistence behavior changes.
+ */
+export function evaluateRoutineAudit(
+  input: RoutineAuditInput,
+  usage?: TrustedUsageInputResult,
+): RoutineAuditEvaluationResult {
   const gaps = evaluateInsufficientVerified(input);
   const keeps = evaluateKeep(input);
-  const validation = validateAuditResult([...keeps, ...gaps.outcomes], input);
+  const useLess: UseLessOftenOutcome[] = [];
+  let frequencyClaim: FrequencyClaimEvidence | undefined;
+  if (usage !== undefined) {
+    const comparison = compareUsageToFrequencyRule({
+      // The audit input schema widens goal.id to string; the trusted prepared
+      // input supplies the narrow GuidanceGoalId at this boundary.
+      prepared: { ...input.prepared, schemaVersion: 1 } as PreparedGuidanceInput,
+      bundle: input.bundle,
+      usage,
+    });
+    // The trusted comparison is the only acceptable substantiation for a
+    // use_less_often claim at the validation boundary.
+    const p = comparison.provenance;
+    frequencyClaim = {
+      state: comparison.state,
+      observedCount: comparison.observedCount,
+      maximum: comparison.maximum,
+      ruleId: p.ruleId,
+      ruleVersionId: p.ruleVersionId,
+      ownerItemId: p.ownerItemId,
+      versionId: p.versionId,
+      unit: p.unit,
+      windowStart: p.windowStart,
+      windowEnd: p.windowEnd,
+    };
+    const outcome = makeUseLessOutcome(comparison, input.prepared);
+    if (outcome !== null) useLess.push(outcome);
+  }
+  const validation = validateAuditResult([...keeps, ...useLess, ...gaps.outcomes], input, frequencyClaim);
   return {
     ownerCopy: gaps.ownerCopy,
     internalDiagnostics: gaps.internalDiagnostics,

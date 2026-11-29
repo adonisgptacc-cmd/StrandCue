@@ -87,19 +87,30 @@ export const KeepOutcomeSchema = z.object({
  * Product is appropriate but frequency should be reduced based on rules/evidence.
  * Requires a frequency ruleId.
  */
+/**
+ * A structured claim, not free text: unit, exact window, maximum and observed
+ * count must be carried explicitly so the outcome can be re-validated against
+ * the rule and the trusted observation. The former `recommendedFrequency:
+ * string` could not express any of them honestly.
+ */
 export const UseLessOftenOutcomeSchema = z.object({
   kind: z.literal('use_less_often'),
   ownerItemId: z.string(),
   versionId: z.string().nullable(),
   productName: z.string(),
+  capability: z.string(),
+  goalId: z.string(),
+  unit: z.enum(['application', 'shampoo_session', 'wash_session', 'calendar_time']),
+  windowStart: z.iso.datetime({ offset: true }),
+  windowEnd: z.iso.datetime({ offset: true }),
+  maximum: z.number().int().nonnegative(),
+  observedCount: z.number().int().positive(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null,
     { message: 'use_less_often outcome requires ruleId provenance (frequency rule)' }
   ),
-  /** The recommended frequency bound from rules (e.g., "at most 2 per wash_session"). */
-  recommendedFrequency: z.string(),
   reason: z.string(),
-});
+}).strict();
 
 /**
  * Payload for the `change_order` outcome.
@@ -306,9 +317,27 @@ export type OutcomeValidationIssue = z.infer<typeof OutcomeValidationIssueSchema
  * Returns issues: fatal = outcome must be downgraded to insufficient_verified_information.
  * Non-fatal = warnings about missing market data, etc.
  */
+/**
+ * Trusted comparison evidence required to substantiate a `use_less_often`
+ * claim. Without it the fail-closed validator downgrades that outcome.
+ */
+export interface FrequencyClaimEvidence {
+  readonly state: string;
+  readonly observedCount: number | null;
+  readonly maximum: number | null;
+  readonly ruleId: string | null;
+  readonly ruleVersionId: string | null;
+  readonly ownerItemId: string | null;
+  readonly versionId: string | null;
+  readonly unit: string | null;
+  readonly windowStart: string | null;
+  readonly windowEnd: string | null;
+}
+
 export function validateOutcomeProvenance(
   outcome: RoutineAuditOutcome,
-  input: RoutineAuditInput
+  input: RoutineAuditInput,
+  frequencyClaim?: FrequencyClaimEvidence,
 ): OutcomeValidationIssue[] {
   const issues: OutcomeValidationIssue[] = [];
   const { bundle, prepared } = input;
@@ -716,6 +745,151 @@ export function validateOutcomeProvenance(
     }
   }
 
+  // 3c. `use_less_often` is a directive frequency claim. The validator must
+  // substantiate the whole structured claim: a published hard rule, exact
+  // goal/window/unit/maximum agreement, an exact reviewed product and binding,
+  // cited evidence, and an observed count strictly above the maximum.
+  if (outcome.kind === 'use_less_often') {
+    const ruleId = provenance.ruleId;
+    const ruleVersionId = provenance.ruleVersionId;
+    const useRule = ruleId !== null && ruleVersionId !== null
+      ? bundle?.rules.find(entry => entry.ruleId === ruleId && entry.versionId === ruleVersionId)
+      : undefined;
+    if (useRule === undefined || useRule.status !== 'published') {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'use_less_often rule is not a published rule version in the bundle',
+        fatal: true,
+      });
+    } else {
+      if (useRule.strength !== 'hard') {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'An advisory rule cannot substantiate use_less_often',
+          fatal: true,
+        });
+      }
+      if (outcome.goalId !== prepared.goal.id
+        || !conditionMentionsGoal(useRule.condition, outcome.goalId)) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'use_less_often rule is not relevant to the prepared goal',
+          fatal: true,
+        });
+      }
+      const frequency = useRule.effects.find(effect => effect.kind === 'frequency');
+      const window = frequency?.kind === 'frequency' ? frequency.window : undefined;
+      if (frequency === undefined || frequency.kind !== 'frequency'
+        || frequency.max === undefined
+        || frequency.max !== outcome.maximum
+        || frequency.unit !== outcome.unit
+        || window === undefined
+        || Date.parse(window.start) !== Date.parse(outcome.windowStart)
+        || Date.parse(window.end) !== Date.parse(outcome.windowEnd)) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'use_less_often does not match the published frequency bound, unit and window',
+          fatal: true,
+        });
+      }
+      if (!useRule.effects.some(effect =>
+        effect.kind === 'require_capability' && effect.capability === outcome.capability)) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: ownerItemId ?? 'unknown',
+          reason: 'use_less_often rule does not require the claimed capability',
+          fatal: true,
+        });
+      }
+    }
+
+    const useProduct = findProduct(outcome.ownerItemId);
+    if (useProduct === undefined || useProduct.identity !== 'exact'
+      || useProduct.review !== 'reviewed'
+      || useProduct.versionId !== outcome.versionId
+      || !useProduct.verifiedCapabilities.includes(outcome.capability)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'use_less_often product is not an exact reviewed owned version with the claimed capability',
+        fatal: true,
+      });
+    }
+    const useBinding = bundle?.capabilities.find(entry =>
+      entry.kind === 'product' && entry.versionId === outcome.versionId);
+    if (useBinding === undefined || useBinding.status !== 'published'
+      || useBinding.evidenceIds.length === 0
+      || !useBinding.verifiedCapabilities.includes(outcome.capability)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'use_less_often binding does not publish the claimed capability with evidence',
+        fatal: true,
+      });
+    }
+
+    const cited = provenance.evidenceIds ?? [];
+    if (cited.length === 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'use_less_often outcome cites no evidence IDs',
+        fatal: true,
+      });
+    } else {
+      const allowed = new Set<string>([
+        ...(useRule?.evidenceIds ?? []),
+        ...(useBinding?.status === 'published' ? useBinding.evidenceIds : []),
+      ]);
+      for (const id of cited) {
+        if (!allowed.has(id)) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: ownerItemId ?? 'unknown',
+            reason: `Cited evidence '${id}' is not attached to the published frequency rule or binding`,
+            fatal: true,
+          });
+        }
+      }
+    }
+
+    if (outcome.observedCount <= outcome.maximum) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'Observed count does not exceed the published maximum',
+        fatal: true,
+      });
+    }
+
+    // The count and rule applicability are not reconstructible from the
+    // outcome alone. Without the trusted comparison evidence the fail-closed
+    // boundary refuses the directive claim outright.
+    if (frequencyClaim === undefined || frequencyClaim.state !== 'exceeds_maximum'
+      || frequencyClaim.observedCount !== outcome.observedCount
+      || frequencyClaim.maximum !== outcome.maximum
+      || frequencyClaim.ruleId !== outcome.provenance.ruleId
+      || frequencyClaim.ruleVersionId !== outcome.provenance.ruleVersionId
+      || frequencyClaim.ownerItemId !== outcome.ownerItemId
+      || frequencyClaim.versionId !== outcome.versionId
+      || frequencyClaim.unit !== outcome.unit
+      || frequencyClaim.windowStart === null
+      || frequencyClaim.windowEnd === null
+      || Date.parse(frequencyClaim.windowStart) !== Date.parse(outcome.windowStart)
+      || Date.parse(frequencyClaim.windowEnd) !== Date.parse(outcome.windowEnd)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'use_less_often is not substantiated by the trusted frequency comparison',
+        fatal: true,
+      });
+    }
+  }
+
   return issues;
 }
 
@@ -738,10 +912,11 @@ export function validateOutcomeProvenance(
  */
 export function validateAndDowngradeOutcomes(
   outcomes: readonly RoutineAuditOutcome[],
-  input: RoutineAuditInput
+  input: RoutineAuditInput,
+  frequencyClaim?: FrequencyClaimEvidence,
 ): RoutineAuditOutcome[] {
   return outcomes.map(outcome => {
-    const issues = validateOutcomeProvenance(outcome, input);
+    const issues = validateOutcomeProvenance(outcome, input, frequencyClaim);
     const fatalIssues = issues.filter(i => i.fatal);
     
     if (fatalIssues.length === 0) {
@@ -853,14 +1028,15 @@ export interface ValidatedAuditResult {
  */
 export function validateAuditResult(
   outcomes: readonly RoutineAuditOutcome[],
-  input: RoutineAuditInput
+  input: RoutineAuditInput,
+  frequencyClaim?: FrequencyClaimEvidence,
 ): ValidatedAuditResult {
   const validatedOutcomes: RoutineAuditOutcome[] = [];
   const downgradedOutcomes: RoutineAuditOutcome[] = [];
   let marketDataMissing = false;
   
   for (const outcome of outcomes) {
-    const issues = validateOutcomeProvenance(outcome, input);
+    const issues = validateOutcomeProvenance(outcome, input, frequencyClaim);
     const fatalIssues = issues.filter(i => i.fatal);
     const hasMarketFatal = issues.some(i => 
       i.reason.includes('Market-specific comparison unavailable') && i.fatal
@@ -869,7 +1045,7 @@ export function validateAuditResult(
     if (fatalIssues.length === 0) {
       validatedOutcomes.push(outcome);
     } else {
-      const downgraded = validateAndDowngradeOutcomes([outcome], input)[0];
+      const downgraded = validateAndDowngradeOutcomes([outcome], input, frequencyClaim)[0];
       downgradedOutcomes.push(downgraded);
     }
     

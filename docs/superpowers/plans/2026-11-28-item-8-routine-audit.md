@@ -217,7 +217,7 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 | Requirement | Next slice |
 |---|---|
 | Actionable outcome: `keep` | Domain-only proof complete (Task 6). Still requires reviewed product content and a separate UI/server slice before any owner can see it; no publication or product-content decision is implied |
-| Actionable outcome: `use_less_often` | **Comparison ready, emission still separate.** Trusted usage input (`usage-input.ts`, 11 tests) and a rule-side measurement window plus pure comparison (`frequency-window.ts`, 12 tests) are implemented; see `docs/verification/routine-audit-usage-input-contract-2026-11-29.md` and `docs/verification/routine-audit-frequency-window-2026-11-29.md`. Wiring the internal comparison into an outcome and owner-facing copy remains a separate reviewed slice; do not emit yet. |
+| Actionable outcome: `use_less_often` | **Domain-only emission complete.** Trusted usage input, rule-side window + pure comparison, and a structured `use_less_often` outcome are implemented and fail closed on advisory rules, conflicts, unknown conditions and missing evidence; see `docs/verification/routine-audit-use-less-often-domain-2026-11-29.md`. UI/Edge/presentation and owner-facing frequency advice remain separate reviewed slices; do not expose yet. |
 | Actionable outcome: `change_order` | Requires reviewed test: `order_before`/`order_after` + exact version + published capability + evidence |
 | Actionable outcome: `functional_duplicate` | Requires reviewed test: duplicate capability + exact versions + published capabilities + evidence + marketData |
 | Actionable outcome: `unsupported_combination` | Requires reviewed test: `exclude_capability` + exact versions + published capabilities + evidence |
