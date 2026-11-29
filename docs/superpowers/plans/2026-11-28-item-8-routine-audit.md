@@ -217,7 +217,7 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 | Requirement | Next slice |
 |---|---|
 | Actionable outcome: `keep` | Domain-only proof complete (Task 6). Still requires reviewed product content and a separate UI/server slice before any owner can see it; no publication or product-content decision is implied |
-| Actionable outcome: `use_less_often` | Requires reviewed test: `frequency` effect + exact version + published capability + evidence |
+| Actionable outcome: `use_less_often` | **BLOCKED** — no trusted per-product usage observation with unit and measurement window exists in `PreparedGuidanceInput`; a rule `max` alone is not proof of over-use. Smallest missing contract proposed in `docs/verification/routine-audit-use-less-often-contract-analysis-2026-11-29.md`. Do not emit until that contract is supplied. |
 | Actionable outcome: `change_order` | Requires reviewed test: `order_before`/`order_after` + exact version + published capability + evidence |
 | Actionable outcome: `functional_duplicate` | Requires reviewed test: duplicate capability + exact versions + published capabilities + evidence + marketData |
 | Actionable outcome: `unsupported_combination` | Requires reviewed test: `exclude_capability` + exact versions + published capabilities + evidence |
