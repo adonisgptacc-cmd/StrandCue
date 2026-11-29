@@ -41,6 +41,20 @@ vi.mock('expo-secure-store', () => ({
   WHEN_UNLOCKED_THIS_DEVICE_ONLY: 'whenUnlockedThisDeviceOnly',
 }));
 
+// Failure injection for the advisory builder. The wrapped implementation is
+// the real one by default, so every other test still exercises the domain.
+const auditFailure = vi.hoisted(() => ({ shouldThrow: false }));
+vi.mock('../../apps/mobile/src/guidance/today-guidance-audit.ts', async importOriginal => {
+  const actual = await importOriginal<typeof import('../../apps/mobile/src/guidance/today-guidance-audit.ts')>();
+  return {
+    ...actual,
+    buildGuidanceAuditAdvisory: (...args: Parameters<typeof actual.buildGuidanceAuditAdvisory>) => {
+      if (auditFailure.shouldThrow) throw new Error('advisory builder exploded');
+      return actual.buildGuidanceAuditAdvisory(...args);
+    },
+  };
+});
+
 const AS_OF = '2026-11-28T09:00:00.000Z';
 const REVIEWED_AT = '2026-11-01T00:00:00.000Z';
 const CAP = 'cleanse';
@@ -388,5 +402,39 @@ describe('advisory routine audit on the Today pipeline', () => {
     const first = await generateTodayGuidanceFromDependencies(request(), dependencies);
     const second = await generateTodayGuidanceFromDependencies(request(), dependencies);
     expect(JSON.stringify(second)).toBe(JSON.stringify(first));
+  });
+
+  it('keeps the protocol result when the advisory builder fails', async () => {
+    auditFailure.shouldThrow = true;
+    try {
+      const { dependencies } = harness();
+      const result = await generateTodayGuidanceFromDependencies(request(), dependencies);
+
+      // The decision and its trusted identity survive unchanged.
+      expect(result.status).toBe('ready');
+      expect(isClientPersistableGuidanceResult(result)).toBe(false);
+      expect(result).toHaveProperty('decision');
+      expect(result).toHaveProperty('inputFingerprint');
+      expect(result).not.toHaveProperty('audit');
+
+      // No error text, diagnostic or private identifier is surfaced.
+      expect(JSON.stringify(result)).not.toContain('advisory builder exploded');
+      expect(JSON.stringify(result)).not.toContain('internalDiagnostics');
+    } finally {
+      auditFailure.shouldThrow = false;
+    }
+  });
+
+  it('still rethrows an abort even when the advisory would fail', async () => {
+    const abort = new Error('aborted');
+    abort.name = 'AbortError';
+    const { dependencies, loadSnapshot } = harness();
+    loadSnapshot.mockRejectedValue(abort);
+    auditFailure.shouldThrow = true;
+    try {
+      await expect(generateTodayGuidanceFromDependencies(request(), dependencies)).rejects.toThrow('aborted');
+    } finally {
+      auditFailure.shouldThrow = false;
+    }
   });
 });

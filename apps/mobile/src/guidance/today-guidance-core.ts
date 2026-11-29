@@ -233,19 +233,26 @@ export async function generateTodayGuidanceFromDependencies(
   // The only boundary with both the trusted prepared input and the already
   // validated bundle. Advisory only: computed after the decision succeeded, so
   // no source_error, content_pending, needs_setup or abort path is altered.
-  // Deliberately unguarded: both inputs have passed their own contracts
-  // (`PreparedGuidanceInputSchema.parse` and `validatePublishedBundle`), so an
-  // evaluator throw would be a real defect, not a condition to hide here.
-  const audit = buildGuidanceAuditAdvisory(preparation.prepared, bundle);
+  // The advisory is best-effort: a failure here must never lose a generated
+  // decision or change its status/eligibility. Aborts keep their existing
+  // rethrow behaviour; every other failure simply omits the advisory, with no
+  // error text or diagnostic surfaced.
+  let audit: GuidanceAuditAdvisory | undefined;
+  try {
+    audit = buildGuidanceAuditAdvisory(preparation.prepared, bundle);
+  } catch (error) {
+    if (isAbort(error)) throw error;
+  }
+  const advisory = audit === undefined ? {} : { audit };
 
   switch (decision.status) {
     case 'ready':
-      return { status: 'ready', decision, ...provenance, setup: preparation.setup, audit };
+      return { status: 'ready', decision, ...provenance, setup: preparation.setup, ...advisory };
     case 'needs_input':
-      return { status: 'needs_input', decision, ...provenance, setup: preparation.setup, audit };
+      return { status: 'needs_input', decision, ...provenance, setup: preparation.setup, ...advisory };
     case 'rule_conflict':
-      return { status: 'rule_conflict', decision, ...provenance, setup: preparation.setup, audit };
+      return { status: 'rule_conflict', decision, ...provenance, setup: preparation.setup, ...advisory };
     default:
-      return { status: 'unsupported', decision, ...provenance, setup: preparation.setup, audit };
+      return { status: 'unsupported', decision, ...provenance, setup: preparation.setup, ...advisory };
   }
 }
