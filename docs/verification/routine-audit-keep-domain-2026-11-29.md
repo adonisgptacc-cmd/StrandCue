@@ -7,7 +7,7 @@
 
 ## Scope
 
-A pure domain mechanism proof with synthetic fixtures. `keep` is emitted only inside `packages/domain/src/routine-audit/`; it is **not** wired into the Today card, server response, persistence or any UI. The existing `insufficient_verified_information` evaluator is unchanged. No product-content review, publication, hosted mutation, push, merge or deploy. Garnier review and R2/R3/beta remain **HOLD**.
+A pure domain mechanism proof with synthetic fixtures. `keep` is emitted only inside `packages/domain/src/routine-audit/`; it is **not** wired into the Today card, server response, persistence or any UI. A later alignment fix made both evaluators share one trusted-goal rule context; its outputs and fail-closed behavior are otherwise unchanged. No product-content review, publication, hosted mutation, push, merge or deploy. Garnier review and R2/R3/beta remain **HOLD**.
 
 ## RED → GREEN evidence
 
@@ -15,6 +15,7 @@ A pure domain mechanism proof with synthetic fixtures. `keep` is emitted only in
 2. `node node_modules/vitest/vitest.mjs run --configLoader=runner packages/domain/src/routine-audit/keep.test.ts` → **exit 1**, 20 failed / 20, each `TypeError: evaluateRoutineAudit is not a function` or `evaluateKeep is not a function` (missing feature, not a typo).
 3. Implemented the contract repair and evaluator; the same command → **exit 0**, 20 passed.
 4. Independent review found two Important fail-open paths; after fixing them, 7 new negative tests were added (RED on the old code, GREEN after): goal shadowing / `not(goal=current)`, forged evidence from an unrelated binding, wrong rule version, wrong capability, wrong goal, ill-typed provenance bypass, withdrawn review product. A further goal-relevance branch test covered `fact_in`, `all`, `any`, `capability_available`. Final dedicated suite: **28 tests pass**.
+5. Goal-context alignment: `applicability-alignment.test.ts` was written first and reproduced the recorded divergence — **exit 1**, 3 of 6 tests failed (a conflicting passport goal hid a real gap, created a false gap, and made `not(goal=trusted)` applicable). After both evaluators were given the same trusted-goal context: **exit 0**, 6 passed. Unknown-condition, inapplicable-condition and determinism cases passed before and after.
 
 ## Gates implemented
 
@@ -32,13 +33,15 @@ The original `KeepOutcome` contract could express rule and fact references but *
 |---|---|---|
 | focused `keep.test.ts` (RED, before implementation) | **1** | 20 failed / 20 — missing functions |
 | focused `keep.test.ts` (GREEN, after implementation) | 0 | 20 passed |
-| focused routine-audit suites (`keep`, `types`, `evaluate`) | 0 | 3 files / 157 tests passed |
-| focused guidance + owner-boundary suites (9 files incl. the above) | 0 | 9 files / 237 tests passed |
+| focused `applicability-alignment.test.ts` (RED, before alignment fix) | **1** | 3 failed / 6 — passport-goal divergence |
+| focused `applicability-alignment.test.ts` (GREEN, after alignment fix) | 0 | 6 passed |
+| focused routine-audit suites (`applicability-alignment`, `keep`, `types`, `evaluate`) | 0 | 4 files / 163 tests passed |
+| focused guidance + owner-boundary suites (10 files incl. the above) | 0 | 10 files / 243 tests passed |
 | `node node_modules/typescript/bin/tsc --noEmit` (root) | 0 | clean |
 | `node node_modules/typescript/bin/tsc --noEmit -p apps/mobile/tsconfig.json` | 0 | clean |
 | `node node_modules/eslint/bin/eslint.js ... --max-warnings=0` | 0 | clean |
 | `git diff --check` | 0 | clean |
-| `npm run verify` (original config, final tree) | **0** | runtime PASS v24.22.2; root/mobile typecheck; lint; coverage 282 files passed / 9 skipped, 5461 tests passed / 59 skipped; statements 91.17%, branches 85.04%, functions 91.99%, lines 94.04%; `audit:control-plane` METADATA-PASS; `export:web`; `check:expo` up to date; `audit:dependencies` DEPENDENCY-POLICY-PASS |
+| `npm run verify` (original config, final tree incl. alignment fix) | **0** | runtime PASS v24.22.2; root/mobile typecheck; lint; coverage 283 files passed / 9 skipped, 5467 tests passed / 59 skipped; statements 91.17%, branches 85.04%, functions 91.99%, lines 94.04%; `audit:control-plane` METADATA-PASS; `export:web`; `check:expo` up to date; `audit:dependencies` DEPENDENCY-POLICY-PASS |
 
 Routine-audit module coverage: `evaluate.ts` 94.23% statements / 96.24% lines; `goal-relevance.ts` 85.71% statements / 83.33% lines; `types.ts` 87.72% statements / 87.59% lines. No thresholds were changed.
 
@@ -49,6 +52,6 @@ Routine-audit module coverage: `evaluate.ts` 94.23% statements / 96.24% lines; `
 
 ## Remaining gates / open items
 
-- Defense-in-depth follow-ups (Minor, not blockers while `keep` is unwired): the validator does not independently re-run `evaluateRules` applicability; the intentionally unchanged gap evaluator can diverge from `keep` under passport-goal shadowing.
+- Defense-in-depth follow-up (Minor, not a blocker while `keep` is unwired): the validator does not independently re-run `evaluateRules` applicability. The previously recorded goal-context divergence between the gap and keep evaluators is now fixed — both build their rule context from the trusted prepared goal, proven by `applicability-alignment.test.ts`.
 - `keep` needs reviewed product content and a separate reviewed UI/server slice before any owner can see it; no product-content decision or publication is implied.
-- The other eight actionable outcomes, product comparison, device/screen-reader evidence and public acceptance remain open. Garnier, R2/R3 and beta remain **HOLD**.
+- Seven actionable outcomes remain after `keep`, along with product comparison, device/screen-reader evidence and public acceptance. Garnier, R2/R3 and beta remain **HOLD**.

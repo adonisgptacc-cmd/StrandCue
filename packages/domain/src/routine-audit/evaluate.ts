@@ -127,17 +127,19 @@ function makeInsufficientOutcome(
  * Uses prepared products/tools as candidates (available when exact-bound with published capability).
  * Rules come from the bundle; goal/profile facts come from prepared input.
  */
-function buildRecommendationContext(input: RoutineAuditInput, goalOverride?: string): RecommendationContext {
+function buildRecommendationContext(input: RoutineAuditInput): RecommendationContext {
   const { prepared, bundle } = input;
   return {
     requestId: 'audit-eval',
     asOf: bundle?.reviewedAt ?? '1970-01-01T00:00:00Z',
     goal: prepared.goal.id,
-    // The trusted prepared goal is authoritative. Without this override a
-    // passport fact named `goal` could shadow it inside the rule engine.
+    // The trusted prepared goal is authoritative for BOTH evaluators. Without
+    // this forced fact a passport `goal` would shadow it inside the rule
+    // engine, making the insufficient and keep evaluators disagree on whether
+    // the same rule applies.
     profileFacts: {
       ...prepared.passport.facts,
-      ...(goalOverride === undefined ? {} : { goal: goalOverride }),
+      goal: prepared.goal.id,
     },
     products: prepared.products.map(p => ({
       productId: p.ownerItemId,
@@ -432,9 +434,8 @@ export function evaluateKeep(input: RoutineAuditInput): readonly KeepOutcome[] {
   const { prepared, bundle } = input;
   if (bundle === null || bundle.status !== 'published') return [];
 
-  // Force the trusted prepared goal so rule applicability and goal relevance
-  // agree, even if a passport fact named `goal` would otherwise shadow it.
-  const context = buildRecommendationContext(input, prepared.goal.id);
+  // buildRecommendationContext forces the trusted goal for every evaluator.
+  const context = buildRecommendationContext(input);
   const { applied } = evaluateRules(context);
   const keeps: KeepOutcome[] = [];
   const seen = new Set<string>();
