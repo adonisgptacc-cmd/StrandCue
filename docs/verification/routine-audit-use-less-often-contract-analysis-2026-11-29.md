@@ -61,4 +61,4 @@ No `use_less_often` code was written; the changed files are this analysis and th
 | Focused Routine Audit + guidance/owner-boundary suites (10 files) | 0 | 243 tests passed |
 | `npm run verify` (original config) | 0 | 283 files passed / 9 skipped, 5467 tests passed / 59 skipped; coverage 91.17% statements / 85.04% branches / 91.99% functions / 94.04% lines; all other gates pass |
 
-The Item 8 plan's follow-on row is marked **BLOCKED** pending the usage-data contract above. Garnier review and R2/R3/beta remain **HOLD**; no push, merge, deploy, hosted mutation, product review or publication occurred.
+**Update (same date):** the trusted usage-input contract has since been implemented as a domain-only projection from canonical care events — see `routine-audit-usage-input-contract-2026-11-29.md`. The input data block is therefore discharged; the remaining block is the separate overuse decision and rule-side window semantics. Garnier review and R2/R3/beta remain **HOLD**; no push, merge, deploy, hosted mutation, product review or publication occurred.
