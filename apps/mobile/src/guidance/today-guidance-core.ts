@@ -11,6 +11,10 @@ import {
   type RecommendationContext,
   type ReviewedGuidanceBundle,
 } from '../../../../packages/domain/src/index.ts';
+import {
+  buildGuidanceAuditAdvisory,
+  type GuidanceAuditAdvisory,
+} from './today-guidance-audit.ts';
 
 /**
  * Today orchestration.
@@ -78,13 +82,22 @@ export interface GuidanceSetupGaps {
   readonly setup?: readonly GuidanceGap[];
 }
 
+/**
+ * Advisory-only audit attached to every decision built from a trusted ready
+ * preparation. It never changes the decision or its eligibility: it is a
+ * verification note the owner may see in a later slice, not advice.
+ */
+export interface GuidanceAdvisory {
+  readonly audit?: GuidanceAuditAdvisory;
+}
+
 export type TodayGuidanceResult =
   | ({ readonly status: 'needs_setup'; readonly missing: readonly GuidanceGap[] } & GuidanceSetupGaps)
   | { readonly status: 'content_pending' }
-  | ({ readonly status: 'ready'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps)
-  | ({ readonly status: 'needs_input'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps)
-  | ({ readonly status: 'rule_conflict'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps)
-  | ({ readonly status: 'unsupported'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps)
+  | ({ readonly status: 'ready'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps & GuidanceAdvisory)
+  | ({ readonly status: 'needs_input'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps & GuidanceAdvisory)
+  | ({ readonly status: 'rule_conflict'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps & GuidanceAdvisory)
+  | ({ readonly status: 'unsupported'; readonly decision: ProtocolDecision } & GuidanceProvenance & GuidanceSetupGaps & GuidanceAdvisory)
   | {
       readonly status: 'source_error';
       readonly detail: string;
@@ -217,14 +230,22 @@ export async function generateTodayGuidanceFromDependencies(
     prepared: preparation.prepared,
   };
 
+  // The only boundary with both the trusted prepared input and the already
+  // validated bundle. Advisory only: computed after the decision succeeded, so
+  // no source_error, content_pending, needs_setup or abort path is altered.
+  // Deliberately unguarded: both inputs have passed their own contracts
+  // (`PreparedGuidanceInputSchema.parse` and `validatePublishedBundle`), so an
+  // evaluator throw would be a real defect, not a condition to hide here.
+  const audit = buildGuidanceAuditAdvisory(preparation.prepared, bundle);
+
   switch (decision.status) {
     case 'ready':
-      return { status: 'ready', decision, ...provenance, setup: preparation.setup };
+      return { status: 'ready', decision, ...provenance, setup: preparation.setup, audit };
     case 'needs_input':
-      return { status: 'needs_input', decision, ...provenance, setup: preparation.setup };
+      return { status: 'needs_input', decision, ...provenance, setup: preparation.setup, audit };
     case 'rule_conflict':
-      return { status: 'rule_conflict', decision, ...provenance, setup: preparation.setup };
+      return { status: 'rule_conflict', decision, ...provenance, setup: preparation.setup, audit };
     default:
-      return { status: 'unsupported', decision, ...provenance, setup: preparation.setup };
+      return { status: 'unsupported', decision, ...provenance, setup: preparation.setup, audit };
   }
 }

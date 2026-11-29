@@ -127,7 +127,32 @@ Each actionable outcome added only after its specific rule effect, exact owned v
 
 ---
 
-### Task 3: Integrate with guidance pipeline (advisory output) — DEFERRED
+### Task 3: Integrate with guidance pipeline (advisory output) ✅ COMPLETE — advisory only
+
+**Files:**
+- Modified: `apps/mobile/src/guidance/today-guidance-core.ts`
+- Created: `apps/mobile/src/guidance/today-guidance-audit.ts`
+- Created: `tests/mobile/today-guidance-audit.test.ts`
+
+**Boundary:** `generateTodayGuidanceFromDependencies` computes the advisory immediately after `prepareGuidance` returns, where both the trusted `preparation.prepared` and the already validated `ReviewedGuidanceBundle` are in scope. No other boundary holds both; the bundle is never re-validated or bypassed, and no owner data is reconstructed from display names.
+
+**Interfaces:**
+- `GuidanceAuditAdvisory`: `outcomeKinds` fixed to `insufficient_verified_information`, neutral `ownerCopy`, and `gapCount` derived from the owner copy (never from diagnostics).
+- `GuidanceAdvisory`: optional `audit` on `ready`, `needs_input`, `rule_conflict` and `unsupported` — the four decisions built from a trusted ready preparation. `needs_setup`, `content_pending` and `source_error` carry no audit.
+- `buildGuidanceAuditAdvisory(prepared, bundle)`: uses the committed `toRoutineAuditInput` adapter to bridge the interface/schema shapes; only the neutral copy crosses out, so `internalDiagnostics`, formal outcomes, owner item ids, version ids, rule ids and evidence ids never reach the UI or logs.
+
+**Behavior:** The audit is advisory only: it changes no protocol decision, ready/start eligibility, receipt, fingerprint, persistence or existing fail-closed path. Aborts still throw; failed source reads still return `source_error`; unpublished bundles still return `content_pending`; `isClientPersistableGuidanceResult` is untouched. Each result is computed fresh from that request's own preparation and bundle, so one owner's audit cannot appear in another's. No Today card is added (Task 4).
+
+**Verification evidence (synthetic fixtures only):**
+- [x] Focused audit suite: 9/9 pass; related orchestration suites: 48/48 and 160/160 pass.
+- [x] Typecheck: domain `tsc --noEmit` exit 0, mobile `tsc --noEmit` exit 0 (invoked directly; the worktree's `node_modules/.bin` lacks Windows shims).
+- [x] Full Node 24.22.2 coverage run with the original configuration and `--configLoader=runner`: 280 files passed / 9 skipped, 5416 tests passed / 59 skipped; exit 1 **only** from four pre-existing per-file coverage floors in untouched files (`guidance/schemas.ts` lines 78.35%, statements 79.31%; `current-condition.ts` lines 78.72%, statements 78.94%). Not a pass; not caused by this slice. One intermediate run hit six 30-second PGlite `beforeAll` timeouts in `tests/database/`; those six files pass 6/6 files and 89/89 tests when rerun alone, and the final full run above was clean apart from the coverage floors.
+- [x] `git diff --check`: exit 0.
+- [x] Direct gates: `check:runtime` NODE-RUNTIME-PASS v24.22.2; `audit:control-plane` 0; `audit:dependencies` 0; `export:web` 0 via the direct Expo CLI.
+- [ ] Lint blocked: pre-existing ESLint native binding failure (`unrs-resolver`, rule `import/namespace`), exit 2.
+- [ ] `npm run verify`: exit 1 at typecheck because this worktree's `node_modules/.bin` has no Windows shims (`tsc`, `vitest`, `expo`); underlying gates were run directly above. `check:expo` also exits 1 on pre-existing Expo SDK version drift.
+- [x] Independent correctness review: **APPROVED**. One Important test-coverage finding (four trusted-ready statuses and the `needs_setup` exclusion) was resolved with three added tests; no remaining blocker. Minor notes: narrow category union still widened to `string[]` at the advisory boundary (compile-time only); deep evaluator import documented as deliberate.
+- [x] All release HOLDs preserved (Garnier review, R2/R3 release, beta); no push, deploy, publication or hosted mutation.
 
 ### Task 4: Mobile audit display (Today advisory card) — DEFERRED
 
