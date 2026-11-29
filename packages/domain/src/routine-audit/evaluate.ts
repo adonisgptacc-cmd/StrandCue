@@ -127,7 +127,7 @@ function makeInsufficientOutcome(
  * Uses prepared products/tools as candidates (available when exact-bound with published capability).
  * Rules come from the bundle; goal/profile facts come from prepared input.
  */
-function buildRecommendationContext(input: RoutineAuditInput): RecommendationContext {
+export function buildRecommendationContext(input: RoutineAuditInput): RecommendationContext {
   const { prepared, bundle } = input;
   return {
     requestId: 'audit-eval',

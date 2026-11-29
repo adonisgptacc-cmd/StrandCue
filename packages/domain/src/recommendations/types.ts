@@ -89,6 +89,11 @@ export interface FrequencyEffect {
   readonly unit: FrequencyUnit;
   readonly min?: number;
   readonly max?: number;
+  /** Explicit closed measurement window; advisory-only, ignored by effect application. */
+  readonly window?: {
+    readonly start: string;
+    readonly end: string;
+  };
 }
 
 export type HeatExposure =

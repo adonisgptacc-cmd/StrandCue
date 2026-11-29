@@ -124,6 +124,18 @@ const FrequencyEffectSchema = z
     unit: z.enum(['application', 'shampoo_session', 'wash_session', 'calendar_time']),
     min: z.number().int().nonnegative().optional(),
     max: z.number().int().nonnegative().optional(),
+    /**
+     * Explicit closed measurement window for this bound. Additive and ignored
+     * by effect application/engine decisions; it exists so a separate advisory
+     * comparison can match an observation's unit and [start, end] instants.
+     */
+    window: z.object({
+      start: z.iso.datetime({ offset: true }),
+      end: z.iso.datetime({ offset: true }),
+    }).strict().refine(
+      value => Date.parse(value.start) < Date.parse(value.end),
+      { message: 'Frequency window start must precede end' },
+    ).optional(),
   })
   .strict()
   .refine(effect => effect.min !== undefined || effect.max !== undefined, {
