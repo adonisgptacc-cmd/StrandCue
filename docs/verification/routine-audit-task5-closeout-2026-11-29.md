@@ -52,7 +52,8 @@ All commands ran from the worktree root with portable Node 24 first on PATH.
 | `npm run check:expo` | 0 | `Dependencies are up to date` |
 | `npm run audit:dependencies` | 0 | `DEPENDENCY-POLICY-PASS`, 0 critical, 0 high, 3 moderate (1 reviewed) at root |
 | `npm run export:web` | 0 | local `expo export --platform web` (no deploy/publish) |
-| `npm run verify` with the original configuration | **1** | Reached `test:coverage` then failed at config load: `sourcemapPathTransform option: The function returned object, but expected string` from Vite/rolldown config bundling. Runtime, typecheck and lint had already passed. |
+| `npm run verify` with the original configuration (initial Task 5 run) | **1** | Reached `test:coverage` then failed at config load: `sourcemapPathTransform option: The function returned object, but expected string` from Vite/rolldown config bundling. Runtime, typecheck and lint had already passed. |
+| `npm run verify` with the original configuration (after native-binding repair) | **0** | Full chain passed unchanged: runtime PASS v24.22.2, root/mobile typecheck, lint, coverage (281 files / 9 skipped; 5433 tests / 59 skipped), `audit:control-plane` METADATA-PASS, `export:web`, `check:expo`, `audit:dependencies` DEPENDENCY-POLICY-PASS. No `--configLoader` flag or config edit. |
 
 ## Tooling-defect investigation
 
@@ -62,7 +63,7 @@ All commands ran from the worktree root with portable Node 24 first on PATH.
 | ESLint native binding | **Yes** | `node_modules` contained only Linux `@unrs/resolver-binding-*` packages; the Windows `win32-x64-msvc@1.12.2` tarball was extracted from the local npm cache into `node_modules`. Environment-only; no lockfile/source change. |
 | Missing Windows `.bin` shims | **Yes** | All 45 `.bin` entries were zero-byte files and no `.cmd` shims existed. Created local `.cmd` shims for `tsc`, `vitest`, `eslint` and `expo` so npm scripts resolve. Environment-only; gitignored. |
 | Expo SDK drift | **No** | `check:expo` exited 0; no policy date was refreshed. |
-| `npm run verify` config load | **Yes** | Pre-existing Vite/rolldown `sourcemapPathTransform` failure with the original config. Not changed: the task requires the original configuration. All constituents pass when the documented `--configLoader=runner` workaround is used. |
+| `npm run verify` config load | **Yes, then fixed** | Root cause was **not** a config defect: this checkout's `node_modules` had only Linux `@rolldown/binding-*` packages, so Vite's config bundling used a fallback binding whose callback marshalling returned an object instead of a string. The matching `@rolldown/binding-win32-x64-msvc@1.2.16` tarball was extracted from the local npm cache into `node_modules`; the default config then loaded and `npm run verify` exited 0. `package-lock.json` already declares this binding, so a clean Windows install is durable. No config, threshold, policy date or lockfile change. |
 
 The failed `npm install --offline --no-save --package-lock=false` attempt hit an uncached `postcss` tarball (exit 1) and made no tracked-file changes; the toolchain was verified intact afterwards.
 
@@ -88,7 +89,7 @@ No Critical or Important findings. Confirmed: Tasks 1–4 match the plan; the tr
 
 ## Remaining blockers / HOLDs
 
-- `npm run verify` with the original config is not a pass because of the pre-existing config-loader defect; all constituents pass with `--configLoader=runner`.
+- `npm run verify` with the original config now exits 0 on this checkout after the missing Windows native bindings were restored from the local npm cache. This was an **environment-only** repair (gitignored `node_modules`); no config, threshold, policy date or lockfile was changed. The lockfile already declares both bindings, so a clean Windows install is expected to reproduce the pass (not re-run from a fresh clone here).
 - No device, emulator, TalkBack or VoiceOver evidence for the card.
 - RA-03–RA-06 and the eight actionable outcomes are not implemented or accepted.
 - Garnier review, R2/R3 acceptance and beta remain **HOLD**.
