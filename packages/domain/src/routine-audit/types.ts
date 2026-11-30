@@ -15,6 +15,8 @@ import type { PreparedGuidanceInput, ReviewedGuidanceBundle } from '../guidance/
 import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
 import { FactValueSchema } from '../recommendations/schemas.ts';
 import { conditionMentionsGoal } from './goal-relevance.ts';
+import { coversCategory, isCategoryCoverageDetermined, isCompleteOwnerShelf } from './shelf-coverage.ts';
+import { deriveMissingCategoryRuleState, ruleKey } from './rule-gates.ts';
 
 /**
  * The nine canonical audit outcome kinds from RA-01.
@@ -212,6 +214,8 @@ export const MissingCategoryOutcomeSchema = z.object({
   kind: z.literal('missing_category'),
   /** The routine step category that has no covering product. */
   missingCategory: z.string(),
+  /** The trusted goal the requiring rules were applied for. Required for goal-relevance validation. */
+  goalId: z.string(),
   provenance: AuditProvenanceSchema.refine(
     (p) => p.ruleId !== null,
     { message: 'missing_category outcome requires ruleId provenance (requiring rule)' }
@@ -887,6 +891,113 @@ export function validateOutcomeProvenance(
         reason: 'use_less_often is not substantiated by the trusted frequency comparison',
         fatal: true,
       });
+    }
+  }
+
+  // 3d. `missing_category` is a directive absence claim. The same rule-gate
+  // derivation used by the emitter must apply here: a forged outcome cannot be
+  // accepted when a rule did not apply, its condition is unknown, hard effects
+  // conflict, the Shelf is incomplete, capabilities disagree, or a product
+  // covers the category.
+  if (outcome.kind === 'missing_category') {
+    const ruleId = provenance.ruleId;
+    const ruleVersionId = provenance.ruleVersionId;
+    const ruleState = deriveMissingCategoryRuleState(input);
+    const requirements = ruleState.requirements.filter(requirement =>
+      requirement.capability === outcome.missingCategory);
+
+    if (ruleId === null || ruleVersionId === null
+      || provenance.factPath !== 'shelf.products.complete') {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'missing_category requires rule, rule version and complete-shelf fact provenance',
+        fatal: true,
+      });
+    }
+    if (outcome.goalId !== prepared.goal.id) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'missing_category goal does not match the prepared goal',
+        fatal: true,
+      });
+    }
+    if (ruleState.conflictRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'Conflicting hard rules prevent a missing_category claim',
+        fatal: true,
+      });
+    }
+    if (ruleState.unknownRequireRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'An unknown rule condition prevents a missing_category claim',
+        fatal: true,
+      });
+    }
+
+    for (const id of new Set<string>([ruleId ?? '', ...outcome.requiringRuleIds])) {
+      const matching = requirements.filter(requirement => requirement.ruleId === id);
+      const version = id === ruleId ? ruleVersionId : matching[0]?.versionId;
+      if (matching.length === 0 || version == null
+        || !ruleState.appliedRuleKeys.includes(ruleKey(id, version))) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId: 'unknown',
+          reason: `missing_category rule '${id}' is not an applied, evidenced hard rule for the claimed category`,
+          fatal: true,
+        });
+      }
+    }
+
+    if (bundle === null || !isCompleteOwnerShelf(input, bundle)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'missing_category Shelf read is incomplete or owner capabilities are undetermined',
+        fatal: true,
+      });
+    } else if (prepared.products.some(product =>
+      !isCategoryCoverageDetermined(product, outcome.missingCategory, bundle))) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'Owned product capability disagrees with its published binding; coverage is undetermined',
+        fatal: true,
+      });
+    } else if (prepared.products.some(product => coversCategory(product, outcome.missingCategory, bundle))) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'An owned product covers the claimed missing category',
+        fatal: true,
+      });
+    }
+
+    const cited = provenance.evidenceIds ?? [];
+    if (cited.length === 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: 'unknown',
+        reason: 'missing_category outcome cites no evidence IDs',
+        fatal: true,
+      });
+    } else {
+      const allowed = new Set<string>(requirements.flatMap(requirement => requirement.evidenceIds));
+      for (const id of cited) {
+        if (!allowed.has(id)) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: 'unknown',
+            reason: `Cited evidence '${id}' is not attached to the published requiring rules`,
+            fatal: true,
+          });
+        }
+      }
     }
   }
 

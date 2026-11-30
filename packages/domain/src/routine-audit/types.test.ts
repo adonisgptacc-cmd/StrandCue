@@ -220,6 +220,7 @@ describe('Routine Audit domain contracts', () => {
       const outcome = MissingCategoryOutcomeSchema.parse({
         kind: 'missing_category',
         missingCategory: 'deep_conditioner',
+        goalId: 'basic_wash',
         provenance: { ...baseProvenance, ruleId: 'rule-routine-001' },
         requiringRuleIds: ['rule-routine-001'],
         reason: 'Weekly deep conditioning required but no product covers it',
@@ -364,6 +365,7 @@ describe('Routine Audit domain contracts', () => {
       expect(() => MissingCategoryOutcomeSchema.parse({
         kind: 'missing_category',
         missingCategory: 'deep_conditioner',
+        goalId: 'basic_wash',
         provenance: { ...baseProvenance, ruleId: 'rule-routine-001' },
         requiringRuleIds: [],
         reason: 'Weekly deep conditioning required',
@@ -434,7 +436,7 @@ describe('Routine Audit domain contracts', () => {
         { kind: 'functional_duplicate', payload: { kind: 'functional_duplicate', ownerItemId: 'p1', versionId: 'v1', productName: 'A', duplicates: [{ ownerItemId: 'p2', versionId: 'v1', productName: 'B' }], provenance: { ...baseProvenance, ruleId: 'r1' }, sharedCapability: 'cap', reason: 'ok' } },
         { kind: 'unsupported_combination', payload: { kind: 'unsupported_combination', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, conflictingOwnerItemId: 'p2', conflictingVersionId: 'v1', conflictingProductName: 'B', conflictRuleId: 'r1', reason: 'ok' } },
         { kind: 'missing_prerequisite', payload: { kind: 'missing_prerequisite', requiredCapability: 'cap', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleId: 'r1', dependentOwnerItemId: null, dependentVersionId: null, reason: 'ok' } },
-        { kind: 'missing_category', payload: { kind: 'missing_category', missingCategory: 'cat', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleIds: ['r1'], reason: 'ok' } },
+        { kind: 'missing_category', payload: { kind: 'missing_category', missingCategory: 'cat', goalId: 'g', provenance: { ...baseProvenance, ruleId: 'r1' }, requiringRuleIds: ['r1'], reason: 'ok' } },
         { kind: 'no_purchase_needed', payload: { kind: 'no_purchase_needed', provenance: { ...baseProvenance, ruleId: 'r1' }, goal: 'g', satisfiedCapabilities: ['c1'], reason: 'ok' } },
         { kind: 'insufficient_verified_information', payload: { kind: 'insufficient_verified_information', ownerItemId: 'p1', versionId: 'v1', productName: 'A', provenance: { ...baseProvenance, ruleId: 'r1' }, missingFacts: ['f1'], blockedRuleIds: ['r1'], reason: 'ok' } },
       ];
@@ -1066,6 +1068,7 @@ describe('Routine Audit domain contracts', () => {
       const missingCatOutcome = {
         kind: 'missing_category' as const,
         missingCategory: 'deep_conditioner',
+        goalId: 'basic_wash',
         provenance: { ...baseOutcome.provenance, ruleId: 'rule-routine' },
         requiringRuleIds: ['rule-routine', 'rule-nonexistent'],
         reason: 'Missing category',
@@ -1549,6 +1552,7 @@ describe('Fail-closed public API', () => {
       const missingCatOutcome = {
         kind: 'missing_category' as const,
         missingCategory: 'deep_conditioner',
+        goalId: 'basic_wash',
         provenance: { ruleId: 'rule-routine', ruleVersionId: 'v1', factPath: 'f', ownerItemId: null, versionId: null },
         requiringRuleIds: ['rule-routine', 'rule-nonexistent'],
         reason: 'Missing category',

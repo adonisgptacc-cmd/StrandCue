@@ -29,11 +29,12 @@ import {
   GapCategoryLabel,
 } from './copy.ts';
 import { evaluateRules } from '../recommendations/evaluate-rules.ts';
-import type { RecommendationContext } from '../recommendations/types.ts';
 import type { PreparedGuidanceInput } from '../guidance/types.ts';
+import { buildRecommendationContext } from './audit-context.ts';
 import { conditionMentionsGoal } from './goal-relevance.ts';
 import { compareUsageToFrequencyRule, type FrequencyComparisonResult } from './frequency-window.ts';
 import type { TrustedUsageInputResult } from './usage-input.ts';
+import { evaluateMissingCategory } from './missing-category.ts';
 
 /**
  * Internal diagnostic entry — never shown to owner.
@@ -126,47 +127,6 @@ function makeInsufficientOutcome(
     blockedRuleIds: ruleIds.length > 0 ? ruleIds : ['diagnostic'],
     reason: `Unverified: ${InsufficientVerifiedCopy[code as keyof typeof InsufficientVerifiedCopy] ?? InsufficientVerifiedCopy.UNKNOWN}`,
   });
-}
-
-/**
- * Build a minimal RecommendationContext from RoutineAuditInput for rule applicability evaluation.
- * Uses prepared products/tools as candidates (available when exact-bound with published capability).
- * Rules come from the bundle; goal/profile facts come from prepared input.
- */
-export function buildRecommendationContext(input: RoutineAuditInput): RecommendationContext {
-  const { prepared, bundle } = input;
-  return {
-    requestId: 'audit-eval',
-    asOf: bundle?.reviewedAt ?? '1970-01-01T00:00:00Z',
-    goal: prepared.goal.id,
-    // The trusted prepared goal is authoritative for BOTH evaluators. Without
-    // this forced fact a passport `goal` would shadow it inside the rule
-    // engine, making the insufficient and keep evaluators disagree on whether
-    // the same rule applies.
-    profileFacts: {
-      ...prepared.passport.facts,
-      goal: prepared.goal.id,
-    },
-    products: prepared.products.map(p => ({
-      productId: p.ownerItemId,
-      versionId: p.versionId ?? 'unknown',
-      name: p.name,
-      owned: true,
-      available: p.identity === 'exact' && p.versionId !== null,
-      verifiedCapabilities: [...p.verifiedCapabilities],
-      unknownCapabilities: [],
-    })),
-    tools: prepared.tools.map(t => ({
-      toolId: t.ownerItemId,
-      versionId: t.versionId ?? 'unknown',
-      name: t.name,
-      available: t.identity === 'exact' && t.versionId !== null,
-      verifiedCapabilities: [...t.verifiedCapabilities],
-    })),
-    historyFacts: {},
-    environmentFacts: {},
-    rules: bundle?.rules ? [...bundle.rules] : [],
-  };
 }
 
 /**
@@ -573,6 +533,7 @@ export function evaluateRoutineAudit(
 ): RoutineAuditEvaluationResult {
   const gaps = evaluateInsufficientVerified(input);
   const keeps = evaluateKeep(input);
+  const missingCategory = evaluateMissingCategory(input);
   const useLess: UseLessOftenOutcome[] = [];
   let frequencyClaim: FrequencyClaimEvidence | undefined;
   if (usage !== undefined) {
@@ -601,13 +562,20 @@ export function evaluateRoutineAudit(
     const outcome = makeUseLessOutcome(comparison, input.prepared);
     if (outcome !== null) useLess.push(outcome);
   }
-  const validation = validateAuditResult([...keeps, ...useLess, ...gaps.outcomes], input, frequencyClaim);
+  const validation = validateAuditResult(
+    [...keeps, ...useLess, ...missingCategory.outcomes, ...missingCategory.blocked, ...gaps.outcomes],
+    input,
+    frequencyClaim,
+  );
   return {
     ownerCopy: gaps.ownerCopy,
     internalDiagnostics: gaps.internalDiagnostics,
     outcomes: [...validation.validatedOutcomes, ...validation.downgradedOutcomes],
   };
 }
+
+export { buildRecommendationContext } from './audit-context.ts';
+export { evaluateMissingCategory } from './missing-category.ts';
 
 /**
  * Re-export buildSummary for tests
