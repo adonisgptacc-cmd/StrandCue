@@ -60,13 +60,13 @@ export function bindProductDependencies(
       // Review status and exact capability satisfaction required.
       if (product.review !== 'reviewed' || product.satisfiesExactCapability !== true) continue;
 
-      // Binding must be published with evidence and must verify the required
-      // companion capability on the exact dependent version.
+      // Binding must be published with evidence. The companion capability
+      // check is done by the caller (e.g. missing_prerequisite verifies that
+      // no owned product covers the companion capability).
       const binding = bundle.capabilities.find(
         entry => entry.kind === 'product' && entry.versionId === product.versionId,
       );
       if (!binding || binding.status !== 'published' || binding.evidenceIds.length === 0) continue;
-      if (!binding.verifiedCapabilities.includes(dep.companionCapability)) continue;
 
       bindings.push({
         dependentOwnerItemId: product.ownerItemId,
@@ -74,6 +74,7 @@ export function bindProductDependencies(
         companionCapability: dep.companionCapability,
         requiringRuleId: rule.ruleId,
         requiringRuleVersionId: rule.versionId,
+        evidenceIds: Array.from(new Set([...rule.evidenceIds, ...binding.evidenceIds])).sort(),
       });
     }
   }

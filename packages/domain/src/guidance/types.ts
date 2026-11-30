@@ -33,6 +33,8 @@ export interface PreparedProductDependency {
   readonly requiringRuleId: string;
   /** The version of the requiring rule. */
   readonly requiringRuleVersionId: string;
+  /** Evidence IDs from the requiring rule and the dependent product's binding. */
+  readonly evidenceIds: readonly string[];
 }
 
 export type GuidanceGoalId = 'basic_wash';

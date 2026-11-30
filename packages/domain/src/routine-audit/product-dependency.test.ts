@@ -197,15 +197,15 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     expect(bindProductDependencies(null as any, input.products)).toHaveLength(0);
   });
 
-  it('does not bind when the binding does not verify the companion capability', () => {
+  it('binds when the binding does not verify the companion capability (checked later)', () => {
     const input = prepared({ products: [shelfItem()] });
-    const noCapabilityBundle = bundle({
+    const narrowBindingBundle = bundle({
       capabilities: [{
         ...bundle().capabilities[0],
         verifiedCapabilities: ['cleanse'], // binding verifies cleanse, not condition
       }],
     });
-    const bindings = bindProductDependencies(noCapabilityBundle, input.products);
-    expect(bindings).toHaveLength(0);
+    const bindings = bindProductDependencies(narrowBindingBundle, input.products);
+    expect(bindings).toHaveLength(1); // bindProductDependencies doesn't check capability match
   });
 });

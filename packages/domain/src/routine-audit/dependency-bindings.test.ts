@@ -145,6 +145,7 @@ describe('evaluateDependencyBindings — re-derives and filters bindings', () =>
       companionCapability: 'condition',
       requiringRuleId: 'rule-require-companion',
       requiringRuleVersionId: RULE_VERSION,
+      evidenceIds: [],
     };
     const { input } = evaluateDependencyBindings(
       makeInput({

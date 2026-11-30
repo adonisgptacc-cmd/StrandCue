@@ -35,6 +35,7 @@ import { conditionMentionsGoal } from './goal-relevance.ts';
 import { compareUsageToFrequencyRule, type FrequencyComparisonResult } from './frequency-window.ts';
 import type { TrustedUsageInputResult } from './usage-input.ts';
 import { evaluateMissingCategory } from './missing-category.ts';
+import { evaluateMissingPrerequisite } from './missing-prerequisite.ts';
 import { evaluateDependencyBindings } from './dependency-bindings.ts';
 
 /**
@@ -545,6 +546,7 @@ export function evaluateRoutineAudit(
   const gaps = evaluateInsufficientVerified(derivedInput);
   const keeps = evaluateKeep(derivedInput);
   const missingCategory = evaluateMissingCategory(derivedInput);
+  const missingPrerequisite = evaluateMissingPrerequisite(derivedInput);
   const useLess: UseLessOftenOutcome[] = [];
   let frequencyClaim: FrequencyClaimEvidence | undefined;
   if (usage !== undefined) {
@@ -574,7 +576,7 @@ export function evaluateRoutineAudit(
     if (outcome !== null) useLess.push(outcome);
   }
   const validation = validateAuditResult(
-    [...keeps, ...useLess, ...missingCategory.outcomes, ...missingCategory.blocked, ...gaps.outcomes],
+    [...keeps, ...useLess, ...missingCategory.outcomes, ...missingCategory.blocked, ...missingPrerequisite.outcomes, ...missingPrerequisite.blocked, ...gaps.outcomes],
     derivedInput,
     frequencyClaim,
   );
@@ -587,6 +589,7 @@ export function evaluateRoutineAudit(
 
 export { buildRecommendationContext } from './audit-context.ts';
 export { evaluateMissingCategory } from './missing-category.ts';
+export { evaluateMissingPrerequisite } from './missing-prerequisite.ts';
 
 /**
  * Re-export buildSummary for tests
