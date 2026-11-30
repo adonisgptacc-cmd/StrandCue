@@ -16,16 +16,20 @@
  * unrecognized companion capabilities all produce no binding. Rule condition
  * applicability is deliberately not checked here — that gate is deferred.
  */
-import type { PreparedGuidanceInput, PreparedProductDependency, ReviewedGuidanceBundle } from '../guidance/types.ts';
+import type { PreparedOwnerItem, PreparedProductDependency, ReviewedGuidanceBundle } from '../guidance/types.ts';
 import { isGuidanceCapability } from '../guidance/capability-vocabulary.ts';
 
 /**
  * Bind each published rule's declared dependencies to exact owned Shelf items.
  * Returns one binding per matching owned product. Deterministic ordering.
+ *
+ * `products` is the owner-scoped prepared Shelf products array. Ownership is
+ * established by this trusted input alone — there is no bare ownerId
+ * parameter alongside unscoped items.
  */
 export function bindProductDependencies(
   bundle: ReviewedGuidanceBundle | null,
-  input: PreparedGuidanceInput,
+  products: readonly PreparedOwnerItem[],
 ): PreparedProductDependency[] {
   if (bundle === null || bundle.status !== 'published') return [];
 
@@ -41,7 +45,7 @@ export function bindProductDependencies(
       if (!isGuidanceCapability(dep.companionCapability)) continue;
 
       // Find owned shelf items matching the dependent product version.
-      const matches = input.products.filter(
+      const matches = products.filter(
         product => product.versionId === dep.dependentProductVersionId,
       );
 

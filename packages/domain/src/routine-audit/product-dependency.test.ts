@@ -113,7 +113,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const input = prepared({
       products: [shelfItem()],
     });
-    const bindings = bindProductDependencies(bundle(), input);
+    const bindings = bindProductDependencies(bundle(), input.products);
     expect(bindings).toHaveLength(1);
     expect(bindings[0].dependentOwnerItemId).toBe(SHELF_A);
     expect(bindings[0].dependentVersionId).toBe(VERSION);
@@ -124,7 +124,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
 
   it('does not bind when no owned product matches the dependent version', () => {
     const input = prepared({ products: [] });
-    const bindings = bindProductDependencies(bundle(), input);
+    const bindings = bindProductDependencies(bundle(), input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -132,7 +132,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const input = prepared({
       products: [shelfItem({ ownerItemId: SHELF_A }), shelfItem({ ownerItemId: SHELF_B })],
     });
-    const bindings = bindProductDependencies(bundle(), input);
+    const bindings = bindProductDependencies(bundle(), input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -140,7 +140,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const input = prepared({
       products: [shelfItem({ identity: 'manual', versionId: null, verifiedCapabilities: [] })],
     });
-    const bindings = bindProductDependencies(bundle(), input);
+    const bindings = bindProductDependencies(bundle(), input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -148,7 +148,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const input = prepared({
       products: [{ ...shelfItem(), versionId: null }],
     });
-    const bindings = bindProductDependencies(bundle(), input);
+    const bindings = bindProductDependencies(bundle(), input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -157,7 +157,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const withdrawnBundle = bundle({
       capabilities: [{ ...bundle().capabilities[0], status: 'withdrawn' }],
     });
-    const bindings = bindProductDependencies(withdrawnBundle, input);
+    const bindings = bindProductDependencies(withdrawnBundle, input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -166,7 +166,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
     const noEvidenceBundle = bundle({
       capabilities: [{ ...bundle().capabilities[0], evidenceIds: [] }],
     });
-    const bindings = bindProductDependencies(noEvidenceBundle, input);
+    const bindings = bindProductDependencies(noEvidenceBundle, input.products);
     expect(bindings).toHaveLength(0);
   });
 
@@ -177,24 +177,24 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
         dependencies: [{ dependentProductVersionId: VERSION, companionCapability: 'not-a-real-capability' }],
       })],
     });
-    const bindings = bindProductDependencies(badCapabilityBundle, input);
+    const bindings = bindProductDependencies(badCapabilityBundle, input.products);
     expect(bindings).toHaveLength(0);
   });
 
   it('stays empty when the rule has no dependencies', () => {
     const input = prepared({ products: [shelfItem()] });
     const noDepsBundle = bundle({ rules: [rule({ dependencies: [] })] });
-    const bindings = bindProductDependencies(noDepsBundle, input);
+    const bindings = bindProductDependencies(noDepsBundle, input.products);
     expect(bindings).toHaveLength(0);
   });
 
   it('stays empty when the bundle is not published', () => {
     const input = prepared({ products: [shelfItem()] });
     for (const status of ['draft', 'withdrawn'] as const) {
-      const bindings = bindProductDependencies(bundle({ status }), input);
+      const bindings = bindProductDependencies(bundle({ status }), input.products);
       expect(bindings).toHaveLength(0);
     }
-    expect(bindProductDependencies(null as any, input)).toHaveLength(0);
+    expect(bindProductDependencies(null as any, input.products)).toHaveLength(0);
   });
 
   it('does not bind when the binding does not verify the companion capability', () => {
@@ -205,7 +205,7 @@ describe('bindProductDependencies — version-scoped dependency binding', () => 
         verifiedCapabilities: ['cleanse'], // binding verifies cleanse, not condition
       }],
     });
-    const bindings = bindProductDependencies(noCapabilityBundle, input);
+    const bindings = bindProductDependencies(noCapabilityBundle, input.products);
     expect(bindings).toHaveLength(0);
   });
 });

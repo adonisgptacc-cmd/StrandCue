@@ -1467,6 +1467,7 @@ export function toRoutineAuditInput(
         effects: r.effects,
         reason: r.reason,
         evidenceIds: [...r.evidenceIds],
+        dependencies: r.dependencies,
       })),
       marketData: bundle.marketData,
     };

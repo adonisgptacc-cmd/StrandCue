@@ -35,6 +35,7 @@ import { conditionMentionsGoal } from './goal-relevance.ts';
 import { compareUsageToFrequencyRule, type FrequencyComparisonResult } from './frequency-window.ts';
 import type { TrustedUsageInputResult } from './usage-input.ts';
 import { evaluateMissingCategory } from './missing-category.ts';
+import { evaluateDependencyBindings } from './dependency-bindings.ts';
 
 /**
  * Internal diagnostic entry — never shown to owner.
@@ -531,17 +532,27 @@ export function evaluateRoutineAudit(
   input: RoutineAuditInput,
   usage?: TrustedUsageInputResult,
 ): RoutineAuditEvaluationResult {
-  const gaps = evaluateInsufficientVerified(input);
-  const keeps = evaluateKeep(input);
-  const missingCategory = evaluateMissingCategory(input);
+  // Re-derive and validate product dependencies from the trusted owner-scoped
+  // prepared input. Caller-supplied productDependencies is never trusted
+  // without re-derivation against the Shelf and reviewed bundle. The derived
+  // input carries only applicable, published, evidence-backed bindings and is
+  // kept separate from protocol generation; it does not change the guidance
+  // decision, input fingerprint, trusted receipt, Start eligibility,
+  // persistence or existing Today copy.
+  const bindingResult = evaluateDependencyBindings(input);
+  const derivedInput = bindingResult.input;
+
+  const gaps = evaluateInsufficientVerified(derivedInput);
+  const keeps = evaluateKeep(derivedInput);
+  const missingCategory = evaluateMissingCategory(derivedInput);
   const useLess: UseLessOftenOutcome[] = [];
   let frequencyClaim: FrequencyClaimEvidence | undefined;
   if (usage !== undefined) {
     const comparison = compareUsageToFrequencyRule({
       // The audit input schema widens goal.id to string; the trusted prepared
       // input supplies the narrow GuidanceGoalId at this boundary.
-      prepared: { ...input.prepared, schemaVersion: 1 } as PreparedGuidanceInput,
-      bundle: input.bundle,
+      prepared: { ...derivedInput.prepared, schemaVersion: 1 } as PreparedGuidanceInput,
+      bundle: derivedInput.bundle,
       usage,
     });
     // The trusted comparison is the only acceptable substantiation for a
@@ -564,12 +575,12 @@ export function evaluateRoutineAudit(
   }
   const validation = validateAuditResult(
     [...keeps, ...useLess, ...missingCategory.outcomes, ...missingCategory.blocked, ...gaps.outcomes],
-    input,
+    derivedInput,
     frequencyClaim,
   );
   return {
     ownerCopy: gaps.ownerCopy,
-    internalDiagnostics: gaps.internalDiagnostics,
+    internalDiagnostics: [...gaps.internalDiagnostics, ...bindingResult.diagnostics],
     outcomes: [...validation.validatedOutcomes, ...validation.downgradedOutcomes],
   };
 }
