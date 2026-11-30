@@ -534,6 +534,7 @@ describe('Routine Audit domain contracts', () => {
           }],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: minimalBundle,
       };
@@ -556,6 +557,7 @@ describe('Routine Audit domain contracts', () => {
           products: [],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: null,
       };
@@ -578,6 +580,7 @@ describe('Routine Audit domain contracts', () => {
           products: [],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: draftBundle,
       };
@@ -601,6 +604,7 @@ describe('Routine Audit domain contracts', () => {
           products: [],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: withdrawnBundle,
       };
@@ -622,6 +626,7 @@ describe('Routine Audit domain contracts', () => {
           products: [],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: minimalBundle,
       };
@@ -642,6 +647,7 @@ describe('Routine Audit domain contracts', () => {
           products: [],
           tools: [],
           completeness: { passport: 'complete', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+          productDependencies: [],
         },
         bundle: minimalBundle,
       };

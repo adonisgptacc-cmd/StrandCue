@@ -198,6 +198,23 @@ export const RecommendationRuleSchema = z
     effects: z.array(RecommendationEffectSchema).min(1),
     reason: nonEmptyString,
     evidenceIds: z.array(nonEmptyString),
+    /**
+     * Declared product dependencies for this rule. Each entry identifies a
+     * reviewed dependent product version and the companion capability it
+     * requires. Version-scoped only — no standalone capability identity, no
+     * ownerItemId (ownership is established at the trusted preparation step).
+     * Optional for backwards compatibility with version `1` bundles and rules
+     * that declare no dependencies.
+     */
+    dependencies: z
+      .array(
+        z.object({
+          dependentProductVersionId: nonEmptyString,
+          companionCapability: z.string().trim().min(1),
+        })
+        .strict(),
+      )
+      .optional(),
   })
   .strict();
 

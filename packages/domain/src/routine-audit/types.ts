@@ -1289,6 +1289,14 @@ export const RoutineAuditInputSchema = z.object({
     })).readonly(),
     /** Completeness of each source. */
     completeness: z.record(z.string(), z.enum(['complete', 'missing', 'truncated', 'failed'])),
+    /** Trusted owner-scoped product dependency bindings. */
+    productDependencies: z.array(z.object({
+      dependentOwnerItemId: z.string(),
+      dependentVersionId: z.string(),
+      companionCapability: z.string(),
+      requiringRuleId: z.string(),
+      requiringRuleVersionId: z.string(),
+    })).readonly(),
   }),
   /** Reviewed guidance bundle: rules, evidence, capabilities.
    * Uses the canonical ReviewedGuidanceBundleSchema.
@@ -1416,6 +1424,7 @@ export function toRoutineAuditInput(
     products: prepared.products as RoutineAuditInput['prepared']['products'],
     tools: prepared.tools as RoutineAuditInput['prepared']['tools'],
     completeness: prepared.completeness,
+    productDependencies: prepared.productDependencies ?? [],
   };
 
   // Convert bundle readonly arrays to mutable for schema compatibility.

@@ -15,6 +15,26 @@ import type { FactValue, RecommendationContext, RecommendationRule } from '../re
 import type { ServiceHeat, ServiceZone } from '../services.ts';
 import type { ToolHeatMethods, ToolSettings } from '../tools.ts';
 
+/**
+ * A trusted, owner-scoped product dependency binding. Built server-side by
+ * `bindProductDependencies` from a published rule's declared dependency and
+ * the owner's exact owned Shelf items. Version-scoped only — identifies the
+ * dependent product by exact ownerItemId and versionId, never by ownerId
+ * alone or by capability alone.
+ */
+export interface PreparedProductDependency {
+  /** The exact owned shelf record that is the dependent product. */
+  readonly dependentOwnerItemId: string;
+  /** The exact reviewed version of the dependent product. */
+  readonly dependentVersionId: string;
+  /** The companion capability the dependent product must have. */
+  readonly companionCapability: string;
+  /** The rule that declares this dependency. */
+  readonly requiringRuleId: string;
+  /** The version of the requiring rule. */
+  readonly requiringRuleVersionId: string;
+}
+
 export type GuidanceGoalId = 'basic_wash';
 
 export type GuidanceAvailability = 'available' | 'low' | 'empty' | 'out_of_stock' | 'archived';
@@ -353,6 +373,17 @@ export interface PreparedGuidanceInput {
   readonly products: readonly PreparedOwnerItem[];
   readonly tools: readonly PreparedOwnerTool[];
   readonly completeness: GuidanceCompleteness;
+  /**
+   * Trusted, owner-scoped product dependency bindings. Built server-side by
+   * `bindProductDependencies` from a published rule's declared dependency and
+   * the owner's exact owned Shelf items. Never inferred from names, barcodes,
+   * ingredients or marketing copy. Version-scoped only.
+   */
+  /**
+   * Trusted owner-scoped product dependency bindings. Optional for backwards
+   * compatibility — callers that do not bind dependencies omit it.
+   */
+  readonly productDependencies?: readonly PreparedProductDependency[];
 }
 
 export type GuidancePreparation =
