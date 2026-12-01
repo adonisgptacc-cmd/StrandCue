@@ -149,11 +149,13 @@ export function deriveMissingPrerequisiteRuleState(input: RoutineAuditInput): Mi
   for (const rule of bundle.rules) {
     if (rule.status !== 'published' || rule.strength !== 'hard') continue;
     if (rule.evidenceIds.length === 0) continue;
-    // A dependency declaration only-authorises a directive when the rule also
-    // requires a capability. A prefer/avoid rule cannot become a directive.
-    if (!rule.effects.some(effect => effect.kind === 'require_capability')) continue;
+    // A dependency declaration only-authorises a directive when the rule
+    // actually requires that companion capability. An unrelated effect cannot
+    // be repurposed into a product-level absence claim.
     for (const dep of rule.dependencies ?? []) {
       if (!isGuidanceCapability(dep.companionCapability)) continue;
+      if (!rule.effects.some(effect =>
+        effect.kind === 'require_capability' && effect.capability === dep.companionCapability)) continue;
       const key = `${rule.ruleId}\u0000${rule.versionId}\u0000${dep.dependentProductVersionId}\u0000${dep.companionCapability}`;
       if (seen.has(key)) continue;
       seen.add(key);

@@ -167,6 +167,30 @@ function validPrerequisiteCase() {
   return { outcome: emitted[0]!, input, prep, reviewedBundle };
 }
 
+/**
+ * The published binding verifies the companion, but the owner's prepared
+ * shelf record omits it. Coverage is undetermined, not absent.
+ */
+function bindingVerifiesCompanionButPreparedOmitsIt(reviewedBundle: ReviewedGuidanceBundle): ReviewedGuidanceBundle {
+  return {
+    ...reviewedBundle,
+    capabilities: reviewedBundle.capabilities.map(capability =>
+      capability.versionId === DEP_VERSION
+        ? { ...capability, verifiedCapabilities: ['cleanse', COMPANION_CAP] }
+        : capability),
+  };
+}
+
+function requireUnrelatedCapability(reviewedBundle: ReviewedGuidanceBundle): ReviewedGuidanceBundle {
+  return {
+    ...reviewedBundle,
+    rules: reviewedBundle.rules.map(rule => ({
+      ...rule,
+      effects: [{ kind: 'require_capability' as const, capability: 'moisturise' }],
+    })),
+  };
+}
+
 function assertAllValid(outcomes: readonly RoutineAuditOutcome[], input: RoutineAuditInput) {
   const validation = validateAuditResult(outcomes, input);
   expect(validation.downgradedOutcomes).toHaveLength(0);
@@ -414,6 +438,48 @@ describe('missing_prerequisite — domain-only outcome', () => {
     const result = evaluateRoutineAudit(input);
     expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
     expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+    const validation = validateAuditResult([outcome], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('does not emit when the binding verifies the companion but the prepared product omits it', () => {
+    const { reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bindingVerifiesCompanionButPreparedOmitsIt(reviewedBundle),
+    });
+    const result = evaluateRoutineAudit(input);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
+  it('downgrades a forged missing_prerequisite when prepared and published capabilities disagree', () => {
+    const { outcome, reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bindingVerifiesCompanionButPreparedOmitsIt(reviewedBundle),
+    });
+    const validation = validateAuditResult([outcome], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('does not emit when the declared companion is not a require_capability effect of the rule', () => {
+    const { reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: requireUnrelatedCapability(reviewedBundle),
+    });
+    expect(evaluateRoutineAudit(input).outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+  });
+
+  it('downgrades a forged missing_prerequisite when the companion effect is unrelated', () => {
+    const { outcome, reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: requireUnrelatedCapability(reviewedBundle),
+    });
     const validation = validateAuditResult([outcome], input);
     expect(validation.downgradedOutcomes).toHaveLength(1);
     expect(validation.validatedOutcomes).toHaveLength(0);

@@ -29,9 +29,11 @@ export function isDeterminateOwnerProduct(product: OwnerProduct, bundle: Publish
   const binding = bindingFor(product, bundle);
   if (binding === undefined || binding.status !== 'published' || binding.evidenceIds.length === 0) return false;
   if (binding.verifiedCapabilities.length === 0) return false;
-  // A prepared capability the published binding does not verify is a
-  // contradiction, not proof that some other category is absent.
-  return product.verifiedCapabilities.every(capability => binding.verifiedCapabilities.includes(capability));
+  // Any disagreement between the prepared record and the published binding —
+  // in either direction — leaves coverage undetermined. A capability the
+  // binding verifies but the prepared record omits is not proof of absence.
+  return product.verifiedCapabilities.every(capability => binding.verifiedCapabilities.includes(capability))
+    && binding.verifiedCapabilities.every(capability => product.verifiedCapabilities.includes(capability));
 }
 
 /**
