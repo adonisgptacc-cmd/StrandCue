@@ -12,10 +12,7 @@
  * of an absence claim. Nothing is inferred from names, barcodes, ingredients
  * or marketing copy.
  */
-import { collectEffects } from '../recommendations/apply-effects.ts';
-import { evaluateRules } from '../recommendations/evaluate-rules.ts';
-import { buildRecommendationContext } from './audit-context.ts';
-import { isGuidanceCapability } from '../guidance/capability-vocabulary.ts';
+import { deriveMissingPrerequisiteRuleState } from './rule-gates.ts';
 import { coversCategory, isCompleteOwnerShelf } from './shelf-coverage.ts';
 import {
   InsufficientVerifiedInformationOutcomeSchema,
@@ -27,6 +24,7 @@ import {
 
 const SHELF_FACT_PATH = 'shelf.products.complete';
 const SHELF_UNCERTAIN = 'SHELF_CAPABILITY_UNDETERMINED';
+const GOAL_MISMATCH = 'RULE_GOAL_MISMATCH';
 
 export interface MissingPrerequisiteEvaluation {
   readonly outcomes: readonly MissingPrerequisiteOutcome[];
@@ -58,98 +56,38 @@ export function evaluateMissingPrerequisite(input: RoutineAuditInput): MissingPr
   const { prepared, bundle } = input;
   if (bundle === null || bundle.status !== 'published') return NONE;
 
-  // Collect all dependency declarations from published hard rules with evidence.
-  const dependencyDecls: {
-    ruleId: string;
-    versionId: string;
-    dependentProductVersionId: string;
-    companionCapability: string;
-    evidenceIds: readonly string[];
-  }[] = [];
+  // Rule gates come from the same derivation the validator uses, so a forged
+  // outcome can never be accepted in a state the emitter would refuse.
+  const state = deriveMissingPrerequisiteRuleState(input);
+  const { dependencies, notAppliedRuleIds, nonGoalRelevantRuleIds, unknownRuleIds, conflictRuleIds, declarationRuleIds } = state;
+  if (dependencies.length === 0 && unknownRuleIds.length === 0) return NONE;
 
-  for (const rule of bundle.rules) {
-    if (rule.status !== 'published' || rule.strength !== 'hard' || rule.evidenceIds.length === 0) continue;
-    for (const dep of rule.dependencies ?? []) {
-      if (!isGuidanceCapability(dep.companionCapability)) continue;
-      dependencyDecls.push({
-        ruleId: rule.ruleId,
-        versionId: rule.versionId,
-        dependentProductVersionId: dep.dependentProductVersionId,
-        companionCapability: dep.companionCapability,
-        evidenceIds: rule.evidenceIds,
-      });
-    }
+  if (conflictRuleIds.length > 0) {
+    return { outcomes: [], blocked: [blockedOutcome('RULE_CONFLICT', declarationRuleIds)] };
   }
-
-  if (dependencyDecls.length === 0) return NONE;
-
-  // Evaluate rule applicability with the existing rule evaluator.
-  const context = buildRecommendationContext(input);
-  const evaluation = evaluateRules(context);
-  const appliedKeys = new Set(evaluation.applied.map(e => `${e.ruleId}@${e.versionId}`));
-  const unknownKeys = new Set(evaluation.unknown.map(e => `${e.ruleId}@${e.versionId}`));
-
-  // Conflict detection for fail-closed handling of conflicting rules.
-  const conflicts = collectEffects(evaluation, bundle.rules).conflicts;
-  const conflictRuleIds = new Set(conflicts.flatMap(c => c.ruleRefs.map(r => r.split('@')[0])));
-
-  const allRuleIds = Array.from(new Set(dependencyDecls.map(d => d.ruleId))).sort();
-
-  if (conflictRuleIds.size > 0) {
-    return { outcomes: [], blocked: [blockedOutcome('RULE_CONFLICT', allRuleIds)] };
+  if (unknownRuleIds.length > 0) {
+    return { outcomes: [], blocked: [blockedOutcome('RULE_CONDITION_UNKNOWN', unknownRuleIds)] };
   }
-  const unknownDepRuleIds = dependencyDecls.filter(d => unknownKeys.has(`${d.ruleId}@${d.versionId}`));
-  if (unknownDepRuleIds.length > 0) {
-    return { outcomes: [], blocked: [blockedOutcome('RULE_CONDITION_UNKNOWN', unknownDepRuleIds.map(d => d.ruleId))] };
+  if (notAppliedRuleIds.length > 0) {
+    return { outcomes: [], blocked: [blockedOutcome('RULE_NOT_APPLIED', declarationRuleIds)] };
   }
-  const notAppliedDepRuleIds = dependencyDecls.filter(d => !appliedKeys.has(`${d.ruleId}@${d.versionId}`));
-  if (notAppliedDepRuleIds.length > 0) {
-    return { outcomes: [], blocked: [blockedOutcome('RULE_NOT_APPLIED', notAppliedDepRuleIds.map(d => d.ruleId))] };
+  if (nonGoalRelevantRuleIds.length > 0) {
+    return { outcomes: [], blocked: [blockedOutcome(GOAL_MISMATCH, declarationRuleIds)] };
   }
   if (!isCompleteOwnerShelf(input, bundle)) {
-    return { outcomes: [], blocked: [blockedOutcome(SHELF_UNCERTAIN, allRuleIds)] };
+    return { outcomes: [], blocked: [blockedOutcome(SHELF_UNCERTAIN, declarationRuleIds)] };
   }
 
   const outcomes: MissingPrerequisiteOutcome[] = [];
   const blocked: InsufficientVerifiedInformationOutcome[] = [];
 
-  for (const dep of dependencyDecls) {
+  for (const dep of dependencies) {
     // Find owned products matching the dependent product version.
     const exactMatches = prepared.products.filter(p => p.versionId === dep.dependentProductVersionId);
 
-    // Products with null version could potentially match but can't be verified.
-    const unknownVersionProducts = prepared.products.filter(p => p.versionId === null);
-
-    if (exactMatches.length === 0 && unknownVersionProducts.length > 0) {
-      // An owned product with unknown version exists - can't determine if it's
-      // the dependent version → coverage is undetermined → blocked.
-      blocked.push(blockedOutcome(SHELF_UNCERTAIN, [dep.ruleId]));
-      continue;
-    }
-
-    if (exactMatches.length === 0) {
-      // No owned product matches the dependent version at all → missing prerequisite.
-      outcomes.push(MissingPrerequisiteOutcomeSchema.parse({
-        kind: 'missing_prerequisite',
-        requiredCapability: dep.companionCapability,
-        requiringRuleId: dep.ruleId,
-        dependentOwnerItemId: null,
-        dependentVersionId: null,
-        provenance: {
-          ruleId: dep.ruleId,
-          ruleVersionId: dep.versionId,
-          factPath: SHELF_FACT_PATH,
-          ownerItemId: null,
-          versionId: null,
-          evidenceIds: dep.evidenceIds,
-        },
-        reason: `Reviewed guidance requires ${dep.companionCapability} for ${prepared.goal.label}; no owned product matches the dependent version ${dep.dependentProductVersionId}.`,
-      }));
-      continue;
-    }
-
-    if (exactMatches.length > 1) {
-      // Multiple owned copies of the same version → ambiguous → blocked.
+    // Absent or uncertain owner: there is no exact reviewed owned dependent
+    // product to bind, so an absence claim must downgrade to blocked.
+    if (exactMatches.length !== 1) {
       blocked.push(blockedOutcome(SHELF_UNCERTAIN, [dep.ruleId]));
       continue;
     }
@@ -164,22 +102,7 @@ export function evaluateMissingPrerequisite(input: RoutineAuditInput): MissingPr
 
     // Review status required.
     if (product.review !== 'reviewed' || product.satisfiesExactCapability !== true) {
-      outcomes.push(MissingPrerequisiteOutcomeSchema.parse({
-        kind: 'missing_prerequisite',
-        requiredCapability: dep.companionCapability,
-        requiringRuleId: dep.ruleId,
-        dependentOwnerItemId: product.ownerItemId,
-        dependentVersionId: product.versionId,
-        provenance: {
-          ruleId: dep.ruleId,
-          ruleVersionId: dep.versionId,
-          factPath: SHELF_FACT_PATH,
-          ownerItemId: product.ownerItemId,
-          versionId: product.versionId,
-          evidenceIds: dep.evidenceIds,
-        },
-        reason: `Reviewed guidance requires ${dep.companionCapability} for ${prepared.goal.label}; dependent product ${product.ownerItemId} is not reviewed.`,
-      }));
+      blocked.push(blockedOutcome(SHELF_UNCERTAIN, [dep.ruleId]));
       continue;
     }
 
@@ -188,22 +111,7 @@ export function evaluateMissingPrerequisite(input: RoutineAuditInput): MissingPr
       entry => entry.kind === 'product' && entry.versionId === product.versionId,
     );
     if (!binding || binding.status !== 'published' || binding.evidenceIds.length === 0) {
-      outcomes.push(MissingPrerequisiteOutcomeSchema.parse({
-        kind: 'missing_prerequisite',
-        requiredCapability: dep.companionCapability,
-        requiringRuleId: dep.ruleId,
-        dependentOwnerItemId: product.ownerItemId,
-        dependentVersionId: product.versionId,
-        provenance: {
-          ruleId: dep.ruleId,
-          ruleVersionId: dep.versionId,
-          factPath: SHELF_FACT_PATH,
-          ownerItemId: product.ownerItemId,
-          versionId: product.versionId,
-          evidenceIds: dep.evidenceIds,
-        },
-        reason: `Reviewed guidance requires ${dep.companionCapability} for ${prepared.goal.label}; dependent product ${product.ownerItemId} has no published binding with evidence.`,
-      }));
+      blocked.push(blockedOutcome(SHELF_UNCERTAIN, [dep.ruleId]));
       continue;
     }
 

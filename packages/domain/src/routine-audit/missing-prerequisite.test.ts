@@ -158,6 +158,15 @@ function blocked(outcome: RoutineAuditOutcome): boolean {
   return outcome.kind === 'insufficient_verified_information';
 }
 
+function validPrerequisiteCase() {
+  const prep = prepared({ products: [dependentShelfItem()] });
+  const reviewedBundle = bundle();
+  const input = makeInput({ prepared: prep, bundle: reviewedBundle });
+  const emitted = evaluateRoutineAudit(input).outcomes.map(prerequisite).filter(Boolean);
+  expect(emitted).toHaveLength(1);
+  return { outcome: emitted[0]!, input, prep, reviewedBundle };
+}
+
 function assertAllValid(outcomes: readonly RoutineAuditOutcome[], input: RoutineAuditInput) {
   const validation = validateAuditResult(outcomes, input);
   expect(validation.downgradedOutcomes).toHaveLength(0);
@@ -226,6 +235,25 @@ describe('missing_prerequisite — domain-only outcome', () => {
     expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
   });
 
+  it('does not emit for a dependency rule with no require_capability effect', () => {
+    const inp = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bundle({ rules: [rule({ effects: [{ kind: 'prefer_capability', capability: COMPANION_CAP }] })] }),
+    });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+  });
+
+  it('does not emit for an applied rule that is not relevant to the goal', () => {
+    const inp = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bundle({ rules: [rule({ condition: { kind: 'fact_equals', fact: 'pattern', value: 'curly' } })] }),
+    });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
   it('does not emit for a rule with an unknown condition', () => {
     const inp = makeInput({
       prepared: prepared({ products: [dependentShelfItem()] }),
@@ -268,20 +296,125 @@ describe('missing_prerequisite — domain-only outcome', () => {
     expect(evaluateRoutineAudit(inp).outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
   });
 
+  it('does not emit for a non-reviewed dependent product', () => {
+    const inp = makeInput({ prepared: prepared({ products: [dependentShelfItem({ review: 'not_reviewed' })] }) });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
+  it('does not emit when the dependent product binding is not published', () => {
+    const inp = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bundle({ capabilities: [{ ...bundle().capabilities[0], status: 'withdrawn' }] }),
+    });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
+  it('does not emit when the dependent product binding lacks evidence', () => {
+    const inp = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bundle({ capabilities: [{ ...bundle().capabilities[0], evidenceIds: [] }] }),
+    });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
+  it('does not emit when no owned product matches the dependent version (absent owner)', () => {
+    const inp = makeInput({ prepared: prepared({ products: [companionShelfItem()] }) });
+    const result = evaluateRoutineAudit(inp);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+  });
+
   it('rejects a forged missing_prerequisite outcome', () => {
-    const valid = (() => {
-      const inp = makeInput({ prepared: prepared({ products: [dependentShelfItem()] }) });
-      const result = evaluateRoutineAudit(inp);
-      const emitted = result.outcomes.map(prerequisite).filter(Boolean);
-      expect(emitted).toHaveLength(1);
-      return emitted[0]!;
-    })();
+    const { outcome, input } = validPrerequisiteCase();
     const forged = {
-      ...valid,
-      provenance: { ...valid.provenance, ruleId: 'nonexistent-rule' },
+      ...outcome,
+      provenance: { ...outcome.provenance, ruleId: 'nonexistent-rule' },
     } as MissingPrerequisiteOutcome;
-    const input = makeInput({ prepared: prepared({ products: [dependentShelfItem()] }) });
     const validation = validateAuditResult([forged], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('rejects a forged missing_prerequisite that cites invented evidence', () => {
+    const { outcome, input } = validPrerequisiteCase();
+    const forged = {
+      ...outcome,
+      provenance: { ...outcome.provenance, evidenceIds: ['ev-invented'] },
+    } as MissingPrerequisiteOutcome;
+    const validation = validateAuditResult([forged], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('rejects a forged missing_prerequisite that cites no evidence', () => {
+    const { outcome, input } = validPrerequisiteCase();
+    const forged = {
+      ...outcome,
+      provenance: { ...outcome.provenance, evidenceIds: [] },
+    } as MissingPrerequisiteOutcome;
+    const validation = validateAuditResult([forged], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('rejects a forged missing_prerequisite when an owned product covers the companion', () => {
+    const { outcome, reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem(), companionShelfItem()] }),
+      bundle: reviewedBundle,
+    });
+    const validation = validateAuditResult([outcome], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('rejects a forged missing_prerequisite for a non-reviewed dependent product', () => {
+    const { outcome, reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem({ review: 'not_reviewed' })] }),
+      bundle: reviewedBundle,
+    });
+    const validation = validateAuditResult([outcome], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('rejects a forged missing_prerequisite with mismatched provenance owner/version', () => {
+    const { outcome, input } = validPrerequisiteCase();
+    const forged = {
+      ...outcome,
+      provenance: {
+        ...outcome.provenance,
+        ownerItemId: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        versionId: 'unknown-version',
+      },
+    } as MissingPrerequisiteOutcome;
+    const validation = validateAuditResult([forged], input);
+    expect(validation.downgradedOutcomes).toHaveLength(1);
+    expect(validation.validatedOutcomes).toHaveLength(0);
+  });
+
+  it('refuses and downgrades when a second dependency rule is inapplicable', () => {
+    const { outcome, reviewedBundle } = validPrerequisiteCase();
+    const input = makeInput({
+      prepared: prepared({ products: [dependentShelfItem()] }),
+      bundle: bundle({
+        rules: [
+          ...reviewedBundle.rules,
+          rule({ condition: { kind: 'fact_equals', fact: 'goal', value: 'other_goal' } }),
+        ],
+      }),
+    });
+    const result = evaluateRoutineAudit(input);
+    expect(result.outcomes.map(prerequisite).filter(Boolean)).toHaveLength(0);
+    expect(result.outcomes.filter(blocked).length).toBeGreaterThan(0);
+    const validation = validateAuditResult([outcome], input);
     expect(validation.downgradedOutcomes).toHaveLength(1);
     expect(validation.validatedOutcomes).toHaveLength(0);
   });

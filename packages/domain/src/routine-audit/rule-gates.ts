@@ -7,6 +7,7 @@ import { collectEffects } from '../recommendations/apply-effects.ts';
 import { evaluateRules } from '../recommendations/evaluate-rules.ts';
 import { conditionMentionsGoal } from './goal-relevance.ts';
 import { buildRecommendationContext } from './audit-context.ts';
+import { isGuidanceCapability } from '../guidance/capability-vocabulary.ts';
 import type { RoutineAuditInput } from './types.ts';
 
 export interface AppliedRequirement {
@@ -96,5 +97,115 @@ export function deriveMissingCategoryRuleState(input: RoutineAuditInput): Missin
     appliedRuleKeys: evaluation.applied.map(entry => ruleKey(entry.ruleId, entry.versionId)),
     unknownRequireRuleIds: Array.from(new Set(unknownRequireRuleIds)).sort(),
     conflictRuleIds: conflictRuleIds.sort(),
+  };
+}
+
+/** An applied, published, hard, evidenced dependency declaration. */
+export interface AppliedDependency {
+  readonly ruleId: string;
+  readonly versionId: string;
+  readonly dependentProductVersionId: string;
+  readonly companionCapability: string;
+  readonly evidenceIds: readonly string[];
+}
+
+/**
+ * Single source of truth for the `missing_prerequisite` rule gates, used by
+ * both the emitter and the fail-closed validator. A forged outcome cannot be
+ * accepted for a rule that was advisory, inapplicable, goal-irrelevant,
+ * non-directive, unknown, conflicting or lacking evidence.
+ */
+export interface MissingPrerequisiteRuleState {
+  readonly dependencies: readonly AppliedDependency[];
+  readonly appliedRuleKeys: readonly string[];
+  /** Applied rule keys whose condition actually mentions the audited goal. */
+  readonly goalRelevantRuleKeys: readonly string[];
+  /** Dependency rules that did not apply in this context (global gate). */
+  readonly notAppliedRuleIds: readonly string[];
+  /** Dependency rules irrelevant to the audited goal (global gate). */
+  readonly nonGoalRelevantRuleIds: readonly string[];
+  readonly unknownRuleIds: readonly string[];
+  readonly conflictRuleIds: readonly string[];
+  readonly declarationRuleIds: readonly string[];
+}
+
+const EMPTY_PREREQUISITE: MissingPrerequisiteRuleState = {
+  dependencies: [],
+  appliedRuleKeys: [],
+  goalRelevantRuleKeys: [],
+  notAppliedRuleIds: [],
+  nonGoalRelevantRuleIds: [],
+  unknownRuleIds: [],
+  conflictRuleIds: [],
+  declarationRuleIds: [],
+};
+
+export function deriveMissingPrerequisiteRuleState(input: RoutineAuditInput): MissingPrerequisiteRuleState {
+  const { bundle } = input;
+  if (bundle === null || bundle.status !== 'published') return EMPTY_PREREQUISITE;
+
+  const dependencies: AppliedDependency[] = [];
+  const seen = new Set<string>();
+  for (const rule of bundle.rules) {
+    if (rule.status !== 'published' || rule.strength !== 'hard') continue;
+    if (rule.evidenceIds.length === 0) continue;
+    // A dependency declaration only-authorises a directive when the rule also
+    // requires a capability. A prefer/avoid rule cannot become a directive.
+    if (!rule.effects.some(effect => effect.kind === 'require_capability')) continue;
+    for (const dep of rule.dependencies ?? []) {
+      if (!isGuidanceCapability(dep.companionCapability)) continue;
+      const key = `${rule.ruleId}\u0000${rule.versionId}\u0000${dep.dependentProductVersionId}\u0000${dep.companionCapability}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      dependencies.push({
+        ruleId: rule.ruleId,
+        versionId: rule.versionId,
+        dependentProductVersionId: dep.dependentProductVersionId,
+        companionCapability: dep.companionCapability,
+        evidenceIds: [...rule.evidenceIds],
+      });
+    }
+  }
+  if (dependencies.length === 0) return EMPTY_PREREQUISITE;
+
+  const evaluation = evaluateRules(buildRecommendationContext(input));
+  const appliedKeys = new Set(evaluation.applied.map(entry => ruleKey(entry.ruleId, entry.versionId)));
+  const unknownKeys = new Set(evaluation.unknown.map(entry => ruleKey(entry.ruleId, entry.versionId)));
+  const conflictRuleIds = Array.from(new Set(
+    collectEffects(evaluation, bundle.rules).conflicts
+      .flatMap(conflict => conflict.ruleRefs.map(ref => ref.split('@')[0])),
+  )).sort();
+
+  const goalRelevantRuleKeys = evaluation.applied
+    .filter(entry => {
+      const rule = bundle.rules.find(candidate =>
+        candidate.ruleId === entry.ruleId && candidate.versionId === entry.versionId);
+      return rule !== undefined && conditionMentionsGoal(rule.condition, input.prepared.goal.id);
+    })
+    .map(entry => ruleKey(entry.ruleId, entry.versionId));
+
+  const goalRelevantKeys = new Set(goalRelevantRuleKeys);
+
+  return {
+    dependencies,
+    appliedRuleKeys: [...appliedKeys],
+    goalRelevantRuleKeys,
+    notAppliedRuleIds: Array.from(new Set(
+      dependencies
+        .filter(dep => !appliedKeys.has(ruleKey(dep.ruleId, dep.versionId)))
+        .map(dep => dep.ruleId),
+    )).sort(),
+    nonGoalRelevantRuleIds: Array.from(new Set(
+      dependencies
+        .filter(dep => !goalRelevantKeys.has(ruleKey(dep.ruleId, dep.versionId)))
+        .map(dep => dep.ruleId),
+    )).sort(),
+    unknownRuleIds: Array.from(new Set(
+      dependencies
+        .filter(dep => unknownKeys.has(ruleKey(dep.ruleId, dep.versionId)))
+        .map(dep => dep.ruleId),
+    )).sort(),
+    conflictRuleIds,
+    declarationRuleIds: Array.from(new Set(dependencies.map(dep => dep.ruleId))).sort(),
   };
 }

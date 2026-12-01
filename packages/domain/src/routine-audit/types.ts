@@ -16,7 +16,7 @@ import { ReviewedGuidanceBundleSchema } from '../guidance/schemas.ts';
 import { FactValueSchema } from '../recommendations/schemas.ts';
 import { conditionMentionsGoal } from './goal-relevance.ts';
 import { coversCategory, isCategoryCoverageDetermined, isCompleteOwnerShelf } from './shelf-coverage.ts';
-import { deriveMissingCategoryRuleState, ruleKey } from './rule-gates.ts';
+import { deriveMissingCategoryRuleState, deriveMissingPrerequisiteRuleState, ruleKey } from './rule-gates.ts';
 
 /**
  * The nine canonical audit outcome kinds from RA-01.
@@ -994,6 +994,159 @@ export function validateOutcomeProvenance(
             outcomeKind: outcome.kind,
             ownerItemId: 'unknown',
             reason: `Cited evidence '${id}' is not attached to the published requiring rules`,
+            fatal: true,
+          });
+        }
+      }
+    }
+  }
+
+  // 3e. `missing_prerequisite` is a product-level directive absence claim.
+  // The same derivation the emitter uses must independently prove every gate:
+  // an applied, goal-relevant, hard, evidenced directive dependency (with no
+  // conflicting, unknown or inapplicable dependency rules), one exact reviewed
+  // owned dependent product with a published binding, a complete determinate
+  // Shelf, no owned product covering the companion, and only evidence from those
+  // proven rules.
+  if (outcome.kind === 'missing_prerequisite') {
+    const ruleId = provenance.ruleId;
+    const ruleVersionId = provenance.ruleVersionId;
+    const ownerItemId = outcome.dependentOwnerItemId;
+    const versionId = outcome.dependentVersionId;
+    const state = deriveMissingPrerequisiteRuleState(input);
+
+    if (ruleId === null || ruleVersionId === null
+      || provenance.factPath !== 'shelf.products.complete'
+      || ruleId !== outcome.requiringRuleId
+      || ownerItemId === null || versionId === null
+      || provenance.ownerItemId !== ownerItemId || provenance.versionId !== versionId) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'missing_prerequisite requires applied-rule, complete-shelf and exact owned-product provenance',
+        fatal: true,
+      });
+    }
+    if (state.conflictRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'Conflicting hard rules prevent a missing_prerequisite claim',
+        fatal: true,
+      });
+    }
+    if (state.unknownRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'An unknown rule condition prevents a missing_prerequisite claim',
+        fatal: true,
+      });
+    }
+    if (state.notAppliedRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'An inapplicable dependency rule prevents a missing_prerequisite claim',
+        fatal: true,
+      });
+    }
+    if (state.nonGoalRelevantRuleIds.length > 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'A dependency rule not relevant to the audited goal prevents a missing_prerequisite claim',
+        fatal: true,
+      });
+    }
+
+    const dependency = state.dependencies.find(dep =>
+      dep.ruleId === outcome.requiringRuleId
+      && dep.versionId === ruleVersionId
+      && dep.dependentProductVersionId === versionId
+      && dep.companionCapability === outcome.requiredCapability);
+    if (dependency === undefined
+      || !state.appliedRuleKeys.includes(ruleKey(outcome.requiringRuleId, ruleVersionId ?? ''))) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: `missing_prerequisite rule '${outcome.requiringRuleId}' is not an applied, evidenced hard dependency for the claimed capability`,
+        fatal: true,
+      });
+    }
+    if (!state.goalRelevantRuleKeys.includes(ruleKey(outcome.requiringRuleId, ruleVersionId ?? ''))) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: `missing_prerequisite rule '${outcome.requiringRuleId}' is not relevant to the audited goal`,
+        fatal: true,
+      });
+    }
+
+    if (bundle === null || !isCompleteOwnerShelf(input, bundle)) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'missing_prerequisite Shelf read is incomplete or owner capabilities are undetermined',
+        fatal: true,
+      });
+    } else if (ownerItemId !== null && versionId !== null) {
+      const matches = prepared.products.filter(product => product.versionId === versionId);
+      const product = matches.length === 1 ? matches[0] : undefined;
+      if (product === undefined
+        || product.ownerItemId !== ownerItemId
+        || product.identity !== 'exact'
+        || product.versionId === null
+        || product.review !== 'reviewed'
+        || product.satisfiesExactCapability !== true) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId,
+          reason: 'The dependent product is not one unique exact reviewed owned product/version',
+          fatal: true,
+        });
+      }
+      const binding = bundle.capabilities.find(entry =>
+        entry.kind === 'product' && entry.versionId === versionId);
+      if (binding === undefined || binding.status !== 'published' || binding.evidenceIds.length === 0) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId,
+          reason: 'The dependent product has no published binding with evidence',
+          fatal: true,
+        });
+      }
+      if (prepared.products.some(candidate => coversCategory(candidate, outcome.requiredCapability, bundle))) {
+        issues.push({
+          outcomeKind: outcome.kind,
+          ownerItemId,
+          reason: 'An owned product covers the required companion capability',
+          fatal: true,
+        });
+      }
+    }
+
+    const cited = provenance.evidenceIds ?? [];
+    if (cited.length === 0) {
+      issues.push({
+        outcomeKind: outcome.kind,
+        ownerItemId: ownerItemId ?? 'unknown',
+        reason: 'missing_prerequisite outcome cites no evidence IDs',
+        fatal: true,
+      });
+    } else {
+      const allowed = new Set<string>(dependency?.evidenceIds ?? []);
+      if (versionId !== null) {
+        const binding = bundle?.capabilities.find(entry =>
+          entry.kind === 'product' && entry.versionId === versionId);
+        for (const id of binding?.evidenceIds ?? []) allowed.add(id);
+      }
+      for (const id of cited) {
+        if (!allowed.has(id)) {
+          issues.push({
+            outcomeKind: outcome.kind,
+            ownerItemId: ownerItemId ?? 'unknown',
+            reason: `Cited evidence '${id}' is not attached to the requiring rule or dependent binding`,
             fatal: true,
           });
         }
