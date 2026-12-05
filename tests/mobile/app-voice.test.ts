@@ -16,6 +16,13 @@ describe('app framing copy', () => {
     expect(auth).not.toContain('Begin your hair record');
   });
 
+  it('carries the new framing on the no-backend development placeholder', async () => {
+    const placeholder = await source('apps/mobile/app/index.tsx');
+    expect(placeholder).toContain('Your hair’s story,');
+    expect(placeholder).toContain('and what to do next.');
+    expect(placeholder).not.toContain('as you know it');
+  });
+
   it('names hair sections in the shell and stops repeating the boundary on every screen', async () => {
     const records = await source('apps/mobile/src/records.tsx');
     expect(records).toContain('Your colour & treatments');
@@ -30,5 +37,9 @@ describe('app framing copy', () => {
     const activities = await source('apps/mobile/src/activities.tsx');
     expect(activities).toContain('Every wash, styling session and other activity you have recorded.');
     expect(activities).not.toContain('No recommendations are generated');
+
+    const editor = await source('apps/mobile/src/activity-editor.tsx');
+    expect(editor).toContain('Record a wash, styling session or other activity.');
+    expect(editor).not.toContain('No recommendations are generated');
   });
 });
