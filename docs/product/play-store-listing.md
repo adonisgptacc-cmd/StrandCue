@@ -6,9 +6,10 @@
 only when the listing is submitted.
 
 **Reason for the draft status:** the production reviewed bundle `today-core-guidance` v2 is
-still draft with empty capabilities (`docs/product/canonical-to-current-gap-2026-11-25.md:7`),
-so the present-tense claims in "WHAT IT DOES FOR YOU" and "BUILT DIFFERENTLY" are not yet
-supported by a tested release. See the claim-verification table below.
+still draft with empty capabilities (`docs/product/canonical-to-current-gap-2026-11-25.md:16`;
+`apps/mobile/src/guidance/reviewed-bundle.ts:25-27,41`), so the present-tense claims in
+"WHAT IT DOES FOR YOU" and "BUILT DIFFERENTLY" are not yet supported by a tested release.
+See the claim-verification table below.
 
 **Governance:** the nine content rules in
 `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md` §5 apply to this
@@ -45,7 +46,7 @@ For adults in South Africa. Technical alpha — an authorised testing link will 
 
 ## Claim verification
 
-Every present-tense claim in the full description, checked against
+Every present-tense capability claim in the full description, checked against
 `docs/product/full-product-capability-matrix.md`. "Supported today" means the mechanism exists
 **and** a tested release supports the claim as written.
 
@@ -60,6 +61,7 @@ Every present-tense claim in the full description, checked against
 | A plan you can read: steps, products and tools, reasons, what it does not know, alternatives | TD-04 | Partial | Mechanism yes — `ProtocolPreview`; production reviewed content still draft, so Today yields `content_pending` |
 | Execution you confirm; a plan never becomes history until you say so | TD-06, TD-07 | Implemented | Yes |
 | Cue Checks: your own observations, honest counts, no causal claim | CC-01..CC-05 | Partial | Mechanism yes — component-level evidence only; no device, TalkBack or hosted evidence |
+| StrandCue is private; your record belongs to you | PV-01, PV-02 | Implemented / Implemented | Yes — purpose consent and owner isolation (RLS/grants) are in place |
 | Export or delete your record whenever you want | PV-04, PV-05 | Partial / Implemented | Yes — export covers records (no media ships); deletion is idempotent |
 | Keeps "unknown" as an honest answer | EN-06, HP-01 | Implemented / Partial | Yes |
 | Never invents a fact | EN-06, SF-01 | Implemented / Partial | Yes |
