@@ -32,7 +32,7 @@ Your hair has a history: the colour, the salon visits, the heat, the products, e
 
 **WHAT IT DOES FOR YOU**
 
-• **Today's check-in** — tell StrandCue how your hair looks and feels right now, how much time you have, and what you want today.
+• **Today’s check-in** — tell StrandCue how your hair looks and feels right now, how much time you have, and what you want today.
 • **A plan you can read** — the steps, the products and tools it would use, the reasons, what it does not know, and what you could do instead.
 • **Execution you confirm** — mark what you actually did. A plan never becomes history until you say so.
 • **Cue Checks** — say how your hair felt afterwards. StrandCue keeps your own observations, with honest counts, and never claims a product caused a result.
@@ -52,11 +52,11 @@ Every present-tense claim in the full description, checked against
 | Claim | Requirement | Matrix status | Supported today |
 |---|---|---|---|
 | Hair Passport: pattern, how the hair feels, what matters, what you are working towards | HP-01 | Partial | Yes — the fields exist and are editable in the app |
-| Every relaxer, colour, braiding and salon visit, with the date and where on your head it was | HP-02 | Implemented | Yes — 15 named service types plus a named `other` service ("Braids"), each with an occurrence date and region/segment zones |
+| Every relaxer, colour, braiding and salon visit, with the date and where on your head it was | HP-02 | Implemented | Yes — 14 named service types plus a named `other` service (15 in total), each with an occurrence date and region/segment zones |
 | Products and tools you own, down to the exact version | SH-01, SH-05, TL-01 | Implemented / Partial / Implemented | Yes — owner records carry the product and tool version |
 | A plan only uses what you already own | TD-02 | Partial | Mechanism yes — the prepared input is the available Shelf and Tools; reviewed production content is still draft |
 | Every change keeps its date; every correction keeps what was true before | HP-03 | Implemented | Yes — revision history and correction audit |
-| Today's check-in: how it looks and feels now, time available, what you want today | TD-02, TD-03 | Partial | Mechanism yes — production guidance content is still draft |
+| Today’s check-in: how it looks and feels now, time available, what you want today | TD-02, TD-03 | Partial | Mechanism yes — production guidance content is still draft |
 | A plan you can read: steps, products and tools, reasons, what it does not know, alternatives | TD-04 | Partial | Mechanism yes — `ProtocolPreview`; production reviewed content still draft, so Today yields `content_pending` |
 | Execution you confirm; a plan never becomes history until you say so | TD-06, TD-07 | Implemented | Yes |
 | Cue Checks: your own observations, honest counts, no causal claim | CC-01..CC-05 | Partial | Mechanism yes — component-level evidence only; no device, TalkBack or hosted evidence |
