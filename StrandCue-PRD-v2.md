@@ -2,6 +2,14 @@
 
 > **Historical source — not current product authority.** This PRD is preserved as design evidence. The approved product authority is the [canonical product specification](docs/superpowers/specs/2026-10-10-canonical-product-spec.md) (v1.0, 10 October 2026), which supersedes the authority order in section 1 below. `docs/PHASE_1.md` remains historical delivery context for the foundation release.
 
+> **Supersession note — 5 December 2026.** The Phase 1 boundary described in section 1
+> ("It does not recommend what to do with them yet") describes a foundation that the
+> delivered product has overtaken: the app now ships the Today check-in, an explainable plan
+> preview, confirmed execution and Cue Checks. The canonical product specification remains
+> the approved product authority. The approved voice and positioning for the public site,
+> the Play Store listing and the app is
+> `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`.
+
 Version 2.0 • 9 September 2026 • Data foundation first
 
 ## 1. Authority and decision

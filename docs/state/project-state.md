@@ -1,0 +1,268 @@
+# StrandCue project state
+
+## Task (in progress, NOT complete)
+Continue the uncommitted dependency repair. Per instructions, commit ONLY scoped dependency changes + evidence if gates exit 0 and reviews approve; otherwise leave uncommitted and report the precise blocker. No push/merge/deploy/publish/hosted-resource change. Garnier and R2/R3/beta remain HOLD.
+
+## Environment (confirmed)
+- HEAD: aab1eb1d97331ceaf1cde8c03c2b2cdef5b3b2d2 (clean commit)
+- Git status (working tree): modified protected `.assistant/tooling/instruction-map.md` (preserve); untracked `archive/`, `docs/product/...`, `docs/state/`, `docs/superpowers/plans/`, `docs/verification/...`, `scripts/verify-android-candidate.ts`, `tests/tooling/verify-android-candidate.test.ts` (preserve unrelated work).
+- System Node: v25.1.0 (fails engines >=24 <25). Obtained Node 24.22.3 at `$env:TEMP\node24\node-v24.22.3-win-x64\node.exe` (verified v24.22.3; npm 11.19.1). `check:runtime` → NODE-RUNTIME-PASS v24.22.3, exit 0.
+- All commands below run with Node 24.22.3 first on PATH.
+
+## Dependency investigation — decisions (evidence-based)
+
+### 1. tar — KEEP tar 7.5.22; do NOT adopt tar 8.0.5
+- eas-runner `package.json` overrides `tar@7.5.19→7.5.22`; `runner-dependency-refresh.test.ts` pins eas-runner `tar 7.5.22` (major 7) — test passes.
+- Installed eas-cli 27.10.0 in a temp probe: resolved top-level `tar 7.5.22`; eas-cli source `require('tar)` in 5 build/upload files (`build/build/utils/repository.js`, `build/commands/upload.js`, `build/simulator/appArchive.js`, `build/utils/download.js`, `build/commandUtils/new/commands.js`).
+- Forced tar 8.0.5 in probe: eas-cli's `require('tar')` resolves to tar 8.0.5 (`type: "module"`, CJS `main: ./dist/commonjs/server/index.min.js`) and loads, but tar 8 is a major ESM/module change and full `eas build` packaging compatibility cannot be demonstrated without EXPO_TOKEN/a real signed Android build (EAS/HOLD; no hosted-resource changes permitted). `eas-cli --version` alone is insufficient; I went further (installed eas-cli, traced require sites, load-tested tar 8).
+- tar 7.5.22 has NO active advisory in the live root audit. No security benefit to moving to tar 8.
+- DECISION: keep tar 7.5.22, no override change, no test change. Evidence recorded here.
+
+### 2. minimatch — new advisory GHSA-c859-jr93-m5j4 is UNEXCEPTED; do NOT add exception
+- Live root `npm audit --include=dev --json` (Node 24): 9 vulnerabilities — cross-spawn CRITICAL (GHSA-ghv9-86vm-4v8m), ws HIGH (GHSA-37g9-w4hg-h9qr), miniflare HIGH, wrangler HIGH, terser moderate (GHSA-6jpm-p5cq-9q44), minimatch moderate (TWO advisories: GHSA-g3hv-75wg-m249 [existing exception] AND GHSA-c859-jr93-m5j4 [NEW, range 7.0.0-11.0.7]), expo moderate, @expo/fingerprint moderate, node-forge low (GHSA-w73w-hhm4-q25p).
+- minimatch 10.2.6 (root lockfile) is affected by BOTH minimatch advisories. Exception registry `docs/verification/dependency-advisory-exceptions.json` contains ONLY GHSA-g3hv-75wg-m249 (approvedOn 2026-11-20, reviewOn 2026-12-03, expiresOn 2026-12-10, owner StrandCue maintainer, paths @expo/fingerprint/expo/minimatch, surfaces android+production+web). No entry for GHSA-c859-jr93-m5j4 anywhere in docs (grep found none).
+- Policy: moderate/high advisory with no exception → ADVISORY-UNEXCEPTED. Critical (cross-spawn) CANNOT be excepted — must be removed/upgraded (transitive of @expo/spawn-async, @react-native/debugger-shell, eslint).
+- DECISION: no minimatch exception added (no genuine maintainer approval documented for GHSA-c859-jr93-m5j4; instructed not to backdate approvedOn, not to alter a test clock, not to change policy tests to force a pass). No minimatch upgrade (would require Expo/fingerprint change; out of scope, risky). New minimatch advisory remains unexcepted → contributes to audit HOLD.
+
+## Gate results under Node 24.22.3 (exact commands + exit codes)
+- `node scripts/check-runtime.ts` → NODE-RUNTIME-PASS v24.22.3, exit 0
+- `npm run audit:dependencies` → DEPENDENCY-POLICY-HOLD, findingCount 10, exit 1
+  - root: HOLD (ADVISORY-SEVERITY, ADVISORY-UNEXCEPTED; critical:1 high:3 moderate:4 reviewedAdvisories:1)
+  - workers/account-deletion: HOLD (ADVISORY-UNEXCEPTED, ADVISORY-SEVERITY)
+  - tools/eas-runner: HOLD (ADVISORY-SEVERITY; raw critical:1 high:3 moderate:13 reviewedAdvisories:5)
+  - tools/mutation-runner: HOLD (ADVISORY-SEVERITY; raw critical:1)
+- `npm run verify` → exit 2. Stops at `typecheck` (tsc --noEmit) on UNTRACKED `scripts/verify-android-candidate.ts` / `tests/tooling/verify-android-candidate.test.ts` (readonly `string[]` vs mutable, expected 1-3 args got 4, expected 1 arg got 2). These are pre-existing untracked additions unrelated to dependency repair; preserved per instructions. verify never reaches lint/test/audit.
+- `vitest run` (full suite) → 3 failed tests, ALL in untracked `tests/tooling/verify-android-candidate.test.ts` (lines 51, 68, 91: expects true/false, PASS/HOLD, exitCode 0). All other 290 test files / 5575 tests pass. These are "the three claimed pre-existing test failures" — baseline, unrelated to dependency repair, no regressions introduced (no diff made yet).
+- Individual dependency-policy tooling tests under Node 24: ALL PASS (exit 0)
+  - runner-dependency-refresh (tar/minimatch/nanoid/ajv/yaml/qs) + runner-dependency-policy + eas-config: 41 passed
+  - dependency-policy.test.ts: 92 passed
+  - audit-dependencies-cli.test.ts: 29 passed
+
+## Pre-existing failures vs regressions
+- The 3 verify-android-candidate.test.ts failures exist in the current baseline tree (untracked files, not on HEAD aab1eb1). No code changes have been made, so there are zero regressions from this diff.
+- Attempted an isolated clean-HEAD worktree reproduction; confounded by environment artifacts (300 parallel workers, symlinked node_modules, subprocess cwd/execPath) — not relied upon. Worktree removed; no disturbance to dirty tree.
+
+## Reviews
+- Independent correctness/security review: NOT obtained (single-agent session; no second reviewer available). Self-review only. This is an unfulfilled gate requirement.
+- EAS tar compatibility decision: self-reviewed above (keep tar 7; evidence: eas-cli require sites, tar 8 module type, no demonstrable build compatibility under HOLD).
+- Residual advisory dispositions: cross-spawn CRITICAL cannot be excepted; new minimatch advisory has no documented approval; other advisories unexcepted.
+
+## Conclusion
+Gates do NOT exit 0 (audit:dependencies exit 1 HOLD; verify exit 2 at typecheck). Per the task: leave the work UNCOMMITTED and report the precise blocker. No commit made. No push/merge/deploy/publish/hosted change.
+
+---
+
+# Separate task — domain hardening (CAA + DNSSEC), authorised 2026-12-05
+
+This is a **different task** from the dependency repair above. The dependency
+task is untouched by it and still stands as recorded. Full procedure, values and
+rollback: `docs/runbooks/domain-caa-dnssec.md`.
+
+## What was decided
+- **CAA is done and verified.** One manual record (`@ 0 issue "letsencrypt.org"` —
+  the CA that issues the live edge cert). Cloudflare auto-manages the partner-CA
+  set; the authoritative result is 10 records. Verified by authoritative DNS
+  query, and the TLS 1.3 handshake plus `GET /` were re-checked afterwards
+  (HTTP 200, HSTS and CSP intact).
+- **DNSSEC is half done.** Cloudflare side complete (DNS → Settings → Enable
+  DNSSEC → Confirm); Cloudflare publishes the KSK (key tag 2371, alg 13) and
+  signs the DNSKEY, A and MX RRsets. The zone is signed but unanchored
+  (`AD=false`, no DS in the `.co.za` parent).
+- **Publish order was chosen on evidence, not assumption.** Because every
+  published RRset is already signed, adding the DS completes the chain without
+  a bogus-zone/SERVFAIL window. The reverse order (DS before signing) would
+  have caused SERVFAIL and was therefore avoided.
+- **The registrar takes a DNSKEY, not a DS** (ZARC is a thick registry and
+  generates the DS itself). The Cloudflare DS string is recorded in the
+  runbook as a fallback reference only.
+- **Rollback order for DNSSEC:** remove the DS at the registrar first, then
+  disable in Cloudflare.
+
+## Where it left off
+- **BOTH CHANGES ARE COMPLETE AND VERIFIED (2026-12-05 20:00 SAST).**
+- CAA: live. One manual record (`@ 0 issue "letsencrypt.org"`) plus the
+  partner-CA set Cloudflare maintains — 10 authoritative CAA records.
+- DNSSEC: live and validating. Cloudflare signs the zone; the registrar
+  published the DS to ZARC; all five `.co.za` authoritative nameservers carry
+  it (key tag 2371, alg 13); 1.1.1.1 and 8.8.8.8 both return `AD=true` on the
+  apex A query, and the same query with validation disabled returns
+  `AD=false`; Cloudflare's DNS → Settings reads "Success! strandcue.co.za is
+  protected with DNSSEC."
+- Website gates re-run after both changes: `npm run check:website` PASS on all
+  5 public routes + branded 404; `npm run check:website-transport` PASS on all
+  three checks (http-redirect, http-redirect-host, https-strict-transport-security).
+- Full procedure, values, verification commands and rollback:
+  `docs/runbooks/domain-caa-dnssec.md`.
+- **Known failure mode for a repeat:** the registrar session expires quickly
+  (each new login invalidates the previous one) and the DNSSEC panel must be
+  reached by clicking the sidebar link (a POST) from the domain page, not by
+  navigating to the panel URL directly — a GET to that URL returns the login
+  page.
+- The separate dependency-repair task above is still blocked on its own gates
+  and was not touched.
+
+---
+
+# Separate task — StrandCue voice and positioning, authorised 2026-12-05
+
+**Status: design spec written, awaiting owner review.** No code, copy or
+production change has been made for this task.
+
+Spec: `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`
+
+## Root cause found
+The approved canonical positioning already exists and is sharp — "Your hair.
+Your products. Your next best step." (`docs/superpowers/specs/2026-10-10-canonical-product-spec.md:7`,
+"Approved product authority"). Three surfaces contradict it:
+
+1. The **live website** serves the pre-vision copy ("Your hair record.") while
+   the approved vision page is built, tested and **undeployed**.
+2. The **app sign-in** says "Your hair, as you know it." — record-led, and it
+   never mentions deciding.
+3. **`StrandCue-PRD-v2.md`** still describes Phase 1 as a data foundation that
+   "does not recommend what to do with them yet". It is **superseded** — the
+   canonical spec states the Phase 1 foundation "no longer defines the boundary
+   of the intended product" and explicitly overrides PHASE_1.md.
+
+Mechanism: the app's *interaction* copy is already warm and concrete ("How is
+your hair today?", Breakage / Frizz / Tangling / "Worried about heat
+styling", Roots / Mid-lengths / Ends). The *framing* copy around it is
+institutional ("PRIVATE · SOUTH AFRICA", "No recommendations are generated",
+"Your record, not a diagnosis"). The work is to rewrite the frame, not the
+journey. "No recommendations are generated" is not only cold, it is now stale —
+the app ships plans, execution and Cue Checks.
+
+## The three decisions (answered by the agent on owner instruction)
+1. **Lead promise:** the canonical line, honestly staged with the approved
+   three-tier status framing (reviewed guidance content is still unpublished —
+   `docs/product/canonical-to-current-gap-2026-11-25.md:7`).
+2. **Audience voice:** speak to women across hair types; brand name stays
+   ungendered. Already the approved direction (`2026-10-22-...-design.md:15`).
+3. **Sequence:** website deploy → Play Store listing → app voice. The website
+   is already built and approved, so shipping it is the cheapest fix for the
+   biggest credibility gap; the store listing does not exist at all; the app
+   voice is the deepest change and should land last so all surfaces speak one
+   language.
+
+## What the spec contains
+Three approaches with trade-offs and a recommendation (A "the companion", with
+B's proof line and C's brevity); the full replacement copy for the website
+hero, a new "For hair that has been through it" section, the Play Store
+listing (short + full description, new artefact), and seven app strings across
+`auth.tsx` / `records.tsx` / `activities.tsx`; nine content-governance rules
+derived from the approved vision design; acceptance criteria; test impact
+(website test pins that all survive; no app test pins the changed strings);
+and a six-step rollout with approval gates.
+
+## Next session should start with
+1. Owner reviews the spec and approves or amends it.
+2. Then invoke `writing-plans` to produce the implementation plan.
+3. Step 1 of the rollout is a production deploy of already-approved copy —
+   it needs explicit owner approval at that moment.
+4. `AGENTS.md` still lists Heat Coach / Today's Protocol / Cue Checks / weather
+   as forbidden Phase 2+ features. It is a **protected path**; a scoped change
+   must be proposed separately, not silently made.
+
+## Open questions / contradictions found
+- **Published guidance that `.co.za` does not support DNSSEC is wrong for this
+  registrar.** The ZARC DNSSEC statement page, registrar directories ("0 of 465
+  offer DNSSEC") and Truehost's own `.co.za` support article all say DNSSEC is
+  unavailable, yet the live client area has a working DNSSEC control. Do not
+  trust the support articles; check the client area.
+- DKIM *is* present for this domain under selector `resend`
+  (`resend._domainkey.strandcue.co.za`), so DMARC can align on DKIM as well as
+  SPF. An earlier probe that missed it was a false negative from an incomplete
+  selector list — corrected here.
+- No repository change was needed for either change; both are provider-side
+  configuration. No deploy, no commit, no protected path touched.
+
+---
+
+## StrandCue voice and positioning — IMPLEMENTED
+
+**Date:** 5 December 2026
+**Spec:** `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`
+**Plan:** `docs/superpowers/plans/2026-12-05-strandcue-voice-and-positioning.md`
+
+### The decision
+The canonical positioning ("Your hair. Your products. Your next best step.") is now the
+lead on every surface in source. The live site still serves the pre-deploy copy until the
+deploy below runs. The homepage leads with "Your hair has a story — the colour, the salon
+visits, the heat, the products, the changes." and carries a new "For hair that has been
+through it" section; the Play Store listing exists as a gated draft artefact; the app's
+framing copy was rewritten while its interaction vocabulary was left untouched.
+
+### The changed strings
+- `website/public/index.html` — hero lead; new `#hair-life` section with five cards.
+- `apps/mobile/src/auth.tsx` — kicker, title, subtitle, sign-up card heading.
+- `apps/mobile/src/records.tsx` — "Your colour & treatments", "Your treatment plans",
+  "Your hair record, not a diagnosis."
+- `apps/mobile/src/activities.tsx` — "Every wash, styling session and other activity you
+  have recorded."
+
+### Copy register applied
+Every new string was written to one register: short sentences, her concrete nouns
+(colour, relaxers, braids, salon, heat), no clichés, confidence instead of hedging, and
+clinical vocabulary kept out of the promise layer. The rules are in the plan's
+Global Constraints. The hero lead reads "Your hair has a story — the colour, the salon
+visits, the heat, the products, the changes. StrandCue remembers all of it, so you can
+decide what to do next — and why."
+
+### Evidence-based decisions (corrects the approved spec)
+1. **"Braids" stays.** Braiding has no dedicated service type, but it is recordable:
+   `apps/mobile/src/service-editor.tsx:54` reveals an "Other service name" field when the
+   service type is `other`, and `apps/mobile/src/services.tsx:116` shows that name in the
+   list. A braiding service is recorded with a date and a region/segment zone like any
+   other. The card title is "Relaxers, braids and salon visits" and the listing says
+   "every relaxer, colour, braiding and salon visit, with the date and where on your head
+   it was."
+2. **The activity-log sentence uses the domain's own vocabulary.** `ActivityKindSchema` is
+   `wash | styling | other` (`packages/domain/src/activity.ts:13`), so the sentence does not
+   say "treatment".
+3. **The Play Store listing ships as a gated draft.** "It uses reviewed product information"
+   is not supported while the production reviewed bundle `today-core-guidance` v2 is draft
+   with empty capabilities (`docs/product/canonical-to-current-gap-2026-11-25.md:16`).
+   The artefact carries `**Status:** Draft — not ready for submission` and a
+   claim-verification table naming that claim.
+
+### Test impact (corrects the spec's test-impact section)
+The spec recorded that no app test pins the changed framing strings. Three do:
+`tests/mobile/auth-screen.test.tsx:216`, `tests/mobile/owner-switch.test.tsx:147`,
+`tests/mobile/navigation.test.tsx:238` and `:275`. All four were updated.
+`tests/tooling/eas-config.test.ts:29` needed no change — `docs/verification/device-evidence.md`
+is a dated historical record and keeps its original text.
+
+### Deploys
+The production deploy has not run yet. The plan's two deployment records (Task 1 Step 8
+and Task 3 Step 6) are one deploy: the approved vision page and the new copy — the hero
+lead and the `#hair-life` section — ship together. Verified 5 December 2026: the live
+origin still serves the pre-change copy ("Your hair record." / "The facts of your hair
+story"), so none of the new copy is public. When the deploy runs, this section records the
+deploy date, the wrangler deployment id, the `check:website` and `check:website-transport`
+results and the served-body confirmation. No deployment id, date, verification result or
+rollback reference is recorded here yet, because none exists.
+
+### Open item — `AGENTS.md` (protected path, NOT changed)
+`AGENTS.md` still lists Heat Coach, Today's Protocol, Cue Checks and weather as forbidden
+Phase 2+ features. The app ships all four. The canonical spec states that the Phase 1
+foundation "no longer defines the boundary of the intended product"
+(`docs/superpowers/specs/2026-10-10-canonical-product-spec.md:24,28`). A scoped amendment
+needs explicit owner approval and is deliberately not part of this work. `AGENTS.md:29` is
+the paragraph to replace. The proposed text, recorded here for the owner to approve
+separately, is the same text the plan carries in Task 6 Step 3:
+
+```markdown
+Build Phase 1 and the guidance loop it now ships. In scope: accounts, Hair Passport,
+chemical services/zones, My Shelf, My Tools, manual activity records, privacy/export
+controls, the deterministic owner-scoped evaluator, the Today check-in, the explainable plan
+preview, confirmed execution, Cue Checks, Heat Coach, treatment programmes, weather context
+and Routine Audit as an advisory surface. Still excluded: AI advice, scanning/import, public
+community outcomes, purchases, subscriptions, advertising and diagnosis.
+```
+
+Evidence for the exclusion list, from `docs/product/full-product-capability-matrix.md`:
+`AI-01..AI-07` Not started, no AI adapter (line 136); `CO-01..CO-05` Not started (line 148);
+`SH-09` Partial — the discovery backlog has no capture UI or server queue (line 65). Those
+three stay excluded because no user-facing surface exists.
+
+**Outcome: pending owner approval.** `AGENTS.md` was not modified by this work.
