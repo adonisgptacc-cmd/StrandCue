@@ -108,6 +108,10 @@ rollback: `docs/runbooks/domain-caa-dnssec.md`.
 **Status: design spec written, awaiting owner review.** No code, copy or
 production change has been made for this task.
 
+> **Superseded 5 December 2026.** This is the discovery record written before the plan
+> existed. What actually shipped is recorded in the "StrandCue voice and positioning —
+> IMPLEMENTED" section at the end of this file.
+
 Spec: `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`
 
 ## Root cause found
@@ -135,7 +139,7 @@ the app ships plans, execution and Cue Checks.
 ## The three decisions (answered by the agent on owner instruction)
 1. **Lead promise:** the canonical line, honestly staged with the approved
    three-tier status framing (reviewed guidance content is still unpublished —
-   `docs/product/canonical-to-current-gap-2026-11-25.md:7`).
+   `docs/product/canonical-to-current-gap-2026-11-25.md:16`).
 2. **Audience voice:** speak to women across hair types; brand name stays
    ungendered. Already the approved direction (`2026-10-22-...-design.md:15`).
 3. **Sequence:** website deploy → Play Store listing → app voice. The website
@@ -199,6 +203,13 @@ framing copy was rewritten while its interaction vocabulary was left untouched.
   "Your hair record, not a diagnosis."
 - `apps/mobile/src/activities.tsx` — "Every wash, styling session and other activity you
   have recorded."
+- `apps/mobile/src/activity-editor.tsx` — the activity editor's add-mode body; the same
+  stale "No recommendations are generated" clause was removed there.
+- `apps/mobile/app/index.tsx` — the no-backend development placeholder title and subtitle,
+  which still rendered the old "Your hair, as you know it."
+- `.maestro/01-launch-signup-validation.yaml`, `.maestro/02-recovery-request.yaml` — the
+  E2E sign-up heading assertion, which `tests/tooling/maestro.test.ts` requires to match
+  the app.
 
 ### Copy register applied
 Every new string was written to one register: short sentences, her concrete nouns
@@ -226,7 +237,7 @@ decide what to do next — and why."
    claim-verification table naming that claim.
 
 ### Test impact (corrects the spec's test-impact section)
-The spec recorded that no app test pins the changed framing strings. Three do:
+The spec recorded that no app test pins the changed framing strings. Four do:
 `tests/mobile/auth-screen.test.tsx:216`, `tests/mobile/owner-switch.test.tsx:147`,
 `tests/mobile/navigation.test.tsx:238` and `:275`. All four were updated.
 `tests/tooling/eas-config.test.ts:29` needed no change — `docs/verification/device-evidence.md`
