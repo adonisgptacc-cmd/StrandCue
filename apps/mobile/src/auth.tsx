@@ -287,8 +287,8 @@ export function AuthScreen({notice = ''}: {notice?: string}) {
     } catch {setMessage('We could not complete that request. Check your details and connection, then try again.');}
     finally {setBusy(false);}
   };
-  return <Page><Text style={styles.kicker}>A LITTLE MORE UNDERSTANDING</Text><Text style={styles.title}>Your hair,{ '\n' }as you know it.</Text><Text style={styles.subtitle}>A private place for what you know, what you use, and what changes. Start wherever you are.</Text>
-    <View style={styles.card}><Text style={styles.heading}>{mode === 'signup' ? 'Begin your hair record' : mode === 'signin' ? 'Welcome back' : 'Recover your account'}</Text>
+  return <Page><Text style={styles.kicker}>YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.</Text><Text style={styles.title}>Your hair’s story,{ '\n' }and what to do next.</Text><Text style={styles.subtitle}>Colour, salon visits, heat, the products you own — all of it kept straight, all of it yours. Start wherever you are.</Text>
+    <View style={styles.card}><Text style={styles.heading}>{mode === 'signup' ? 'Start your hair record' : mode === 'signin' ? 'Welcome back' : 'Recover your account'}</Text>
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email"/>
       {mode !== 'recovery' && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
       {mode === 'signup' && <Button title={adult ? '✓ I am 18 or older' : 'Confirm: I am 18 or older'} secondary onPress={() => setAdult(!adult)} />}

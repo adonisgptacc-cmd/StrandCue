@@ -152,4 +152,13 @@ describe('owner-scoped async screen lifecycles', () => {
     await act(async () => { initial.resolve({ accountStatus: 'active' }); await initial.promise; });
   });
 
+  it('describes the activity log without the stale no-recommendations sentence', async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(Activities, { owner: '20000000-0000-4000-8000-000000000001' })); });
+    const text = JSON.stringify(renderer.toJSON());
+    expect(text).toContain('Every wash, styling session and other activity you have recorded.');
+    expect(text).not.toContain('No recommendations are generated');
+    await act(async () => { renderer.unmount(); });
+  });
+
 });

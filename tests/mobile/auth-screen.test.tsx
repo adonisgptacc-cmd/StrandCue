@@ -213,7 +213,22 @@ describe('AuthScreen', () => {
     const renderer = await renderScreen();
     await pressButton(renderer, 'Already have an account? Sign in');
     await pressButton(renderer, 'Create an account');
-    expect(renderedText(renderer)).toContain('Begin your hair record');
+    expect(renderedText(renderer)).toContain('Start your hair record');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('states the benefit before the boundary on the sign-in screen', async () => {
+    const renderer = await renderScreen();
+    const text = renderedText(renderer);
+    expect(text).toContain('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.');
+    expect(text).toContain('Your hair’s story,');
+    expect(text).toContain('and what to do next.');
+    expect(text).toContain('Colour, salon visits, heat, the products you own');
+    expect(text).toContain('For adults in South Africa. Cosmetic hair-care records, without diagnosis or medical advice.');
+    expect(text.indexOf('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.'))
+      .toBeLessThan(text.indexOf('For adults in South Africa'));
     await act(async () => {
       renderer.unmount();
     });
