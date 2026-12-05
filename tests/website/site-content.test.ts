@@ -47,6 +47,31 @@ describe('public website content', () => {
     }
   });
 
+  it('speaks to real hair situations and names the next step', () => {
+    const home = readPage('index.html');
+    expect(home).toContain('Your hair has a story — the colour, the salon visits, the heat, the products, the changes. StrandCue remembers all of it, so you can decide what to do next — and why.');
+    expect(home).not.toContain('StrandCue is becoming a private, evidence-aware hair-care companion');
+    expect(home).toContain('id="hair-life"');
+    expect(home).toContain('Real hair, real situations');
+    expect(home).toContain('For hair that has been through it.');
+    expect(home).toContain('Colour changes, relaxers, braids, salon visits, heat every week.');
+    const cards = home.match(/<div class="hair-life-grid">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    for (const card of ['Colour and growing out', 'Relaxers, braids and salon visits', 'Heat and styling',
+      'What you already own', 'Your hair, over time']) {
+      expect(cards, `missing hair-life card: ${card}`).toContain(card);
+    }
+  });
+
+  it('keeps the hair-life section free of efficacy, diagnosis and purchase claims', () => {
+    const home = readPage('index.html');
+    const section = home.match(/<section id="hair-life"[\s\S]*?<\/section>/)?.[0] ?? '';
+    expect(section, 'hair-life section not found').not.toBe('');
+    for (const forbidden of ['fixes ', 'repairs ', 'regrows ', 'heals ', 'restores ', 'strengthens ',
+      'guarantee', 'cures ', 'buy now', 'shop ', 'damaged hair', 'unhealthy', 'neglected', 'diagnose', 'prescribe']) {
+      expect(section.toLowerCase(), `forbidden claim in hair-life section: ${forbidden}`).not.toContain(forbidden);
+    }
+  });
+
   it('separates available, in-development and planned capabilities', () => {
     const home = readPage('index.html');
     expect(home).toContain('id="status"');
