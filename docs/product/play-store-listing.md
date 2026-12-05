@@ -66,6 +66,7 @@ Every present-tense capability claim in the full description, checked against
 | Keeps "unknown" as an honest answer | EN-06, HP-01 | Implemented / Partial | Yes |
 | Never invents a fact | EN-06, SF-01 | Implemented / Partial | Yes |
 | No diagnosis, no prescriptions, no promised results | SF-01, CC-06..CC-08 | Partial / Not started | Yes — no ranking, learning loop, diagnosis or result claim exists anywhere in the product |
+| For adults in South Africa | ID-03 | Implemented | Yes — adult self-attestation |
 | **It uses reviewed product information** | EV-01..EV-07, SH-07 | Partial / Partial | **Not supported** — the production reviewed bundle `today-core-guidance` v2 is draft with empty capabilities; no directions, claims or evidence are published yet |
 
 ## Submission gate

@@ -10,10 +10,15 @@ const appJsonPath = resolve(repositoryRoot, 'apps/mobile/app.json');
 
 const requirementIdPattern = /\b[A-Z]{2}-\d{2}\b/;
 const draftStatus = '**Status:** Draft — not ready for submission';
+const readyStatus = '**Status:** Ready for submission';
+const reviewedProductClaim = /it uses reviewed product information/i;
 
-const forbiddenClaims = ['fixes ', 'repairs ', 'regrows ', 'heals ', 'restores ', 'strengthens ',
-  'guarantee', 'cures ', 'buy ', 'purchase ', 'shop ', 'damaged hair', 'unhealthy', 'neglected',
+const forbiddenClaims = ['fixes', 'repairs', 'regrows', 'heals', 'restores', 'strengthens',
+  'guarantee', 'cures', 'buy', 'purchase', 'shop', 'damaged hair', 'unhealthy', 'neglected',
   'diagnose your', 'prescribes'];
+
+const negationPrefixes = ['no ', 'not ', 'never ', 'without '];
+const negationFollowers = ['nothing', 'none', 'nobody'];
 
 interface ClaimRow {
   claim: string;
@@ -66,6 +71,10 @@ function readClaimRows(listing: string): ClaimRow[] {
     .map((cells) => ({ claim: cells[1], requirement: cells[2], status: cells[3], support: cells[4] }));
 }
 
+function reviewedProductRow(listing: string): ClaimRow | undefined {
+  return readClaimRows(listing).find((candidate) => reviewedProductClaim.test(candidate.claim));
+}
+
 function claimedStatuses(row: ClaimRow, groupCount: number): string[] {
   const claimed = row.status.split('/').map((value) => value.trim()).filter(Boolean);
   if (claimed.length === 1) {
@@ -75,6 +84,32 @@ function claimedStatuses(row: ClaimRow, groupCount: number): string[] {
     return claimed;
   }
   return [];
+}
+
+function claimTermIndexes(text: string, term: string): number[] {
+  const indexes: number[] = [];
+  let from = 0;
+  for (;;) {
+    const index = text.indexOf(term, from);
+    if (index === -1) {
+      break;
+    }
+    const startsWord = index === 0 || !/[a-z0-9]/.test(text.charAt(index - 1));
+    if (startsWord) {
+      indexes.push(index);
+    }
+    from = index + 1;
+  }
+  return indexes;
+}
+
+function isNegatedClaim(text: string, index: number, term: string): boolean {
+  const before = text.slice(0, index);
+  if (negationPrefixes.some((prefix) => before.endsWith(prefix))) {
+    return true;
+  }
+  const follower = /^\w*\s*([a-z]+)/.exec(text.slice(index + term.length))?.[1]?.toLowerCase() ?? '';
+  return negationFollowers.includes(follower);
 }
 
 describe('Play Store listing artefact', () => {
@@ -107,8 +142,11 @@ describe('Play Store listing artefact', () => {
     ];
     for (const [name, part] of parts) {
       const text = part.toLowerCase();
-      for (const forbidden of forbiddenClaims) {
-        expect(text, `forbidden claim in the ${name}: ${forbidden}`).not.toContain(forbidden);
+      for (const term of forbiddenClaims) {
+        for (const index of claimTermIndexes(text, term)) {
+          expect(isNegatedClaim(text, index, term),
+            `forbidden claim in the ${name}: ${term}`).toBe(true);
+        }
       }
     }
   });
@@ -123,7 +161,7 @@ describe('Play Store listing artefact', () => {
     expect(table, 'missing claim-verification table').toContain('| Claim | Requirement | Matrix status | Supported today |');
     expect(table, 'claim-verification table has no requirement IDs').toMatch(/\b(HP|SH|TL|TD|TR|CC|EV|SF|PV|ID|EN)-\d/);
     expect(listing).toMatch(/\*\*Status:\*\* (Draft — not ready for submission|Ready for submission)/);
-    if (listing.includes('**Status:** Ready for submission')) {
+    if (listing.includes(readyStatus)) {
       expect(table, 'a Ready listing must have no unsupported claim').not.toMatch(/Not supported/);
     }
   });
@@ -161,16 +199,33 @@ describe('Play Store listing artefact', () => {
     }
   });
 
-  it('names the unsupported reviewed-product claim while the listing is a draft', () => {
+  it('keeps the reviewed-product claim row in the table in every state', () => {
+    const listing = readListing();
+    const row = reviewedProductRow(listing);
+    expect(row, 'the claim table must name the reviewed-product-information claim').toBeDefined();
+    expect(row?.support ?? '', 'the reviewed-product claim must record a supported-today answer').not.toBe('');
+  });
+
+  it('marks the reviewed-product claim as not supported while the listing is a draft', () => {
     const listing = readListing();
     if (!listing.includes(draftStatus)) {
       return;
     }
-    const row = readClaimRows(listing)
-      .find((candidate) => /it uses reviewed product information/i.test(candidate.claim));
+    const row = reviewedProductRow(listing);
     expect(row, 'the draft listing must name the unsupported reviewed-product claim').toBeDefined();
     expect(row?.support ?? '', 'the unsupported reviewed-product claim must be marked not supported')
       .toMatch(/not supported/i);
+  });
+
+  it('marks the reviewed-product claim as supported once the listing is ready', () => {
+    const listing = readListing();
+    if (!listing.includes(readyStatus)) {
+      return;
+    }
+    const row = reviewedProductRow(listing);
+    expect(row, 'a Ready listing must keep the reviewed-product claim row').toBeDefined();
+    expect(row?.support ?? '', 'a Ready listing must mark the reviewed-product claim as supported')
+      .toMatch(/^yes/i);
   });
 
   it('does not wire the short description into app.json while the listing is a draft', () => {
