@@ -4,8 +4,9 @@
 Continue the uncommitted dependency repair. Per instructions, commit ONLY scoped dependency changes + evidence if gates exit 0 and reviews approve; otherwise leave uncommitted and report the precise blocker. No push/merge/deploy/publish/hosted-resource change. Garnier and R2/R3/beta remain HOLD.
 
 ## Environment (confirmed)
-- HEAD: aab1eb1d97331ceaf1cde8c03c2b2cdef5b3b2d2 (clean commit)
-- Git status (working tree): modified protected `.assistant/tooling/instruction-map.md` (preserve); untracked `archive/`, `docs/product/...`, `docs/state/`, `docs/superpowers/plans/`, `docs/verification/...`, `scripts/verify-android-candidate.ts`, `tests/tooling/verify-android-candidate.test.ts` (preserve unrelated work).
+- HEAD (dependency-repair task): aab1eb1d97331ceaf1cde8c03c2b2cdef5b3b2d2 (clean commit)
+- Current branch: `claude/voice-and-positioning-2026-12-05`, created from the detached HEAD `aab1eb1`; the commits made on it are listed in the voice-and-positioning section below.
+- Git status (working tree): modified protected `.assistant/tooling/instruction-map.md` (preserve); untracked `archive/`, `docs/product/...`, `docs/superpowers/plans/`, `docs/verification/...`, `scripts/verify-android-candidate.ts`, `tests/tooling/verify-android-candidate.test.ts` (preserve unrelated work). `docs/state/` was untracked at `aab1eb1`; `docs/state/project-state.md` is now tracked.
 - System Node: v25.1.0 (fails engines >=24 <25). Obtained Node 24.22.3 at `$env:TEMP\node24\node-v24.22.3-win-x64\node.exe` (verified v24.22.3; npm 11.19.1). `check:runtime` → NODE-RUNTIME-PASS v24.22.3, exit 0.
 - All commands below run with Node 24.22.3 first on PATH.
 
@@ -190,7 +191,9 @@ and a six-step rollout with approval gates.
 
 ### The decision
 The canonical positioning ("Your hair. Your products. Your next best step.") is now the
-lead on every surface in source. The live site still serves the pre-deploy copy until the
+lead on every surface in source, with one deliberate variant: the Play Store short
+description reads "Your hair's story. Your products. Your next best step."
+(owner-confirmed, 54/80 characters). The live site still serves the pre-deploy copy until the
 deploy below runs. The homepage leads with "Your hair has a story — the colour, the salon
 visits, the heat, the products, the changes." and carries a new "For hair that has been
 through it" section; the Play Store listing exists as a gated draft artefact; the app's
@@ -239,7 +242,7 @@ decide what to do next — and why."
 ### Test impact (corrects the spec's test-impact section)
 The spec recorded that no app test pins the changed framing strings. Four do:
 `tests/mobile/auth-screen.test.tsx:216`, `tests/mobile/owner-switch.test.tsx:147`,
-`tests/mobile/navigation.test.tsx:238` and `:275`. All four were updated.
+`tests/mobile/navigation.test.tsx:238` and `:276`. All four were updated.
 `tests/tooling/eas-config.test.ts:29` needed no change — `docs/verification/device-evidence.md`
 is a dated historical record and keeps its original text.
 
@@ -254,9 +257,14 @@ results and the served-body confirmation. No deployment id, date, verification r
 rollback reference is recorded here yet, because none exists.
 
 ### Open item — `AGENTS.md` (protected path, NOT changed)
-`AGENTS.md` still lists Heat Coach, Today's Protocol, Cue Checks and weather as forbidden
-Phase 2+ features. The app ships all four. The canonical spec states that the Phase 1
-foundation "no longer defines the boundary of the intended product"
+`AGENTS.md:29` forbids "AI advice, deterministic evaluator, treatment due counters, Heat
+Coach, Today's Protocol, Routine Audit, weather, scanning/import, public community outcomes,
+purchases, subscriptions, advertising, or diagnosis". The app ships several of those: the
+deterministic evaluator and Heat Coach (TL-05), treatment programmes with their due-status
+counters (TL-04..TL-06, I5.4, I5.5), the Today/protocol surface (TD-01..TD-04, HP-06),
+Routine Audit (RA-01..RA-06, Partial) and weather (WX-01..WX-06, Mixed). Cue Checks is
+**not** on that forbidden list, so it needs no amendment on that account. The canonical spec
+states that the Phase 1 foundation "no longer defines the boundary of the intended product"
 (`docs/superpowers/specs/2026-10-10-canonical-product-spec.md:24,28`). A scoped amendment
 needs explicit owner approval and is deliberately not part of this work. `AGENTS.md:29` is
 the paragraph to replace. The proposed text, recorded here for the owner to approve
