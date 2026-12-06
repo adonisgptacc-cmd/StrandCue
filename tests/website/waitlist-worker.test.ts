@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { WAITLIST_HONEYPOT_BODY } from '../../scripts/check-website.ts';
 import worker, { handleRequest, type WorkerEnv } from '../../website/src/index.ts';
 import { CONTENT_SECURITY_POLICY, securityHeaders } from '../../website/src/security-headers.ts';
 import type { WaitlistDatabase } from '../../website/src/waitlist.ts';
@@ -431,5 +432,30 @@ describe('website Worker responses', () => {
     expect(headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
     expect(headers.get('x-content-type-options')).toBe('nosniff');
     expect(headers.get('strict-transport-security')).toBe('max-age=86400');
+  });
+});
+
+describe('the live waitlist check body', () => {
+  it('stores nothing when the live checker posts its own body', async () => {
+    // The live check posts this exact body to the production Worker on every
+    // run, and it relies on the filled honeypot field to store nothing. If
+    // the honeypot field were renamed in the Worker and not in the checker,
+    // every live run would quietly write a row to the live database and no
+    // gate would notice. The body is imported from the checker, so the two
+    // cannot drift apart.
+    expect(new URLSearchParams(WAITLIST_HONEYPOT_BODY).get('company'),
+      'the live check body must fill the honeypot field').toBeTruthy();
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(WAITLIST_HONEYPOT_BODY, {
+        origin: 'null',
+        secFetchSite: 'same-origin',
+        secFetchMode: 'navigate',
+      }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(0);
   });
 });

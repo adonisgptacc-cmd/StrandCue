@@ -525,8 +525,8 @@ Each change is a deliberate update to a stated intent, not a relaxation to make 
 | `tests/website/site-content.test.ts:238` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
 | `scripts/check-website.ts:7` | `form-action 'none'` is a required directive | `form-action 'self'` |
 | `tests/website/site-security.test.ts:108` | The static referrer policy is `no-referrer` | The static referrer policy is `same-origin`, because `no-referrer` makes the browser send `Origin: null` on a form navigation and the origin gate then refuses the visitor's own form post (§7.3) |
-| `tests/website/waitlist-worker.test.ts:292` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
-| `scripts/check-website.ts:19` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
+| `tests/website/waitlist-worker.test.ts:389` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
+| `scripts/check-website.ts:41` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
 
 `scripts/check-website.ts:4` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live check.
 

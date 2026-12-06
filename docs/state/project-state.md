@@ -1043,16 +1043,74 @@ it. A request with **no** `Origin` header is still refused. The full table is in
   writer's untracked `scripts/verify-android-candidate.ts` and
   `tests/tooling/verify-android-candidate.test.ts`. None of them names a file this round
   touched.
-- `npm run check:website` against the live origin → **exit 1, seven checks on hold**, because
-  this change is not deployed yet:
-  - the six public-route checks report `Missing or invalid referrer-policy.`, because the
-    deployed site still sends `no-referrer` and the checker now pins `same-origin`;
-  - `/waitlist (null origin navigation)` reports `Expected HTTP 303 …; received 403.`,
-    because the deployed Worker still refuses a null origin;
-  - `/waitlist (null origin cross-site)` and `/waitlist (browser navigation)` are green —
-    production already refuses the cross-site null origin, and the browser route is unchanged.
+- `npm run check:website` against the live origin, **before the deploy** → **exit 1, seven
+  checks on hold**:
+  - the six public-route checks reported `Missing or invalid referrer-policy.`, because the
+    deployed site still sent `no-referrer` and the checker now pins `same-origin`;
+  - `/waitlist (null origin navigation)` reported `Expected HTTP 303 …; received 403.`,
+    because the deployed Worker still refused a null origin;
+  - `/waitlist (null origin cross-site)` and `/waitlist (browser navigation)` were green —
+    production already refused the cross-site null origin, and the browser route was unchanged.
 
-  That RED run is the evidence that the new checks catch the defect. **The deployment id is
-  added to this section after the deploy.** This round deployed nothing and mutated no
-  Cloudflare resource; the deployment is the controller's.
+  That RED run was the evidence that the new checks catch the defect.
+- `npm run check:website` against the live origin, **after the deploy** → **exit 0, 9/9 PASS**:
+  `WEBSITE-PASS /waitlist (null origin navigation): HTTP 303`,
+  `WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403`, and the six public-route checks
+  pass because the deployed site now sends `referrer-policy: same-origin`. The live site was
+  also read directly: `referrer-policy: same-origin`, and the CSP is unchanged —
+  `default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src
+  'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'`.
+
+### The deploy of the null-origin fix
+
+- The controller deployed commit `203b191` to Worker `strandcue-website` on 6 December 2026 at
+  **15:05:47Z**, replacing version `7833b2e0-c92d-4f8c-b0c7-085bdeff403c` with
+  **`da10c77a-06d8-4466-9c64-cf151cdfad66`** at 100% of traffic. Read from
+  `npx wrangler deployments list --config website/wrangler.jsonc`.
+- The deployment was the controller's, not this workstream's: the workstream ran no command
+  that mutates a Cloudflare resource.
+
+### The review of the fix, and the first fix round (6 December 2026)
+
+The null-origin fix was reviewed as a whole-branch review and came back **PASS WITH MINOR
+FINDINGS — 0 Critical, 0 Important, 8 Minor**. An independent adversarial browser probe
+confirmed the gate: cross-origin forms, a 307-redirected form, a sandboxed iframe on another
+site and scripted header forgery all fail to produce `Origin: null` together with
+`Sec-Fetch-Site: same-origin` and `Sec-Fetch-Mode: navigate`. The set of clients that can
+write a row is unchanged, and the eight-row origin table has one real assertion per row.
+
+Seven of the eight findings were closed in one round. **The deployed payload did not change:
+`website/src/index.ts`, `website/src/security-headers.ts` and `website/public/_headers` are
+untouched by that round**, so that round changed no live behaviour.
+
+| Finding | How it was closed |
+|---|---|
+| Stale file:line pointers in the design spec | The §9.2 table now points at the real current lines: `tests/website/waitlist-worker.test.ts:389` and `scripts/check-website.ts:41` |
+| The plan contradicted this state log about which live checks are RED | The plan now records the measurement exactly: before the deploy only `/waitlist (null origin navigation)` was red, while `/waitlist (null origin cross-site)` was already green, because production refuses a null origin regardless of the fetch metadata — and it now also records the post-deploy result, 9/9 PASS |
+| The plan's code excerpt was not the code that shipped | The excerpt is synced with `website/src/index.ts` as it stands: `PRODUCTION_ORIGINS`, `LOCAL_ORIGINS`, `LOCAL_HOSTNAMES`, `isAllowedOrigin`, `isSameOriginNavigation` and the dedicated `isAcceptedOrigin` helper |
+| Duplicated request helper in the live checker | `requestNavigation` and `requestWaitlistPost` are collapsed into one `requestRaw(url, { method, headers, body })`, still on the raw `node:http`/`node:https` API and never `fetch` |
+| `hasLocation` was computed and discarded | The `303` the same-origin null-origin check expects must now also carry a `Location` header, exactly as the browser-navigation check requires of its own `303`; the destination is still never echoed |
+| Redundant `Buffer` import | The import is gone; `Buffer` is the Node global `@types/node` already declares, as `scripts/catalogue-compiler.ts` and `scripts/verify-android-internal-artifact.ts` already use it |
+| The live check's "never writes a row" guarantee was only indirectly pinned | `scripts/check-website.ts` exports `WAITLIST_HONEYPOT_BODY`, and a new test in `tests/website/waitlist-worker.test.ts` posts that exact body through the Worker and asserts the ordinary `303` to `/waitlist/thanks` with **no** row stored |
+
+The honeypot guarantee is now a real guard rather than a comment: the checker's own body was
+measured through the Worker — with the honeypot filled it answers `303` and stores **0**
+rows; the same body without `company=` answers `303` and stores **1** row. If the honeypot
+field were renamed in one place and not the other, the new test fails instead of every live
+run quietly writing a row to the live database.
+
+The eighth finding was left alone on purpose: the duplicate "refuses a request with no
+origin" row is brief-mandated. The reviewer's optional suggestion to add
+`Sec-Fetch-Dest: document` was **not** taken — it blocks no cross-site path the current rule
+does not already block, the site has no iframe-hosted form, and the gate is left exactly as
+it is.
+
+Gate status for the review round: `npm run lint` exit 0 with zero warnings; `npm run
+test:website` exit 0 with 146/146 PASS (145 before, plus the honeypot-body test); `npm run
+typecheck` exit 2 with the same 9 pre-existing errors in another writer's untracked files,
+none of them naming a file this round touched; `npm run check:website` against the live
+origin **exit 0, 9/9 PASS**, because the controller deployed the fix at 15:05:47Z while this
+round was being prepared — the brief for this round expected the gate to be RED, and it was
+not, because the deploy had already happened. Nothing was deployed by this round and no
+Cloudflare resource was mutated by it.
 

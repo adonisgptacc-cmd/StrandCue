@@ -1090,17 +1090,33 @@ export const defaultDependencies: WaitlistDependencies = {
  * something a browser produces on a POST, and a request without one is
  * refused; a `null` origin is a separate case, handled below.
  */
-const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
-  'https://strandcue.co.za',
-  'http://localhost:8787',
-  'http://127.0.0.1:8787',
-]);
+const PRODUCTION_ORIGINS: ReadonlySet<string> = new Set(['https://strandcue.co.za']);
 
 /**
  * The origin a browser sends when it cannot serialise the real one: the
  * literal string `null`, which is not the same thing as an absent header.
  */
 const NULL_ORIGIN = 'null';
+
+/**
+ * The origins a local development server may post from. They are accepted
+ * only when the request itself was served from a localhost address, so a page
+ * running on a local port can never write a row on the live site for an
+ * address whose owner never consented.
+ */
+const LOCAL_ORIGINS: ReadonlySet<string> = new Set([
+  'http://localhost:8787',
+  'http://127.0.0.1:8787',
+]);
+
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1']);
+
+function isAllowedOrigin(origin: string, requestUrl: URL): boolean {
+  if (PRODUCTION_ORIGINS.has(origin)) {
+    return true;
+  }
+  return LOCAL_ORIGINS.has(origin) && LOCAL_HOSTNAMES.has(requestUrl.hostname);
+}
 
 /**
  * Whether the browser's own fetch metadata proves that a request carrying
@@ -1110,12 +1126,39 @@ const NULL_ORIGIN = 'null';
  * script, form, iframe or redirect running in a browser can set them, and
  * the browser derives `Sec-Fetch-Site` from the real relationship between the
  * initiator's URL and the request URL. A request initiated by any other site
- * therefore always carries `cross-site` or `same-site`, never `same-origin`.
- * This is a CSRF control, not an authentication control.
+ * — including one from a sandboxed iframe on another site — therefore always
+ * carries `cross-site` or `same-site`, never `same-origin`. Only a
+ * navigation initiated by this site's own page produces `same-origin` and
+ * `navigate` together.
+ *
+ * This is a CSRF control, not an authentication control: it exists to stop a
+ * malicious page in a visitor's browser, which is the threat the origin gate
+ * exists for. A non-browser client could forge both headers, but such a
+ * client could equally send `Origin: https://strandcue.co.za`, which the
+ * gate has always accepted, so this is not a new exposure.
  */
 function isSameOriginNavigation(request: Request): boolean {
   return request.headers.get('Sec-Fetch-Site') === 'same-origin'
     && request.headers.get('Sec-Fetch-Mode') === 'navigate';
+}
+
+/**
+ * The origin gate. An allowed origin is accepted outright. A request with no
+ * `Origin` header is refused: a browser always sends one on a POST. An
+ * origin that is present but wrong is refused and is never rescued by the
+ * fetch metadata. Only the literal `null` origin — the value a browser sends
+ * when it cannot serialise the real one — may be admitted, and only when the
+ * browser itself states that the request was a same-origin navigation.
+ */
+function isAcceptedOrigin(request: Request, requestUrl: URL): boolean {
+  const origin = request.headers.get('Origin');
+  if (origin === null) {
+    return false;
+  }
+  if (isAllowedOrigin(origin, requestUrl)) {
+    return true;
+  }
+  return origin === NULL_ORIGIN && isSameOriginNavigation(request);
 }
 
 const MAX_BODY_LENGTH = 4096;
@@ -1138,10 +1181,9 @@ async function handleSignup(
   request: Request,
   env: WorkerEnv,
   dependencies: WaitlistDependencies,
+  requestUrl: URL,
 ): Promise<Response> {
-  const origin = request.headers.get('Origin');
-  if (!origin || !(ALLOWED_ORIGINS.has(origin)
-    || (origin === NULL_ORIGIN && isSameOriginNavigation(request)))) {
+  if (!isAcceptedOrigin(request, requestUrl)) {
     return renderWaitlistPage('forbidden');
   }
   const contentType = request.headers.get('Content-Type') ?? '';
@@ -1186,7 +1228,8 @@ export async function handleRequest(
   env: WorkerEnv,
   dependencies: WaitlistDependencies = defaultDependencies,
 ): Promise<Response> {
-  const path = normalisePath(new URL(request.url).pathname);
+  const requestUrl = new URL(request.url);
+  const path = normalisePath(requestUrl.pathname);
   if (path === '/waitlist') {
     if (request.method === 'GET' || request.method === 'HEAD') {
       return redirectTo('/#waitlist');
@@ -1194,7 +1237,7 @@ export async function handleRequest(
     if (request.method !== 'POST') {
       return renderWaitlistPage('method');
     }
-    return handleSignup(request, env, dependencies);
+    return handleSignup(request, env, dependencies, requestUrl);
   }
   if (path === '/waitlist/thanks') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -2028,12 +2071,34 @@ two live checks: a `POST /waitlist` with `Origin: null` and a same-origin
 navigation, which must answer `303`, and the same request with
 `Sec-Fetch-Site: cross-site`, which must answer `403`. Both post a body with
 the honeypot field filled, so the Worker stores nothing and the check never
-writes a row to the live database. The CLI now prints the total: nine checks.
+writes a row to the live database. That body is exported from
+`scripts/check-website.ts` as `WAITLIST_HONEYPOT_BODY` and posted through the
+Worker in a test, so the checker and the Worker cannot drift apart on the
+honeypot field name: if they did, that test would fail instead of every live
+run quietly writing a row to the live database. The CLI now prints the total:
+nine checks.
 
-**Before the deploy, the two new live checks are RED against the live origin**,
-because the production Worker still refuses a null origin. That is the correct
-behaviour for a guard that catches a defect, and it is the evidence that the
-check works. They turn green when the change is deployed.
+**Before the deploy, the live gate was RED with seven checks on hold, and only one of the two
+new checks was among them.** Measured against live production before the deploy:
+
+- `/waitlist (null origin navigation)` was **RED** — it answered `403` instead of `303`,
+  because the deployed Worker still refused a null origin. This was the check catching the
+  defect.
+- `/waitlist (null origin cross-site)` was **already green** — it answered `403`, because
+  production refuses a null origin regardless of the fetch metadata. It guards against a
+  future regression, not against the defect of the day.
+- The six public-route checks were also **RED**, because the deployed site still sent
+  `referrer-policy: no-referrer` while the checker now pins `same-origin`.
+- `/waitlist (browser navigation)` stayed green.
+
+**After the deploy, the live gate is GREEN: exit 0, 9/9 PASS.** The controller deployed the
+fix to Worker `strandcue-website` on 6 December 2026 at 15:05:47Z as version
+`da10c77a-06d8-4466-9c64-cf151cdfad66`, and the live site now sends
+`referrer-policy: same-origin` with the CSP unchanged. The live gate reads
+`WEBSITE-PASS /waitlist (null origin navigation): HTTP 303` and
+`WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403`.
+
+`docs/state/project-state.md` records the same measurements.
 
 ---
 

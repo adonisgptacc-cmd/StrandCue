@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { Buffer } from 'node:buffer';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 
@@ -20,12 +19,19 @@ const waitlistNavigationLabel = '/waitlist (browser navigation)';
 const waitlistNullOriginLabel = '/waitlist (null origin navigation)';
 const waitlistCrossSiteLabel = '/waitlist (null origin cross-site)';
 /**
- * A signup body with the honeypot field filled. The Worker answers it with
- * the ordinary success redirect and stores nothing, so a live check that
- * posts it never writes a row to the waitlist database. The body is never
- * echoed into the output.
+ * The body the live null-origin check posts. The honeypot field is filled,
+ * so the Worker answers it with the ordinary success redirect and stores
+ * nothing: a live check that posts it never writes a row to the waitlist
+ * database. The body is never echoed into the output.
+ *
+ * It is exported so a test can post this exact body through the Worker and
+ * prove that it stores nothing. The checker and the Worker can therefore not
+ * drift apart on the honeypot field name: if the field were renamed in one
+ * place and not the other, that test would fail instead of every live run
+ * quietly writing a row to the live database.
  */
-const waitlistHoneypotBody = 'email=honeypot-check%40example.invalid&source=other&consent_email=yes&company=strandcue-check';
+export const WAITLIST_HONEYPOT_BODY =
+  'email=honeypot-check%40example.invalid&source=other&consent_email=yes&company=strandcue-check';
 const requiredDirectives = [
   "default-src 'self'", "script-src 'none'", "style-src 'self'", "img-src 'self'",
   "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
@@ -120,17 +126,30 @@ export async function checkWebsite(origin: string): Promise<readonly WebsiteChec
   return Object.freeze(await Promise.all(checks.map((route, index) => checkRoute(url, route, index < routes.length))));
 }
 
-interface NavigationResponse {
+interface RawResponse {
   readonly status: number;
   readonly hasLocation: boolean;
 }
 
+interface RawRequestOptions {
+  readonly method: string;
+  readonly headers: Record<string, string>;
+  readonly body?: string;
+}
+
 /**
- * A single GET that carries exactly the headers given and never follows a
+ * A single request that carries exactly the headers given and never follows a
  * redirect. The body is drained and only the status and the presence of a
- * Location header are kept, so no redirect destination is ever echoed.
+ * Location header are kept, so neither a submitted body nor a redirect
+ * destination is ever echoed.
+ *
+ * The raw Node request API is used rather than `fetch` because `fetch` cannot
+ * express a browser navigation: `Sec-` is a forbidden header name in the
+ * fetch specification, and undici replaces `Sec-Fetch-Mode` with its own
+ * value, so the header never reaches the origin. The raw request also never
+ * follows a redirect, so the Worker's own 303 is observed as it was sent.
  */
-function requestNavigation(url: URL, headers: Record<string, string>): Promise<NavigationResponse> {
+function requestRaw(url: URL, options: RawRequestOptions): Promise<RawResponse> {
   return new Promise((resolve, reject) => {
     const onResponse = (response: IncomingMessage) => {
       const status = response.statusCode ?? 0;
@@ -139,13 +158,16 @@ function requestNavigation(url: URL, headers: Record<string, string>): Promise<N
       response.on('end', () => { resolve({ status, hasLocation }); });
       response.on('error', reject);
     };
-    const options = { method: 'GET', headers, timeout: 10_000 };
+    const headers = options.body === undefined
+      ? options.headers
+      : { ...options.headers, 'Content-Length': Buffer.byteLength(options.body) };
+    const requestOptions = { method: options.method, headers, timeout: 10_000 };
     const request = url.protocol === 'https:'
-      ? httpsRequest(url, options, onResponse)
-      : httpRequest(url, options, onResponse);
+      ? httpsRequest(url, requestOptions, onResponse)
+      : httpRequest(url, requestOptions, onResponse);
     request.on('timeout', () => { request.destroy(new Error('timeout')); });
     request.on('error', reject);
-    request.end();
+    request.end(options.body);
   });
 }
 
@@ -170,9 +192,12 @@ function requestNavigation(url: URL, headers: Record<string, string>): Promise<N
  */
 export async function checkWaitlistNavigation(origin: string): Promise<WebsiteCheckResult> {
   const url = validateOrigin(origin);
-  let response: NavigationResponse;
+  let response: RawResponse;
   try {
-    response = await requestNavigation(new URL(waitlistNavigationPath, url), { 'Sec-Fetch-Mode': 'navigate' });
+    response = await requestRaw(new URL(waitlistNavigationPath, url), {
+      method: 'GET',
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
   } catch {
     // Request errors may contain redirect destinations or query strings. Never echo them.
     return result(waitlistNavigationLabel, null, ['Request failed (network, redirect, or timeout).']);
@@ -198,39 +223,10 @@ export async function checkWaitlistNavigation(origin: string): Promise<WebsiteCh
 }
 
 /**
- * A single POST that carries exactly the headers and body given and never
- * follows a redirect. The body is drained and only the status and the
- * presence of a Location header are kept, so neither the body nor a redirect
- * destination is ever echoed.
- *
- * The raw Node request API is used for the same reason as the navigation
- * check: `fetch` cannot express a browser navigation, because `Sec-` is a
- * forbidden header name in the fetch specification and undici replaces
- * `Sec-Fetch-Mode` with its own value.
+ * One live POST, answered against the expectation. A `303` must also carry a
+ * `Location` header, exactly as the browser-navigation check requires of its
+ * own `303`; the destination itself is never echoed.
  */
-function requestWaitlistPost(url: URL, headers: Record<string, string>, body: string): Promise<NavigationResponse> {
-  return new Promise((resolve, reject) => {
-    const onResponse = (response: IncomingMessage) => {
-      const status = response.statusCode ?? 0;
-      const hasLocation = response.headers.location !== undefined;
-      response.resume();
-      response.on('end', () => { resolve({ status, hasLocation }); });
-      response.on('error', reject);
-    };
-    const options = {
-      method: 'POST',
-      headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
-      timeout: 10_000,
-    };
-    const request = url.protocol === 'https:'
-      ? httpsRequest(url, options, onResponse)
-      : httpRequest(url, options, onResponse);
-    request.on('timeout', () => { request.destroy(new Error('timeout')); });
-    request.on('error', reject);
-    request.end(body);
-  });
-}
-
 async function waitlistPostResult(
   url: URL,
   headers: Record<string, string>,
@@ -239,10 +235,19 @@ async function waitlistPostResult(
   expectation: string,
 ): Promise<WebsiteCheckResult> {
   try {
-    const response = await requestWaitlistPost(url, headers, waitlistHoneypotBody);
-    const errors = response.status === expectedStatus
-      ? []
-      : [`${expectation}; received ${response.status}.`];
+    const response = await requestRaw(url, {
+      method: 'POST',
+      headers,
+      body: WAITLIST_HONEYPOT_BODY,
+    });
+    const errors = [
+      ...(response.status !== expectedStatus
+        ? [`${expectation}; received ${response.status}.`]
+        : []),
+      ...(response.status === 303 && !response.hasLocation
+        ? ['The 303 response for a waitlist POST with a null origin carried no Location header.']
+        : []),
+    ];
     return result(label, response.status, errors);
   } catch {
     // Request errors may contain redirect destinations or query strings. Never echo them.
