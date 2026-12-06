@@ -379,7 +379,7 @@ Both of those checks are write-free. The POST fills the honeypot field, so the W
 
 ### 7.4 What is deliberately not added
 
-- **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:182-183`) permits only `/…`, `#…`, `mailto:support@strandcue.co.za…` and `https://strandcue.co.za/…`. The privacy notice names the Information Regulator in text without linking to it, so the allowlist does not need widening. Adding a regulator link later is a deliberate change with its own review.
+- **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:186`) permits only `/…`, `#…`, `https://strandcue.co.za/…` and a `mailto:` to one of the three published addresses — `support@`, `privacy@` or `security@` at `strandcue.co.za`, with the address ending either at the end of the string or at its `?` boundary, so a subject parameter is permitted. The privacy notice names the Information Regulator in text without linking to it, so the allowlist needs no widening for it: adding a regulator link later is a deliberate change with its own review.
 - **No rate limiting.** Deferred, with a stated trigger: the first junk signups. The honeypot and the `UNIQUE` constraint are the controls that are actually justified by evidence so far.
 - **No CAPTCHA or challenge.** It would add a third-party script, and the site ships none.
 - **No analytics, no cookies, no third-party script.** Unchanged. The waitlist form is the only new thing on the site and it adds none of these.

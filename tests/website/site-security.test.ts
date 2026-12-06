@@ -210,14 +210,20 @@ function siteFiles(directory: string): string[] {
 }
 
 /**
- * A mailto link's visible text must be the address it points at. A swapped
- * display with a stale href clicks silently to the old address, so the two
- * are asserted together.
+ * A mailto link whose visible text is an address must point at that address.
+ * A swapped display with a stale href clicks silently to the old address, so
+ * the two are asserted together. A href that carries a query parameter is
+ * compared on its address, the part before the `?`, and a link whose visible
+ * text is a label rather than an address is not compared at all.
  */
 function expectVisibleTextMatchesHref(html: string): void {
-  for (const match of html.matchAll(/<a[^>]*href="(mailto:[^"?]+)"[^>]*>([^<]*)<\/a>/g)) {
-    expect(match[2], `the visible text of ${match[1]} must be the address itself`)
-      .toBe(match[1].replace('mailto:', ''));
+  for (const match of html.matchAll(/<a[^>]*href="(mailto:[^"]+)"[^>]*>([^<]*)<\/a>/g)) {
+    const href = match[1];
+    const visibleText = match[2].trim();
+    if (/^[^@\s]+@[^@\s]+$/.test(visibleText)) {
+      expect(visibleText, `the visible text of ${href} must be the address it points at`)
+        .toBe(href.replace(/^mailto:/, '').split('?')[0]);
+    }
   }
 }
 
@@ -289,6 +295,22 @@ describe('the published contact addresses', () => {
           .not.toContain(`${localPart}@strandcue.co.za`);
       }
     }
+  });
+
+  it('rejects a mailto whose visible text is a different address, with or without a query parameter', () => {
+    // A label is not an address, so there is nothing to compare: the
+    // delete-account button must keep passing.
+    expect(() => expectVisibleTextMatchesHref(
+      '<a href="mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request">Email an account deletion request</a>',
+    )).not.toThrow();
+    expect(() => expectVisibleTextMatchesHref(
+      '<a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>',
+    )).not.toThrow();
+    // A swapped display on a href that carries a query parameter is the
+    // failure the guard exists to catch.
+    expect(() => expectVisibleTextMatchesHref(
+      '<a href="mailto:privacy@strandcue.co.za?subject=Data%20request">support@strandcue.co.za</a>',
+    )).toThrow(/must be the address/);
   });
 
   it('routes a data-subject request to the privacy address and everything else to support', () => {

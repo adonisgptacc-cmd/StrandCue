@@ -165,11 +165,12 @@ assertion at `tests/website/site-content.test.ts:287` must still pass.
 - `docs/superpowers/plans/2026-12-06-strandcue-published-contacts.md` — this plan; mark
   each step done as you complete it.
 
-### Step 7 — Correct the retained live signup — DONE (closed in the round-3 re-review commit)
+### Step 7 — Correct the retained live signup — DONE (closed in the round-3 re-review commit `a786bef`)
 
 **Two records currently state that the live waitlist list is empty. That is false.**
-The live table holds one row: id 22, `the member's address (not named in this repository)`, source `instagram`,
-consent recorded, created `2026-12-06T15:32:25.257Z`. The owner has confirmed it is a
+The live table holds one row: id 22, the member's address — which this repository
+does not name — source `instagram`, consent recorded, created
+`2026-12-06T15:32:25.257Z`. The owner has confirmed it is a
 **genuine member's signup, to be kept**.
 
 - `docs/state/project-state.md:734` and `.assistant/audits/waitlist-2026-12-06.md:8` —

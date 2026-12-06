@@ -787,13 +787,13 @@ exists to send it.
   `npx`, which leaves `package.json` and `package-lock.json` untouched. The pin was left alone
   deliberately: it is a dependency decision, and the lockfile is contended by another writer.
   Deploys are unaffected — they do not start the local runtime.
-- **Publishing more mailboxes** — the site publishes exactly one address,
-  `support@strandcue.co.za`, on every route, and that is what the approved design specifies.
-  The unused mailboxes (`hello@`, `privacy@`, `security@`, `accounts@`, `marketing@`,
-  `noreply@`, `alerts@`) were audited on 6 December 2026 and appear nowhere on the site. Any
-  move to publish them is new work, not a copy edit: the link allowlist in
-  `tests/website/site-security.test.ts:150` and `tests/website/waitlist-worker.test.ts:267`
-  permits only `mailto:support@strandcue.co.za` on purpose.
+- **Publishing more mailboxes** — **decided on 6 December 2026**: the site publishes three
+  addresses — `support@strandcue.co.za` on every route, plus `privacy@strandcue.co.za` and
+  `security@strandcue.co.za` — and the link allowlist in
+  `tests/website/site-security.test.ts:186` and `tests/website/waitlist-worker.test.ts:424`
+  permits exactly those three on purpose. The five remaining mailboxes (`hello@`, `accounts@`,
+  `marketing@`, `noreply@`, `alerts@`) were audited on 6 December 2026, stay unpublished and
+  appear nowhere on the site. Publishing them is new work, not a copy edit.
 
 ## Gate status at the end of this round
 
@@ -1209,11 +1209,10 @@ accident.
 ### The second Important finding is out of scope
 
 The review's second Important finding concerns the live waitlist table and the retention
-decision on it. **This round does not touch it: no row was deleted, no D1 write was run, and
-nothing in this section asserts whether the live list is empty.** The owner has been asked
-about the row in question and the retention decision is now made: the owner confirmed the
-row is a genuine member's signup and is to be kept. The records' wording about the list's
-contents is corrected in this round.
+decision on it. **This round does not touch it: no row was deleted and no D1 write was run.**
+The owner has been asked about the row in question and the retention decision is now made: the
+owner confirmed the row is a genuine member's signup and is to be kept. The records' wording
+about the list's contents is corrected in this round.
 
 ### Gate status for this round
 
@@ -1267,7 +1266,10 @@ address and did not change.
 It permits exactly three mailto addresses — `support@`, `privacy@`, `security@` — and keeps the
 site-relative, fragment and `https://strandcue.co.za/…` entries it always had. Both former
 copies of the regex (`tests/website/site-security.test.ts` and
-`tests/website/waitlist-worker.test.ts`) now call it, so the two cannot drift apart. The five
+`tests/website/waitlist-worker.test.ts`) now call it, so the two cannot drift apart. Because
+the Worker's pages share that allowlist, they accept the site's own `https://strandcue.co.za/…`
+links as well as the static pages do — a small widening the published-contacts plan required,
+which the older inline Worker regex did not allow. The five
 unpublished addresses on the same domain, a foreign domain, a lookalike domain and a
 non-mailto scheme are all still refused.
 
@@ -1275,7 +1277,10 @@ non-mailto scheme are all still refused.
 
 Every address change changed the **visible text and the `mailto:` href together**. A swapped
 display with a stale href clicks silently to the old address, so a site-wide assertion now
-compares every published address with the text shown for it.
+compares every mailto link whose visible text is an address with the address in its own href,
+including a href that carries a query parameter such as `?subject=`. A link whose visible text
+is a label rather than an address — the delete-account button — is not compared, because there
+is no address in the text to compare.
 
 The changed files are `website/public/privacy/index.html`,
 `website/public/support/index.html`, `website/public/delete-account/index.html`,
