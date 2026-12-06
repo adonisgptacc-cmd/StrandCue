@@ -22,10 +22,21 @@ export const defaultDependencies: WaitlistDependencies = {
 };
 
 /**
- * The only origins a signup may come from. A browser always sends `Origin`
- * on a POST, so a request without one is not from this site.
+ * The only origins a signup may come from.
+ *
+ * A browser sends an `Origin` header on a form POST, but under a referrer
+ * policy of `no-referrer` it cannot serialise the origin and sends the
+ * literal string `null` instead. An absent `Origin` header is therefore not
+ * something a browser produces on a POST, and a request without one is
+ * refused; a `null` origin is a separate case, handled below.
  */
 const PRODUCTION_ORIGINS: ReadonlySet<string> = new Set(['https://strandcue.co.za']);
+
+/**
+ * The origin a browser sends when it cannot serialise the real one: the
+ * literal string `null`, which is not the same thing as an absent header.
+ */
+const NULL_ORIGIN = 'null';
 
 /**
  * The origins a local development server may post from. They are accepted
@@ -45,6 +56,49 @@ function isAllowedOrigin(origin: string, requestUrl: URL): boolean {
     return true;
   }
   return LOCAL_ORIGINS.has(origin) && LOCAL_HOSTNAMES.has(requestUrl.hostname);
+}
+
+/**
+ * Whether the browser's own fetch metadata proves that a request carrying
+ * `Origin: null` was initiated by this site's own page.
+ *
+ * `Sec-Fetch-Site` and `Sec-Fetch-Mode` are forbidden header names: no
+ * script, form, iframe or redirect running in a browser can set them, and
+ * the browser derives `Sec-Fetch-Site` from the real relationship between the
+ * initiator's URL and the request URL. A request initiated by any other site
+ * — including one from a sandboxed iframe on another site — therefore always
+ * carries `cross-site` or `same-site`, never `same-origin`. Only a
+ * navigation initiated by this site's own page produces `same-origin` and
+ * `navigate` together.
+ *
+ * This is a CSRF control, not an authentication control: it exists to stop a
+ * malicious page in a visitor's browser, which is the threat the origin gate
+ * exists for. A non-browser client could forge both headers, but such a
+ * client could equally send `Origin: https://strandcue.co.za`, which the
+ * gate has always accepted, so this is not a new exposure.
+ */
+function isSameOriginNavigation(request: Request): boolean {
+  return request.headers.get('Sec-Fetch-Site') === 'same-origin'
+    && request.headers.get('Sec-Fetch-Mode') === 'navigate';
+}
+
+/**
+ * The origin gate. An allowed origin is accepted outright. A request with no
+ * `Origin` header is refused: a browser always sends one on a POST. An
+ * origin that is present but wrong is refused and is never rescued by the
+ * fetch metadata. Only the literal `null` origin — the value a browser sends
+ * when it cannot serialise the real one — may be admitted, and only when the
+ * browser itself states that the request was a same-origin navigation.
+ */
+function isAcceptedOrigin(request: Request, requestUrl: URL): boolean {
+  const origin = request.headers.get('Origin');
+  if (origin === null) {
+    return false;
+  }
+  if (isAllowedOrigin(origin, requestUrl)) {
+    return true;
+  }
+  return origin === NULL_ORIGIN && isSameOriginNavigation(request);
 }
 
 const MAX_BODY_LENGTH = 4096;
@@ -69,8 +123,7 @@ async function handleSignup(
   dependencies: WaitlistDependencies,
   requestUrl: URL,
 ): Promise<Response> {
-  const origin = request.headers.get('Origin');
-  if (!origin || !isAllowedOrigin(origin, requestUrl)) {
+  if (!isAcceptedOrigin(request, requestUrl)) {
     return renderWaitlistPage('forbidden');
   }
   const contentType = request.headers.get('Content-Type') ?? '';

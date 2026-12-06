@@ -615,12 +615,16 @@ function postRequest(body: string, options: {
   origin?: string | null;
   contentType?: string;
   contentLength?: string;
+  secFetchSite?: string;
+  secFetchMode?: string;
 } = {}) {
   const headers = new Headers();
   const origin = options.origin === undefined ? ORIGIN : options.origin;
   if (origin !== null) headers.set('Origin', origin);
   headers.set('Content-Type', options.contentType ?? 'application/x-www-form-urlencoded');
   if (options.contentLength) headers.set('Content-Length', options.contentLength);
+  if (options.secFetchSite) headers.set('Sec-Fetch-Site', options.secFetchSite);
+  if (options.secFetchMode) headers.set('Sec-Fetch-Mode', options.secFetchMode);
   return new Request('https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
 }
 
@@ -798,7 +802,7 @@ describe('website Worker responses', () => {
       expect(response.status).toBe(page.status);
       expect(response.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
       expect(response.headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=(), payment=()');
       expect(response.headers.get('x-frame-options')).toBe('DENY');
       expect(response.headers.get('strict-transport-security')).toBe('max-age=86400');
@@ -868,7 +872,7 @@ export const CONTENT_SECURITY_POLICY =
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
   'content-security-policy': CONTENT_SECURITY_POLICY,
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
+  'referrer-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'x-frame-options': 'DENY',
   'strict-transport-security': 'max-age=86400',
@@ -1078,14 +1082,41 @@ export const defaultDependencies: WaitlistDependencies = {
 };
 
 /**
- * The only origins a signup may come from. A browser always sends `Origin`
- * on a POST, so a request without one is not from this site.
+ * The only origins a signup may come from.
+ *
+ * A browser sends an `Origin` header on a form POST, but under a referrer
+ * policy of `no-referrer` it cannot serialise the origin and sends the
+ * literal string `null` instead. An absent `Origin` header is therefore not
+ * something a browser produces on a POST, and a request without one is
+ * refused; a `null` origin is a separate case, handled below.
  */
 const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
   'https://strandcue.co.za',
   'http://localhost:8787',
   'http://127.0.0.1:8787',
 ]);
+
+/**
+ * The origin a browser sends when it cannot serialise the real one: the
+ * literal string `null`, which is not the same thing as an absent header.
+ */
+const NULL_ORIGIN = 'null';
+
+/**
+ * Whether the browser's own fetch metadata proves that a request carrying
+ * `Origin: null` was initiated by this site's own page.
+ *
+ * `Sec-Fetch-Site` and `Sec-Fetch-Mode` are forbidden header names: no
+ * script, form, iframe or redirect running in a browser can set them, and
+ * the browser derives `Sec-Fetch-Site` from the real relationship between the
+ * initiator's URL and the request URL. A request initiated by any other site
+ * therefore always carries `cross-site` or `same-site`, never `same-origin`.
+ * This is a CSRF control, not an authentication control.
+ */
+function isSameOriginNavigation(request: Request): boolean {
+  return request.headers.get('Sec-Fetch-Site') === 'same-origin'
+    && request.headers.get('Sec-Fetch-Mode') === 'navigate';
+}
 
 const MAX_BODY_LENGTH = 4096;
 
@@ -1109,7 +1140,8 @@ async function handleSignup(
   dependencies: WaitlistDependencies,
 ): Promise<Response> {
   const origin = request.headers.get('Origin');
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+  if (!origin || !(ALLOWED_ORIGINS.has(origin)
+    || (origin === NULL_ORIGIN && isSameOriginNavigation(request)))) {
     return renderWaitlistPage('forbidden');
   }
   const contentType = request.headers.get('Content-Type') ?? '';
@@ -1941,6 +1973,67 @@ git status --porcelain
 ```
 
 Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code. `git status` shows only the other writer's three modified files.
+
+---
+
+## Correction — the null-origin defect and the referrer policy (6 December 2026)
+
+**The symptom.** The waitlist form on `https://strandcue.co.za` was broken for
+every real visitor: the Worker answered `403` — *"This request was not
+accepted."* — to every submission from the site.
+
+**The root cause.** The site sent `Referrer-Policy: no-referrer` on every
+response, in `website/public/_headers` and in `website/src/security-headers.ts`.
+Per MDN's `Referrer-Policy` → "Effect on the `Origin` header", a user agent
+sets the `Origin` header to the literal string `null` on a request that is not
+`GET`/`HEAD` and is not in `cors`/`websocket`/`webtransport` mode — that is, on
+an **HTML form navigation** — when the referrer policy is `no-referrer`. A form
+navigation from `https://strandcue.co.za` to `https://strandcue.co.za/waitlist`
+is same-origin, but the browser cannot serialise the origin under
+`no-referrer`, so it sent `Origin: null`, and the origin gate — which required
+`Origin` to be exactly `https://strandcue.co.za` — refused it.
+
+**The evidence.** A real Chromium (153) POSTing the live form sent
+`origin: null`, `sec-fetch-site: same-origin`, `sec-fetch-mode: navigate`,
+`sec-fetch-dest: document`, `sec-fetch-user: ?1`. Cloudflare's edge log
+(`wrangler tail`) shows the Worker receiving exactly that and answering `403`
+from the origin gate. A local probe serving the same form under five referrer
+policies sent the real origin under every policy except `no-referrer`. MDN
+records the same null-`Origin` behaviour in Firefox and Safari, so the defect
+was in every browser, not only Chromium. `www.strandcue.co.za` does not
+resolve, so the apex host is the only host.
+
+**The fix.** Two parts.
+
+1. `Referrer-Policy` changes from `no-referrer` to `same-origin`, in
+   `website/public/_headers`, in `website/src/security-headers.ts`, and in
+   every pinned expectation: `tests/website/site-security.test.ts`,
+   `tests/website/waitlist-worker.test.ts` and `scripts/check-website.ts`.
+   Under `same-origin` the browser sends the real origin for a same-origin
+   request and `Origin: null` for a cross-origin one, so the cross-site
+   refusal is unchanged. The site loads no third-party resources at all
+   (`script-src 'none'`, `connect-src 'none'`, `img-src 'self'`), so the
+   `Referer` of the form post goes to this origin and nowhere else, and it
+   never carries the submitted email address. The CSP string is unchanged and
+   byte-identical in all four pinned places.
+2. The origin gate treats an `Origin` whose value is exactly the string
+   `null` as "no usable origin" and admits it only when the browser also
+   states `Sec-Fetch-Site: same-origin` and `Sec-Fetch-Mode: navigate`. A
+   present but wrong origin is never rescued by those headers, and an absent
+   `Origin` is still refused.
+
+**The guards.** `tests/website/waitlist-worker.test.ts` carries one test per
+row of the table in the design spec (§7.3). `scripts/check-website.ts` gained
+two live checks: a `POST /waitlist` with `Origin: null` and a same-origin
+navigation, which must answer `303`, and the same request with
+`Sec-Fetch-Site: cross-site`, which must answer `403`. Both post a body with
+the honeypot field filled, so the Worker stores nothing and the check never
+writes a row to the live database. The CLI now prints the total: nine checks.
+
+**Before the deploy, the two new live checks are RED against the live origin**,
+because the production Worker still refuses a null origin. That is the correct
+behaviour for a guard that catches a defect, and it is the evidence that the
+check works. They turn green when the change is deployed.
 
 ---
 

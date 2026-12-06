@@ -258,7 +258,9 @@ Rules the new styles must keep:
 
 `POST /waitlist` with `Content-Type: application/x-www-form-urlencoded`. The method routing in §3.2 runs before these gates: a `GET` on `/waitlist` is redirected to the form and never reaches them. The gates then run in this order, and each one stops the request before the next:
 
-1. **Origin.** The `Origin` header must be `https://strandcue.co.za`, or `http://localhost:8787` / `http://127.0.0.1:8787` for local development. A missing or foreign origin is `403`. Browsers always send `Origin` on a POST; a request without one is not from this site. The CSP's `form-action 'self'` already stops a browser from submitting the form off-origin (§7.1); this check is the second line, and it also covers non-browser clients.
+1. **Origin.** The `Origin` header must be `https://strandcue.co.za`, or `http://localhost:8787` / `http://127.0.0.1:8787` for local development. A missing or foreign origin is `403`. The CSP's `form-action 'self'` already stops a browser from submitting the form off-origin (§7.1); this check is the second line, and it also covers non-browser clients.
+
+   **The null origin.** A browser always sends an `Origin` header on a POST, but under a referrer policy of `no-referrer` it cannot serialise the origin and sends the literal string `null` instead. `null` is therefore a value the gate has to handle, and it must never be confused with an absent header or with a wrong origin. A request with **no** `Origin` header is refused, because a browser does not produce that on a POST. A request whose `Origin` is exactly `null` is admitted **only** when the browser also states `Sec-Fetch-Site: same-origin` **and** `Sec-Fetch-Mode: navigate` (§7.3). An origin that is present but wrong is refused outright, and the fetch metadata never rescues it.
 2. **Method.** Anything other than `POST` on `/waitlist` is `405`.
 3. **Content type.** Anything other than `application/x-www-form-urlencoded` is `415`.
 4. **Body size.** A `Content-Length` above 4096 bytes, or a body that turns out longer once read, is `413`.
@@ -305,6 +307,7 @@ A storage failure is not a duplicate. The insert is not caught and mapped to "al
 | Email missing or malformed | `400` | Error page: *"That email address does not look right. Check it and try again."* |
 | Consent not given | `400` | Error page: *"Please tick the box to confirm you want us to email you."* |
 | Foreign or missing origin | `403` | Error page: *"This request was not accepted."* |
+| Null origin without a same-origin navigation | `403` | Error page: *"This request was not accepted."* |
 | Wrong method | `405` | Error page: *"That request is not supported here."* |
 | Wrong content type | `415` | Error page: *"That request is not supported here."* |
 | Body too large | `413` | Error page: *"That request was too large."* |
@@ -335,7 +338,7 @@ default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect
 ```
 content-security-policy: default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'
 x-content-type-options: nosniff
-referrer-policy: no-referrer
+referrer-policy: same-origin
 permissions-policy: camera=(), microphone=(), geolocation=(), payment=()
 x-frame-options: DENY
 strict-transport-security: max-age=86400
@@ -345,7 +348,32 @@ strict-transport-security: max-age=86400
 
 The CSP string lives in one place, `website/src/security-headers.ts`, and a test asserts it is byte-identical to the `form-action 'self'` policy in `website/public/_headers`. If either side changes alone, the test fails. This duplication is deliberate: the assets server cannot be asked for its headers at runtime, and a silent divergence would leave the confirmation page with a weaker policy than the rest of the site.
 
-### 7.3 What is deliberately not added
+### 7.3 The referrer policy and the null origin
+
+**The site sends `Referrer-Policy: same-origin`.** It shipped as `no-referrer`, and that value broke the form for every real visitor. Per MDN's `Referrer-Policy` → "Effect on the `Origin` header", a user agent sets the `Origin` header to the literal string `null` on a request that is not `GET`/`HEAD` and is not in `cors`/`websocket`/`webtransport` mode — that is, on an **HTML form navigation** — when the referrer policy is `no-referrer`. A form navigation from `https://strandcue.co.za` to `https://strandcue.co.za/waitlist` is same-origin, but the browser cannot serialise the origin under `no-referrer`, so it sent `Origin: null` and the origin gate refused it with `403`. MDN records the same behaviour in Firefox and Safari, so the form was broken in every browser.
+
+`same-origin` is the right value for this site, and it weakens nothing:
+
+- Under `same-origin` the browser sends the **real** origin for a same-origin request — the form POST arrives with `Origin: https://strandcue.co.za` — and sends `Origin: null` for a **cross-origin** request. A cross-site form post is still refused by the origin gate, exactly as before.
+- The site loads **no third-party resources at all** (`script-src 'none'`, `style-src 'self'`, `img-src 'self'`, `connect-src 'none'`), so under `same-origin` the `Referer` header goes to this origin and nowhere else. The referrer of the form POST is the public homepage URL; the submitted email address is never in it.
+- The CSP is unchanged. `script-src 'none'`, `connect-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` and `form-action 'self'` stay byte-identical, in `website/public/_headers`, in `website/src/security-headers.ts` and in both pinned test expectations.
+
+**The null-origin admission rule.** A request can still arrive with `Origin: null` — a privacy extension, a hardened browser, or any future change to the referrer policy. The gate therefore treats an `Origin` whose value is exactly the string `null` as "no usable origin", and admits such a request **only** when the browser also states `Sec-Fetch-Site: same-origin` **and** `Sec-Fetch-Mode: navigate`.
+
+`Sec-Fetch-Site` and `Sec-Fetch-Mode` are forbidden header names: no page script, form, iframe or redirect in a browser can set them. The browser derives `Sec-Fetch-Site` from the real relationship between the initiator's URL and the request URL, so a request initiated by any other site — including one from a sandboxed iframe on another site — always carries `cross-site` or `same-site`, never `same-origin`. This is a CSRF control, not an authentication control: it protects against a malicious page in a visitor's browser, which is the threat the origin gate exists for. A non-browser client could forge both headers, but such a client could already send `Origin: https://strandcue.co.za`, which the gate has always accepted, so this is not a new exposure.
+
+| Request | Result |
+|---|---|
+| `Origin: https://strandcue.co.za` | `303`, the row is stored |
+| `Origin: null` + `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: navigate` | `303`, the row is stored |
+| `Origin: null` + `Sec-Fetch-Site: cross-site` | `403`, nothing stored |
+| `Origin: null` + `Sec-Fetch-Site: same-site` | `403`, nothing stored |
+| `Origin: null` + `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: cors` | `403`, nothing stored |
+| `Origin: null` with no `Sec-Fetch-*` headers | `403`, nothing stored |
+| no `Origin` header at all | `403`, nothing stored |
+| `Origin: https://evil.test` + `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: navigate` | `403`, nothing stored |
+
+### 7.4 What is deliberately not added
 
 - **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:137-138`) permits only `/…`, `#…`, `mailto:support@strandcue.co.za…` and `https://strandcue.co.za/…`. The privacy notice names the Information Regulator in text without linking to it, so the allowlist does not need widening. Adding a regulator link later is a deliberate change with its own review.
 - **No rate limiting.** Deferred, with a stated trigger: the first junk signups. The honeypot and the `UNIQUE` constraint are the controls that are actually justified by evidence so far.
@@ -473,6 +501,13 @@ One layout, a fixed title and a fixed message per failure kind (§6.3). The same
 | 23 | The homepage and the privacy notice no longer claim the site has no contact forms |
 | 24 | The privacy notice contains the waitlist section and the approved retention rule |
 | 25 | The privacy notice makes no POPIA-compliance, guarantee, encryption or deletion-deadline claim |
+| 26 | `POST /waitlist` with `Origin: null` and `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: navigate` is `303` and stores the row |
+| 27 | `POST /waitlist` with `Origin: null` and `Sec-Fetch-Site: cross-site` is `403` and stores nothing |
+| 28 | `POST /waitlist` with `Origin: null` and `Sec-Fetch-Site: same-site` is `403` and stores nothing |
+| 29 | `POST /waitlist` with `Origin: null` and `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: cors` is `403` and stores nothing |
+| 30 | `POST /waitlist` with `Origin: null` and no `Sec-Fetch-*` headers is `403` and stores nothing |
+| 31 | `POST /waitlist` with no `Origin` header at all is `403` and stores nothing |
+| 32 | `POST /waitlist` with a foreign `Origin` and `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: navigate` is `403` and stores nothing — a wrong origin is never rescued by the fetch metadata |
 
 ### 9.2 Existing tests that change, and why
 
@@ -489,6 +524,9 @@ Each change is a deliberate update to a stated intent, not a relaxation to make 
 | `tests/website/site-content.test.ts:204` | Every non-home page carries the 8 October 2026 effective date | Each page carries **its own** effective date: 6 December 2026 on the privacy notice, 8 October 2026 on the other three. |
 | `tests/website/site-content.test.ts:238` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
 | `scripts/check-website.ts:7` | `form-action 'none'` is a required directive | `form-action 'self'` |
+| `tests/website/site-security.test.ts:108` | The static referrer policy is `no-referrer` | The static referrer policy is `same-origin`, because `no-referrer` makes the browser send `Origin: null` on a form navigation and the origin gate then refuses the visitor's own form post (§7.3) |
+| `tests/website/waitlist-worker.test.ts:292` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
+| `scripts/check-website.ts:19` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
 
 `scripts/check-website.ts:4` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live check.
 

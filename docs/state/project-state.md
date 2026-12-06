@@ -942,3 +942,117 @@ a negative rule, so the routing cannot silently regress in source either.
 - This round deployed nothing and mutated no Cloudflare resource; the deployment above
   was the controller's.
 
+## The null-origin defect, and the referrer-policy fix (6 December 2026)
+
+**The headline fact: the waitlist form was still broken for every real visitor after the
+routing fix above was deployed. The Worker was reached, and it refused the visitor's own
+submission with `403` — *"This request was not accepted."* This section records the second
+defect, its proven cause, the fix, and how it was verified.
+
+### The symptom
+
+Every real submission to `https://strandcue.co.za/waitlist` answered `403`. The Worker
+received the request, so the routing fix above held; the origin gate refused it.
+
+### The proven root cause
+
+The site sent `Referrer-Policy: no-referrer` on every response — in `website/public/_headers`
+for the assets server, and in `website/src/security-headers.ts` for the responses the Worker
+builds itself.
+
+Per MDN (`Referrer-Policy` → "Effect on the `Origin` header"), for a request that is not
+`GET`/`HEAD` and is not in `cors`/`websocket`/`webtransport` mode — that is, **an HTML form
+navigation** — the user agent sets the `Origin` header to the literal string `null` when the
+referrer policy is `no-referrer`. A form navigation from `https://strandcue.co.za` to
+`https://strandcue.co.za/waitlist` is same-origin, but the browser cannot serialise the
+origin under `no-referrer`, so it sends `Origin: null`. The origin gate required `Origin` to
+be exactly `https://strandcue.co.za`, so it refused the site's own form.
+
+### The evidence
+
+- A real Chromium (153) POSTing the live form sent `origin: null`, `sec-fetch-site:
+  same-origin`, `sec-fetch-mode: navigate`, `sec-fetch-dest: document`, `sec-fetch-user: ?1`.
+- Cloudflare's edge log (`wrangler tail`) confirms the Worker received exactly that —
+  `"origin": "null"`, `"sec-fetch-site": "same-origin"`, `"sec-fetch-mode": "navigate"` — and
+  answered `403` from the origin gate.
+- A local probe serving the same form under five referrer policies sent the real origin
+  under every policy except `no-referrer`, which produced `Origin: null`.
+- MDN records the same null-`Origin` behaviour for Firefox and Safari, so the form was
+  broken in every browser, not only Chromium.
+- `www.strandcue.co.za` does not resolve, so the apex host is the only host.
+
+### The fix
+
+**Part 1 — restore a real origin.** `Referrer-Policy` changes from `no-referrer` to
+`same-origin` in `website/public/_headers`, in `website/src/security-headers.ts`, and in
+every pinned expectation: `tests/website/site-security.test.ts`,
+`tests/website/waitlist-worker.test.ts` and `scripts/check-website.ts`.
+
+`same-origin` does not weaken anything:
+
+- Under `same-origin` the browser sends the **real** origin for a same-origin request, so the
+  form POST arrives with `Origin: https://strandcue.co.za`, and it sends `Origin: null` for a
+  **cross-origin** request. A cross-site form post is still refused by the origin gate,
+  exactly as before.
+- The site loads no third-party resources at all (`script-src 'none'`, `style-src 'self'`,
+  `img-src 'self'`, `connect-src 'none'`), so the `Referer` of the form POST goes to this
+  origin and nowhere else. It is the public homepage URL, and it never carries the submitted
+  email address.
+- The CSP is untouched: `script-src 'none'`, `connect-src 'none'`, `base-uri 'none'`,
+  `frame-ancestors 'none'` and `form-action 'self'` stay byte-identical in all four pinned
+  places.
+
+**Part 2 — admit a null origin only when the browser proves same-origin.** A request can
+still arrive with `Origin: null` (a privacy extension, a hardened browser, or any future
+change to the referrer policy), so the gate now treats an `Origin` whose value is exactly the
+string `null` as "no usable origin" and admits it **only** when the browser also states
+`Sec-Fetch-Site: same-origin` and `Sec-Fetch-Mode: navigate`.
+
+`Sec-Fetch-Site` and `Sec-Fetch-Mode` are forbidden header names: no page script, form,
+iframe or redirect in a browser can set them, and the browser derives `Sec-Fetch-Site` from
+the real relationship between the initiator's URL and the request URL. A request initiated by
+any other site — including one from a sandboxed iframe on another site — always carries
+`cross-site` or `same-site`, never `same-origin`. This is a CSRF control, not an
+authentication control: it protects against a malicious page in a visitor's browser, which is
+the threat the origin gate exists for. A non-browser client could forge both headers, but
+such a client could already send `Origin: https://strandcue.co.za`, which the gate has
+always accepted, so this is not a new exposure.
+
+A **present but wrong** origin is always refused, and the `Sec-Fetch-*` headers never rescue
+it. A request with **no** `Origin` header is still refused. The full table is in
+`docs/superpowers/specs/2026-12-06-strandcue-waitlist-design.md` §7.3.
+
+### The guards
+
+- `tests/website/waitlist-worker.test.ts` carries one test per row of that table — eight
+  tests in a new `website Worker null origin gate` block — and the `postRequest` helper now
+  accepts `secFetchSite` and `secFetchMode`.
+- `scripts/check-website.ts` gained two live checks: a `POST /waitlist` with `Origin: null`,
+  `Sec-Fetch-Site: same-origin` and `Sec-Fetch-Mode: navigate`, which must answer `303`, and
+  the same request with `Sec-Fetch-Site: cross-site`, which must answer `403`. Both post a
+  body with the honeypot field `company` filled, so the Worker answers `303` and stores
+  nothing: the check never writes a row to the live database. Neither the body nor a
+  submitted value is ever echoed into the output. The CLI now prints its total: nine checks.
+
+### How it was verified
+
+- `npm run lint` → exit 0, zero warnings.
+- `npm run test:website` → exit 0, 145/145 PASS (136 before this round, plus the eight
+  origin-gate tests and the one live-check test).
+- `npm run typecheck` → exit 2 with the same 9 pre-existing `tsc` errors, all in another
+  writer's untracked `scripts/verify-android-candidate.ts` and
+  `tests/tooling/verify-android-candidate.test.ts`. None of them names a file this round
+  touched.
+- `npm run check:website` against the live origin → **exit 1, seven checks on hold**, because
+  this change is not deployed yet:
+  - the six public-route checks report `Missing or invalid referrer-policy.`, because the
+    deployed site still sends `no-referrer` and the checker now pins `same-origin`;
+  - `/waitlist (null origin navigation)` reports `Expected HTTP 303 …; received 403.`,
+    because the deployed Worker still refuses a null origin;
+  - `/waitlist (null origin cross-site)` and `/waitlist (browser navigation)` are green —
+    production already refuses the cross-site null origin, and the browser route is unchanged.
+
+  That RED run is the evidence that the new checks catch the defect. **The deployment id is
+  added to this section after the deploy.** This round deployed nothing and mutated no
+  Cloudflare resource; the deployment is the controller's.
+

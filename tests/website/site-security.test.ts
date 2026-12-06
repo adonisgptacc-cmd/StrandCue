@@ -105,7 +105,7 @@ const secureHeaders = {
   'content-type': 'text/html; charset=utf-8',
   'content-security-policy': csp,
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
+  'referrer-policy': 'same-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
   'x-frame-options': 'DENY',
 };
@@ -310,12 +310,59 @@ describe('website HTTP checker', () => {
     expect(assetRouter405.errors.join(' ')).toContain('405');
   });
 
+  it('probes the null-origin rule without writing a row and without echoing the body', async () => {
+    const { checkWaitlistNullOrigin } = await loadChecker();
+    // `fetch` cannot send the navigation headers: `Sec-` is a forbidden
+    // header name in the fetch specification and undici replaces
+    // `Sec-Fetch-Mode` with its own value, so the header would never reach
+    // the origin. The probe uses the raw Node request API instead.
+    const received: { origin?: string; site?: string; mode?: string; body: string }[] = [];
+    await withServer((request, response) => {
+      const chunks: string[] = [];
+      request.setEncoding('utf8');
+      request.on('data', chunk => { chunks.push(String(chunk)); });
+      request.on('end', () => {
+        received.push({
+          origin: request.headers.origin,
+          site: request.headers['sec-fetch-site'],
+          mode: request.headers['sec-fetch-mode'],
+          body: chunks.join(''),
+        });
+        response.writeHead(request.headers['sec-fetch-site'] === 'cross-site' ? 403 : 303, { location: '/waitlist/thanks' });
+        response.end();
+      });
+    }, async origin => {
+      const results = await checkWaitlistNullOrigin(origin);
+      expect(results.map(result => result.ok)).toEqual([true, true]);
+      expect(results.map(result => result.status)).toEqual([303, 403]);
+      expect(received).toHaveLength(2);
+      expect(received[0]?.origin).toBe('null');
+      expect(received[0]?.site).toBe('same-origin');
+      expect(received[0]?.mode).toBe('navigate');
+      expect(received[1]?.site).toBe('cross-site');
+      expect(received[1]?.mode).toBe('navigate');
+      // The honeypot field is filled, so the Worker stores nothing.
+      expect(received[0]?.body).toMatch(/company=[^&]+/);
+      // Neither the body nor a submitted value is ever echoed back.
+      expect(JSON.stringify(results)).not.toContain('company');
+      expect(JSON.stringify(results)).not.toContain('example.invalid');
+    });
+  });
+
   it('runs the CLI against a local site and safely rejects unsafe CLI input', async () => {
     await loadChecker();
     const run = promisify(execFile);
     await withServer((request, response) => {
       const route = request.url!;
+      request.resume();
       if (route === '/waitlist' && request.headers['sec-fetch-mode'] === 'navigate') {
+        // A null origin from another site is refused; the same request from
+        // this site's own page is admitted.
+        if (request.method === 'POST' && request.headers['sec-fetch-site'] === 'cross-site') {
+          response.writeHead(403);
+          response.end();
+          return;
+        }
         // The Worker answers a browser navigation to /waitlist with a 303.
         response.writeHead(303, { location: '/#waitlist' });
         response.end();
@@ -327,8 +374,11 @@ describe('website HTTP checker', () => {
       const { stdout, stderr } = await run(process.execPath, ['scripts/check-website.ts'], {
         env: { ...process.env, STRANDCUE_WEBSITE_ORIGIN: origin },
       });
-      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(7);
+      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(9);
       expect(stdout).toContain('WEBSITE-PASS /waitlist (browser navigation): HTTP 303');
+      expect(stdout).toContain('WEBSITE-PASS /waitlist (null origin navigation): HTTP 303');
+      expect(stdout).toContain('WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403');
+      expect(stdout).toContain('WEBSITE-SUMMARY 9 checks, 9 passed, 0 on hold.');
       expect(stderr).toBe('');
     });
     const failure = await run(process.execPath, ['scripts/check-website.ts'], {

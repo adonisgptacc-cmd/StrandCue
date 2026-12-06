@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 
@@ -10,13 +11,28 @@ const routes = ['/', '/privacy', '/delete-account', '/support', '/terms'] as con
  */
 const waitlistNavigationPath = '/waitlist';
 const waitlistNavigationLabel = '/waitlist (browser navigation)';
+/**
+ * The labels the gate prints for the two null-origin checks. The first proves
+ * the Worker admits a browser that cannot serialise its origin when the
+ * browser itself proves a same-origin navigation; the second proves that the
+ * same request from another site is refused.
+ */
+const waitlistNullOriginLabel = '/waitlist (null origin navigation)';
+const waitlistCrossSiteLabel = '/waitlist (null origin cross-site)';
+/**
+ * A signup body with the honeypot field filled. The Worker answers it with
+ * the ordinary success redirect and stores nothing, so a live check that
+ * posts it never writes a row to the waitlist database. The body is never
+ * echoed into the output.
+ */
+const waitlistHoneypotBody = 'email=honeypot-check%40example.invalid&source=other&consent_email=yes&company=strandcue-check';
 const requiredDirectives = [
   "default-src 'self'", "script-src 'none'", "style-src 'self'", "img-src 'self'",
   "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
 ] as const;
 const requiredHeaders = {
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
+  'referrer-policy': 'same-origin',
   'x-frame-options': 'deny',
 } as const;
 
@@ -181,12 +197,111 @@ export async function checkWaitlistNavigation(origin: string): Promise<WebsiteCh
   return result(waitlistNavigationLabel, response.status, errors);
 }
 
+/**
+ * A single POST that carries exactly the headers and body given and never
+ * follows a redirect. The body is drained and only the status and the
+ * presence of a Location header are kept, so neither the body nor a redirect
+ * destination is ever echoed.
+ *
+ * The raw Node request API is used for the same reason as the navigation
+ * check: `fetch` cannot express a browser navigation, because `Sec-` is a
+ * forbidden header name in the fetch specification and undici replaces
+ * `Sec-Fetch-Mode` with its own value.
+ */
+function requestWaitlistPost(url: URL, headers: Record<string, string>, body: string): Promise<NavigationResponse> {
+  return new Promise((resolve, reject) => {
+    const onResponse = (response: IncomingMessage) => {
+      const status = response.statusCode ?? 0;
+      const hasLocation = response.headers.location !== undefined;
+      response.resume();
+      response.on('end', () => { resolve({ status, hasLocation }); });
+      response.on('error', reject);
+    };
+    const options = {
+      method: 'POST',
+      headers: { ...headers, 'Content-Length': Buffer.byteLength(body) },
+      timeout: 10_000,
+    };
+    const request = url.protocol === 'https:'
+      ? httpsRequest(url, options, onResponse)
+      : httpRequest(url, options, onResponse);
+    request.on('timeout', () => { request.destroy(new Error('timeout')); });
+    request.on('error', reject);
+    request.end(body);
+  });
+}
+
+async function waitlistPostResult(
+  url: URL,
+  headers: Record<string, string>,
+  label: string,
+  expectedStatus: number,
+  expectation: string,
+): Promise<WebsiteCheckResult> {
+  try {
+    const response = await requestWaitlistPost(url, headers, waitlistHoneypotBody);
+    const errors = response.status === expectedStatus
+      ? []
+      : [`${expectation}; received ${response.status}.`];
+    return result(label, response.status, errors);
+  } catch {
+    // Request errors may contain redirect destinations or query strings. Never echo them.
+    return result(label, null, ['Request failed (network, redirect, or timeout).']);
+  }
+}
+
+/**
+ * The live guard for the null-origin rule.
+ *
+ * A browser that cannot serialise the origin — the case the site used to
+ * create for every real visitor, because it sent `Referrer-Policy:
+ * no-referrer` — posts the literal string `Origin: null`. The Worker admits
+ * that only when the browser's own fetch metadata proves the request was a
+ * same-origin navigation, and refuses it otherwise. These two checks prove
+ * both halves against the deployed Worker.
+ *
+ * The body fills the honeypot field, so the Worker answers with the ordinary
+ * success redirect and stores nothing: the check never writes a row to the
+ * live database. The body and the submitted values are never echoed.
+ */
+export async function checkWaitlistNullOrigin(origin: string): Promise<readonly WebsiteCheckResult[]> {
+  const url = validateOrigin(origin);
+  const target = new URL(waitlistNavigationPath, url);
+  const headers = {
+    Origin: 'null',
+    'Sec-Fetch-Site': 'same-origin',
+    'Sec-Fetch-Mode': 'navigate',
+    'Content-Type': 'application/x-www-form-urlencoded',
+  };
+  const admitted = await waitlistPostResult(
+    target,
+    headers,
+    waitlistNullOriginLabel,
+    303,
+    'Expected HTTP 303 from the Worker for a waitlist POST whose origin is null and whose fetch metadata proves a same-origin navigation',
+  );
+  const refused = await waitlistPostResult(
+    target,
+    { ...headers, 'Sec-Fetch-Site': 'cross-site' },
+    waitlistCrossSiteLabel,
+    403,
+    'Expected HTTP 403 from the Worker for a waitlist POST whose origin is null and whose fetch metadata proves a cross-site request',
+  );
+  return Object.freeze([admitted, refused]);
+}
+
 async function main(): Promise<void> {
   const origin = process.env.STRANDCUE_WEBSITE_ORIGIN ?? canonicalOrigin;
-  const results = [...await checkWebsite(origin), await checkWaitlistNavigation(origin)];
+  const results = [
+    ...await checkWebsite(origin),
+    await checkWaitlistNavigation(origin),
+    ...await checkWaitlistNullOrigin(origin),
+  ];
   for (const check of results) {
     console.log(`WEBSITE-${check.ok ? 'PASS' : 'HOLD'} ${check.route}: ${check.ok ? `HTTP ${check.status}` : check.errors.join(' ')}`);
   }
+  const passed = results.filter(check => check.ok).length;
+  console.log(`WEBSITE-SUMMARY ${results.length} checks, ${passed} passed, ${results.length - passed} on hold.`);
   if (results.some(check => !check.ok)) process.exitCode = 1;
 }
 

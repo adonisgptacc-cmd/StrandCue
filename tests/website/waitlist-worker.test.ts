@@ -50,12 +50,16 @@ function postRequest(body: string, options: {
   contentType?: string;
   contentLength?: string;
   url?: string;
+  secFetchSite?: string;
+  secFetchMode?: string;
 } = {}) {
   const headers = new Headers();
   const origin = options.origin === undefined ? ORIGIN : options.origin;
   if (origin !== null) headers.set('Origin', origin);
   headers.set('Content-Type', options.contentType ?? 'application/x-www-form-urlencoded');
   if (options.contentLength) headers.set('Content-Length', options.contentLength);
+  if (options.secFetchSite) headers.set('Sec-Fetch-Site', options.secFetchSite);
+  if (options.secFetchMode) headers.set('Sec-Fetch-Mode', options.secFetchMode);
   return new Request(options.url ?? 'https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
 }
 
@@ -273,6 +277,98 @@ describe('website Worker origin gate', () => {
   });
 });
 
+describe('website Worker null origin gate', () => {
+  // A browser that cannot serialise the origin sends the literal string
+  // `null`. It is admitted only when the browser's own fetch metadata proves
+  // the request was a same-origin navigation. A present but wrong origin is
+  // never rescued by those headers, and an absent origin is still refused.
+  it('accepts the production origin and stores the signup', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'https://strandcue.co.za' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('accepts a null origin when the browser proves a same-origin navigation', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'null', secFetchSite: 'same-origin', secFetchMode: 'navigate' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refuses a null origin from another site and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'null', secFetchSite: 'cross-site', secFetchMode: 'navigate' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a null origin from a sibling site and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'null', secFetchSite: 'same-site', secFetchMode: 'navigate' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a null origin on a request that is not a navigation and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'null', secFetchSite: 'same-origin', secFetchMode: 'cors' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a null origin with no fetch metadata and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'null' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a request with no origin at all and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: null }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('never rescues a wrong origin with the fetch metadata', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, {
+        origin: 'https://evil.test',
+        secFetchSite: 'same-origin',
+        secFetchMode: 'navigate',
+      }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe('website Worker responses', () => {
   const pages = [
     { request: () => new Request('https://strandcue.co.za/waitlist/thanks'), status: 200 },
@@ -289,7 +385,7 @@ describe('website Worker responses', () => {
       expect(response.status).toBe(page.status);
       expect(response.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
       expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('referrer-policy')).toBe('same-origin');
       expect(response.headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=(), payment=()');
       expect(response.headers.get('x-frame-options')).toBe('DENY');
       expect(response.headers.get('strict-transport-security')).toBe('max-age=86400');
