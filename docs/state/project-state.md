@@ -482,8 +482,8 @@ moment of the action.
 
 ### Still the owner's to do
 - **Search Console and Bing Webmaster Tools.** Google Search Console was created, verified and had
-  its sitemap submitted on 6 December 2026 — see the section below. Bing Webmaster Tools still does
-  not exist.
+  its sitemap submitted on 6 December 2026 — see the section below. Bing Webmaster Tools was added
+  and had its sitemap submitted the same day — see the section below that.
 - **Informational content pages.** Three to five pages matching real search terms, each linking
   to the app. This is the only route to ranking for category terms.
 - **Play Store submission**, once the gate allows, and a brand presence to be found.
@@ -545,3 +545,62 @@ Whether the pages are indexed can now be answered from Search Console instead of
 - **Informational content pages.** Unchanged: three to five pages matching real search terms, each
   linking to the app. This remains the only route to ranking for category terms. Structured data
   and a submitted sitemap make the pages eligible to be indexed; they do not make them rank.
+
+## Bing Webmaster Tools — site added via Search Console import, 6 December 2026
+
+### What was done
+The owner asked for Bing Webmaster Tools to be created for `strandcue.co.za`, verified and the
+sitemap submitted. All three were done on 6 December 2026, in the same Google account that owns
+the Search Console property (`adonisgptacc@gmail.com`).
+
+- **Signed in with Google.** Bing Webmaster Tools offers Microsoft, Google and Facebook sign-in.
+  Google was used because the account already exists and it keeps both webmaster tools under one
+  identity. Google granted Bing three identity scopes: public profile info, the primary account
+  email address, and identity association. No mail, drive or search access.
+- **The site was imported from Search Console, not added by hand.** Bing's import path states
+  "no site verification required" and pulls in the verified-site list and the submitted
+  sitemaps. Bing found exactly one importable site, `https://strandcue.co.za/`, role
+  Administrator. **No second DNS record was created and no verification file was deployed.** The
+  manual path — a `bingverify` CNAME in Cloudflare, or an `msvalidate.01` meta tag on every page —
+  was not used and is not needed.
+- **The permission Bing holds on Search Console is View-Only.** The OAuth scope is
+  `https://www.googleapis.com/auth/webmasters.readonly` plus the email address. Bing states it
+  uses that access only to validate the verification status periodically and to update sitemaps.
+  Bing cannot change anything in Search Console. Bing's Settings confirms the link:
+  "Google search console accounts — 1 account".
+- **Sitemap submitted.** `https://strandcue.co.za/sitemap.xml`. Bing reports **Success**, last
+  submit and last crawl 6 December 2026, **5 URLs discovered**, 0 sitemaps with errors and 0 with
+  warnings. The confirmation read "is successfully submitted for processing"; the table moved from
+  `Processing` to `Success` with 5 URLs discovered within a minute of the submit.
+
+### The verification rests on the Google DNS record
+Bing has no property of its own to verify. It accepts the site's Search Console verification and
+re-checks it through the View-Only link. The chain is therefore:
+
+```
+Cloudflare TXT google-site-verification=…  →  Search Console domain property (verified)
+                                              →  Bing Webmaster Tools site (verified)
+```
+
+Deleting the Google TXT record would eventually un-verify the Search Console property, and with
+it the Bing site. There is no second record to manage; the Bing entry lives in the same runbook
+section as the Google one.
+
+### One difference worth knowing
+Search Console holds a **domain** property (`sc-domain:strandcue.co.za`) covering every subdomain
+and both protocols. Bing Webmaster Tools has no equivalent property type: the site is registered
+as the URL prefix `https://strandcue.co.za/`. Any future subdomain will need its own Bing
+property, or a manual add.
+
+### What is not yet known
+Bing's home page reports "Your data and reports are being processed and it may take up to 48 hours
+to reflect." Search Performance and Site Explorer are empty until then. Unlike Search Console,
+Bing can report index state per URL through **URL Inspection** and **Site Explorer** once the first
+crawl completes.
+
+### Still open
+- **IndexNow** is available in Bing Webmaster Tools and would notify Bing of URL changes as they
+  are published. It needs an API key file served from the site, so it means a deployment. It was
+  not set up: it changes the live site and was outside what the owner asked for.
+- **Informational content pages.** Unchanged. Both search engines now hold the pages eligible;
+  neither will rank them for category terms without real content.

@@ -215,6 +215,16 @@ record `v=spf1 include:_spf.cloudoon.com ~all` is separate and untouched.
 Resolve-DnsName -Name 'strandcue.co.za' -Type TXT -Server 1.1.1.1
 ```
 
+**This record also verifies Bing Webmaster Tools.** Bing has no property of its own to verify: it
+accepts the site's Search Console verification and re-checks it through a View-Only link to the
+Search Console account. No `bingverify` CNAME and no `msvalidate.01` meta tag were needed, and
+none should be added. Deleting this one TXT record un-verifies both Search Console and Bing.
+
+```
+Cloudflare TXT google-site-verification=…  →  Search Console domain property (verified)
+                                              →  Bing Webmaster Tools site (verified)
+```
+
 ## Rollback
 
 - **CAA:** delete the `CAA` record in Cloudflare (DNS → Records). The
@@ -225,9 +235,9 @@ Resolve-DnsName -Name 'strandcue.co.za' -Type TXT -Server 1.1.1.1
   matters only in that removing the DS first returns resolvers to "unsigned"
   immediately rather than leaving an anchored-but-unsigned window.
 - **Google Search Console TXT:** do not delete it as part of any other DNS work.
-  Deleting it un-verifies the Search Console property. If the property is ever
-  abandoned, remove the record deliberately and remove the property in Search
-  Console at the same time.
+  Deleting it un-verifies the Search Console property, and Bing Webmaster Tools inherits that
+  verification. If the property is ever abandoned, remove the record deliberately and remove the
+  property in Search Console at the same time.
 - **Certificate safety:** neither change affects the currently served
   certificate. A CAA record that excludes the issuing CA would only surface at
   renewal time, which is why `letsencrypt.org` was used.
