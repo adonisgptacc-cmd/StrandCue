@@ -311,6 +311,11 @@ describe('the published contact addresses', () => {
     expect(() => expectVisibleTextMatchesHref(
       '<a href="mailto:privacy@strandcue.co.za?subject=Data%20request">support@strandcue.co.za</a>',
     )).toThrow(/must be the address/);
+    // The same swap without a query parameter is refused too: the guard
+    // compares the address, not the whole href.
+    expect(() => expectVisibleTextMatchesHref(
+      '<a href="mailto:privacy@strandcue.co.za">support@strandcue.co.za</a>',
+    )).toThrow(/must be the address/);
   });
 
   it('routes a data-subject request to the privacy address and everything else to support', () => {

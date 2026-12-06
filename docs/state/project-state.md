@@ -1070,7 +1070,10 @@ it. A request with **no** `Origin` header is still refused. The full table is in
 - The controller deployed commit `203b191` to Worker `strandcue-website` on 6 December 2026 at
   **15:05:47Z**, replacing version `7833b2e0-c92d-4f8c-b0c7-085bdeff403c` with
   **`da10c77a-06d8-4466-9c64-cf151cdfad66`** at 100% of traffic. Read from
-  `npx wrangler deployments list --config website/wrangler.jsonc`.
+  `npx wrangler deployments list --config website/wrangler.jsonc`. `da10c77a` is the waitlist
+  release's version and was the live one at that round; the contacts release superseded it on
+  the same day, and `2b36d1d7-1dc1-4e7b-8404-a5289b43f520` is the version that is live now — see
+  "The contacts release is live" below.
 - The deployment was the controller's, not this workstream's: the workstream ran no command
   that mutates a Cloudflare resource.
 
@@ -1224,7 +1227,7 @@ about the list's contents is corrected in this round.
 - `npm run check:website` against the live origin → exit 0, 11/11 PASS.
 - Nothing was deployed, no D1 write was run, and no deployed file changed.
 
-# Published contact addresses — IMPLEMENTED in source, 6 December 2026
+# Published contact addresses — IMPLEMENTED and LIVE, 6 December 2026
 
 ## The decision, and the condition attached to it
 
@@ -1292,26 +1295,112 @@ inside them changed, not their substantive statements, so no effective date move
 ## Verification
 
 - `npm run lint` → exit 0, zero warnings.
-- `npm run test:website` → exit 0, 156/156 PASS (149 before, plus the seven new assertions).
+- `npm run test:website` → exit 0, 156/156 PASS at that round (149 before, plus the seven new
+  assertions; 157/157 now).
 - `npm run typecheck` → exit 2 with the same 9 pre-existing errors in another writer's
   untracked files, none of them naming a file this round touched.
 - `npm run check:website` against the live origin → exit 0, 11/11 PASS. The live site still
-  serves the old copy: this change is in source only.
+  served the old copy at that round: this change was in source only. It serves the new copy
+  now — the contacts release is live (see below).
 
-**Nothing was deployed.** The production release is T4 and needs the owner's explicit
-authorisation at the moment of the action; the controller performs it and then verifies the
-live result.
+**Nothing was deployed at that round.** The production release is T4 and needs the owner's
+explicit authorisation at the moment of the action; the controller performs it and then verifies
+the live result. The controller deployed it later the same day.
 
-**One thing cannot be verified from here:** whether the Workers asset router serves a path
-inside a dot-directory. `/.well-known/security.txt` is shipped, no `run_worker_first` entry was
-added to work around it, and the file was not removed. The controller must check
-`https://strandcue.co.za/.well-known/security.txt` after the deploy and decide the fallback if
-it answers 404.
+**One thing could not be verified from here at that round:** whether the Workers asset router
+serves a path inside a dot-directory. `/.well-known/security.txt` is shipped, no
+`run_worker_first` entry was added to work around it, and the file was not removed.
+**The live check after the deploy has answered it: the asset router does serve a path inside a
+dot-directory**, so no fallback was required.
+
+## The contacts release is live (6 December 2026)
+
+The published-contacts change was deployed on 6 December 2026.
+
+- **New live version id: `2b36d1d7-1dc1-4e7b-8404-a5289b43f520`**, created
+  `2026-12-06T17:46:47Z`, 100% of traffic. It replaced the waitlist release
+  `da10c77a-06d8-4466-9c64-cf151cdfad66`. The rollback target for the whole workstream remains
+  `c50624b8-81fc-476f-886d-b558013f4017`; all three are present in
+  `npx wrangler deployments list --config website/wrangler.jsonc`.
+- The deploy uploaded 4 assets — `/.well-known/security.txt`, `/privacy/index.html`,
+  `/delete-account/index.html` and `/support/index.html` — plus the Worker source
+  (`website/src/waitlist-pages.ts`), which is why this was a Worker deploy and not an asset
+  upload alone. `website/wrangler.jsonc` was not changed.
+
+### The live verification — 48 checks, 48 passed, 0 failed
+
+Run against `https://strandcue.co.za` after the deploy:
+
+- All five public routes answer 200; an unknown route answers 404.
+- The site publishes **exactly three** addresses: `support@`, `privacy@` and `security@`. The
+  five unpublished ones (`hello@`, `accounts@`, `marketing@`, `noreply@`, `alerts@`) appear
+  nowhere.
+- Placement is exactly as the table above requires: the privacy notice's privacy-request
+  sections and its waitlist section carry `privacy@` and no `support@`; its contact section
+  carries `privacy@` for a privacy request and keeps `support@` for anything else; the support
+  page's security section carries `security@` and `privacy@` and no `support@`; the deletion
+  page carries the subject-bearing `privacy@` link and the plain visible address; every footer,
+  the 404 page and the terms page keep `support@`.
+- Every mailto link whose visible text is an address matches the address in its own href — 0
+  mismatches.
+- `/.well-known/security.txt` is served: 200, `content-type: text/plain`, carrying
+  `Contact: mailto:security@strandcue.co.za`, an `Expires` line in the future, and absent from
+  the sitemap (still exactly five routes) and from `robots.txt`. **The open question is answered:
+  the Workers asset router does serve a path inside a dot-directory.** The file was uploaded as
+  an asset and is reachable; no Worker route was needed and no fallback was required.
+- The CSP is unchanged: `script-src 'none'`, `connect-src 'none'`, `form-action 'self'`; and
+  `referrer-policy: same-origin` on every route.
+- The Worker's own pages: `/waitlist/thanks` → 200 with `x-robots-tag: noindex`, carrying
+  `privacy@` for the deletion request and `support@` in its footer; `PUT /waitlist` → 405; a
+  browser-shaped POST → 303 with a `Location` header.
+- The repository's own live gate against the new deployment: `npm run check:website` → **11
+  checks, 11 passed, 0 on hold**, exit 0.
+
+**The real-browser proof.** A real Chromium (Playwright) submitted the live homepage form. The
+browser's own POST carried `origin: https://strandcue.co.za` and `referer:
+https://strandcue.co.za/`, was a navigation (`resourceType: document`), and the Worker answered
+**303**. The browser landed on `https://strandcue.co.za/waitlist/thanks`, title "You are on the
+waitlist | StrandCue", h1 "You are on the waitlist.", and the page's mailto is
+`mailto:privacy@strandcue.co.za` — the new copy, live in the Worker page.
+
+**The live waitlist table holds exactly one row:** the member's genuine signup, created
+`2026-12-06T15:32:25.257Z` through the live form, kept by the owner's decision of 6 December
+2026. The probe row the browser created was deleted immediately — the DELETE reported
+`changes: 1` — and the table was re-read as one row. Every test and probe row created during
+this workstream was deleted. No address is named in these records.
+
+### The history purge
+
+With the owner's explicit approval on 6 December 2026, the member's address was purged from this
+branch's **local** git history. The address had entered the history in the controller's own
+spec/plan commit and was removed from the committed tree by the fix commit; the purge rewrote
+the five commits from that spec commit to the branch tip so that no blob in any of them carries
+the address.
+
+| Old | New | What the commit did |
+|---|---|---|
+| `f9640bf` | `830614f` | Accepted the published contact addresses and planned the change |
+| `4fb2e7d` | `5fb3e27` | Guarded the ordinary browser path and the confirmation page live |
+| `a786bef` | `109e393` | Closed the eight round-3 re-review findings |
+| `b5a8d10` | `92a844f` | Published the privacy and security contact addresses |
+| `606397e` | `284f2c9` | Removed the member's address from the plan and closed the round-4 findings |
+
+**The branch has never been pushed — it has no upstream — so the rewrite is contained to this
+machine and nothing was ever published to GitHub.** The final tree is byte-identical to the
+pre-purge tree; `git fsck` is clean; the old commit objects no longer exist in the object store
+(`git cat-file -e` on an old hash exits 1); no surviving blob contains the address; the
+temporary backup ref was deleted and the reflogs were expired with `git gc --prune=now`.
+
+**Consequence for the records:** every commit hash named before the purge is stale. The audit
+and the published-contacts plan now carry the new hashes, and each commit is also named by what
+it did, so a second rewrite does not make them stale again.
 
 ## Rollback
 
-The live deployment before this change is `da10c77a-06d8-4466-9c64-cf151cdfad66`; the rollback
-target for the whole waitlist workstream is `c50624b8-81fc-476f-886d-b558013f4017`. A rollback
-restores the previous copy and the previous Worker. The D1 database is not touched by this
-change, so no data rollback is required.
+The deployment that was live before the contacts release is
+`da10c77a-06d8-4466-9c64-cf151cdfad66` — the waitlist release — and the version that is live
+now is `2b36d1d7-1dc1-4e7b-8404-a5289b43f520` — the contacts release; the rollback target for
+the whole waitlist workstream is `c50624b8-81fc-476f-886d-b558013f4017`. A rollback restores
+the previous copy and the previous Worker. The D1 database is not touched by this change, so no
+data rollback is required.
 

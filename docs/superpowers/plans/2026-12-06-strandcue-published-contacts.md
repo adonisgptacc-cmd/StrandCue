@@ -126,7 +126,7 @@ replacements:
 **Everything else keeps `support@strandcue.co.za`**: every footer on all five routes, the
 404 page, the support page's general sections, and the terms page.
 
-### Step 4 — `/.well-known/security.txt` — DONE (needs a live check after the deploy)
+### Step 4 — `/.well-known/security.txt` — DONE (the live check after the deploy answered it: the file is served)
 
 Create `website/public/.well-known/security.txt`:
 
@@ -145,6 +145,12 @@ that it is absent from the sitemap (which stays at exactly five routes) and from
 dot-directory.** Do not add a `run_worker_first` entry to work around it, and do not
 remove the file. Ship it, and report that it needs a live check after the deploy. The
 controller will verify it against production and decide the fallback.
+
+**Answered after the deploy, 6 December 2026:** the Workers asset router **does** serve a
+path inside a dot-directory. The file was uploaded as an asset and is reachable at
+`https://strandcue.co.za/.well-known/security.txt` with `200` and
+`content-type: text/plain`. No Worker route was needed, no fallback was required, and no
+`run_worker_first` entry was added.
 
 ### Step 5 — Copy governance self-check — DONE
 
@@ -165,7 +171,7 @@ assertion at `tests/website/site-content.test.ts:287` must still pass.
 - `docs/superpowers/plans/2026-12-06-strandcue-published-contacts.md` — this plan; mark
   each step done as you complete it.
 
-### Step 7 — Correct the retained live signup — DONE (closed in the round-3 re-review commit `a786bef`)
+### Step 7 — Correct the retained live signup — DONE (closed in the round-3 re-review commit `109e393`)
 
 **Two records currently state that the live waitlist list is empty. That is false.**
 The live table holds one row: id 22, the member's address — which this repository
@@ -196,12 +202,45 @@ writer's untracked files; do not touch them.
 
 One commit, explicit paths staged. Never `git add .` or `git add -A`.
 
-### Step 10 — Deploy (T4 — the controller does this, not you) — NOT DONE HERE; the controller performs it
+### Step 10 — Deploy (T4 — the controller does this, not you) — DONE (the controller deployed it on 6 December 2026)
 
 **Do NOT deploy.** Do not run `wrangler deploy`. Do not touch D1. Do not modify
 `website/wrangler.jsonc`. Production release needs the owner's explicit authorisation at
 the moment of the action, and the controller performs it and then verifies the live
 result, including whether `/.well-known/security.txt` is actually served.
+
+**Outcome, 6 December 2026.** The controller deployed the Worker `strandcue-website` and
+the new live version is **`2b36d1d7-1dc1-4e7b-8404-a5289b43f520`**, created
+`2026-12-06T17:46:47Z` at 100% of traffic, replacing the waitlist release
+`da10c77a-06d8-4466-9c64-cf151cdfad66`; the rollback target for the whole workstream
+remains `c50624b8-81fc-476f-886d-b558013f4017`, and all three are present in
+`wrangler deployments list`. Four assets were uploaded — `/.well-known/security.txt`,
+`/privacy/index.html`, `/delete-account/index.html` and `/support/index.html` — together
+with the Worker source `website/src/waitlist-pages.ts`, which is why this was a Worker
+deploy and not an asset upload alone. `website/wrangler.jsonc` was not changed.
+
+The live verification ran **48 checks against `https://strandcue.co.za` after the deploy
+and all 48 passed**: the five public routes answer 200 and an unknown route answers 404;
+the site publishes exactly the three addresses `support@`, `privacy@` and `security@` and
+none of the five unpublished ones appears anywhere; the placement matches the table
+above; every mailto link whose visible text is an address matches the address in its own
+href, with 0 mismatches; `/.well-known/security.txt` is served with 200 and
+`content-type: text/plain`, carries `Contact: mailto:security@strandcue.co.za` and an
+`Expires` line in the future, and is absent from the sitemap (still five routes) and from
+`robots.txt`; the CSP is unchanged (`script-src 'none'`, `connect-src 'none'`,
+`form-action 'self'`) and `referrer-policy: same-origin` is set on every route; the
+Worker's own `/waitlist/thanks` answers 200 with `x-robots-tag: noindex`, `PUT /waitlist`
+answers 405, and a browser-shaped POST answers 303 with a `Location` header. The
+repository's own live gate against the new deployment read **11 checks, 11 passed, 0 on
+hold**, exit 0.
+
+A real Chromium (Playwright) submitted the live homepage form: the browser's own POST
+carried `origin: https://strandcue.co.za` and `referer: https://strandcue.co.za/`, was a
+navigation (`resourceType: document`), and the Worker answered **303**; the browser landed
+on `https://strandcue.co.za/waitlist/thanks` with the h1 "You are on the waitlist." and
+the page's mailto is `mailto:privacy@strandcue.co.za` — the new copy, live in the Worker
+page. The probe row was deleted immediately and the live table was re-read as **1 row**:
+the member's genuine signup, kept by the owner's decision.
 
 ## Constraints
 
