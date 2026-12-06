@@ -1597,11 +1597,16 @@ Expected: FAIL — the privacy notice has no `#waitlist` section.
         </section>
 ```
 
-**3d. The website section** (currently line 114) becomes:
+**3d. The website section** (currently line 114) — insert one sentence between "It uses no third-party scripts and does not collect your hair record." and "Email links open your own email application.", so the paragraph reads:
 
 ```html
           <p>This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. The waitlist form is the one place this site asks for your details. Email links open your own email application.</p>
 ```
+
+> Task 3 already corrected this paragraph's false "or contact forms" clause, because
+> Task 3's own content assertion forbids that claim and the site would otherwise
+> be lying. This step adds the waitlist sentence to the paragraph as it now stands;
+> it does not restore the old wording.
 
 **3e. The Cloudflare paragraph** in "Service providers and access" (currently line 96) becomes:
 
