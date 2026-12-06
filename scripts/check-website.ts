@@ -19,6 +19,17 @@ const waitlistNavigationLabel = '/waitlist (browser navigation)';
 const waitlistNullOriginLabel = '/waitlist (null origin navigation)';
 const waitlistCrossSiteLabel = '/waitlist (null origin cross-site)';
 /**
+ * The label the gate prints for the check that proves the Worker still admits
+ * a signup from the site's own origin — the request a real visitor makes.
+ */
+const waitlistProductionOriginLabel = '/waitlist (production origin navigation)';
+/**
+ * The confirmation page every successful signup lands on, and the label the
+ * gate prints for the navigation check that guards it.
+ */
+const waitlistThanksPath = '/waitlist/thanks';
+const waitlistThanksLabel = '/waitlist/thanks (browser navigation)';
+/**
  * The body the live null-origin check posts. The honeypot field is filled,
  * so the Worker answers it with the ordinary success redirect and stores
  * nothing: a live check that posts it never writes a row to the waitlist
@@ -129,6 +140,7 @@ export async function checkWebsite(origin: string): Promise<readonly WebsiteChec
 interface RawResponse {
   readonly status: number;
   readonly hasLocation: boolean;
+  readonly robotsTag: string | undefined;
 }
 
 interface RawRequestOptions {
@@ -154,8 +166,15 @@ function requestRaw(url: URL, options: RawRequestOptions): Promise<RawResponse> 
     const onResponse = (response: IncomingMessage) => {
       const status = response.statusCode ?? 0;
       const hasLocation = response.headers.location !== undefined;
+      const robotsTag = response.headers['x-robots-tag'];
       response.resume();
-      response.on('end', () => { resolve({ status, hasLocation }); });
+      response.on('end', () => {
+        resolve({
+          status,
+          hasLocation,
+          robotsTag: typeof robotsTag === 'string' ? robotsTag : undefined,
+        });
+      });
       response.on('error', reject);
     };
     const headers = options.body === undefined
@@ -245,7 +264,7 @@ async function waitlistPostResult(
         ? [`${expectation}; received ${response.status}.`]
         : []),
       ...(response.status === 303 && !response.hasLocation
-        ? ['The 303 response for a waitlist POST with a null origin carried no Location header.']
+        ? ['The 303 response for a waitlist POST carried no Location header.']
         : []),
     ];
     return result(label, response.status, errors);
@@ -295,12 +314,88 @@ export async function checkWaitlistNullOrigin(origin: string): Promise<readonly 
   return Object.freeze([admitted, refused]);
 }
 
+/**
+ * The live guard for the ordinary browser path.
+ *
+ * Under the deployed `Referrer-Policy: same-origin` a same-origin form
+ * navigation carries the **real** origin, so this — not the null-origin path
+ * — is the request a normal visitor makes. This check posts it exactly as a
+ * browser does and requires the Worker's own `303` with a `Location` header.
+ * Without it, a Worker that refused the site's own origin would still pass
+ * the whole gate, because the null-origin branch is defence in depth and no
+ * longer the path any visitor takes.
+ *
+ * The body is the shared honeypot body, so the Worker takes its honeypot
+ * branch: it answers with the ordinary success redirect and stores nothing.
+ * The check therefore never writes a row to the live database, and neither
+ * the body nor a submitted value is ever echoed.
+ */
+export async function checkWaitlistProductionOrigin(origin: string): Promise<WebsiteCheckResult> {
+  const url = validateOrigin(origin);
+  return waitlistPostResult(
+    new URL(waitlistNavigationPath, url),
+    {
+      Origin: canonicalOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Dest': 'document',
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    waitlistProductionOriginLabel,
+    303,
+    'Expected HTTP 303 from the Worker for a waitlist POST from the production origin',
+  );
+}
+
+/**
+ * The live guard for the confirmation page.
+ *
+ * Every successful signup lands on `/waitlist/thanks`, so that path has to
+ * reach the Worker. If `run_worker_first` were ever narrowed to `/waitlist`
+ * alone, this path would fall back to the asset router's not-found page,
+ * every successful signup would land on "Page not found", and the rest of
+ * the gate would stay green. A GET writes nothing.
+ */
+export async function checkWaitlistThanks(origin: string): Promise<WebsiteCheckResult> {
+  const url = validateOrigin(origin);
+  let response: RawResponse;
+  try {
+    response = await requestRaw(new URL(waitlistThanksPath, url), {
+      method: 'GET',
+      headers: { 'Sec-Fetch-Mode': 'navigate' },
+    });
+  } catch {
+    // Request errors may contain redirect destinations or query strings. Never echo them.
+    return result(waitlistThanksLabel, null, ['Request failed (network, redirect, or timeout).']);
+  }
+  // 404 and 405 are the two answers the asset router gives, so they get a
+  // diagnosis of their own rather than only the expectation.
+  const assetRouterAnswer = response.status === 404 || response.status === 405;
+  const errors = [
+    ...(response.status === 404
+      ? ['The asset router answered a browser navigation for /waitlist/thanks (HTTP 404). Every successful signup would land on the not-found page.']
+      : []),
+    ...(response.status === 405
+      ? ['The asset router answered a browser navigation for /waitlist/thanks (HTTP 405). Every successful signup would land on an error page.']
+      : []),
+    ...(!assetRouterAnswer && response.status !== 200
+      ? [`Expected HTTP 200 from the Worker for a browser navigation to /waitlist/thanks; received ${response.status}.`]
+      : []),
+    ...(response.status === 200 && response.robotsTag?.toLowerCase() !== 'noindex'
+      ? ['The /waitlist/thanks page did not carry x-robots-tag: noindex.']
+      : []),
+  ];
+  return result(waitlistThanksLabel, response.status, errors);
+}
+
 async function main(): Promise<void> {
   const origin = process.env.STRANDCUE_WEBSITE_ORIGIN ?? canonicalOrigin;
   const results = [
     ...await checkWebsite(origin),
     await checkWaitlistNavigation(origin),
     ...await checkWaitlistNullOrigin(origin),
+    await checkWaitlistProductionOrigin(origin),
+    await checkWaitlistThanks(origin),
   ];
   for (const check of results) {
     console.log(`WEBSITE-${check.ok ? 'PASS' : 'HOLD'} ${check.route}: ${check.ok ? `HTTP ${check.status}` : check.errors.join(' ')}`);

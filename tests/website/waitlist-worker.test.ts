@@ -53,6 +53,7 @@ function postRequest(body: string, options: {
   url?: string;
   secFetchSite?: string;
   secFetchMode?: string;
+  secFetchDest?: string;
 } = {}) {
   const headers = new Headers();
   const origin = options.origin === undefined ? ORIGIN : options.origin;
@@ -61,6 +62,7 @@ function postRequest(body: string, options: {
   if (options.contentLength) headers.set('Content-Length', options.contentLength);
   if (options.secFetchSite) headers.set('Sec-Fetch-Site', options.secFetchSite);
   if (options.secFetchMode) headers.set('Sec-Fetch-Mode', options.secFetchMode);
+  if (options.secFetchDest) headers.set('Sec-Fetch-Dest', options.secFetchDest);
   return new Request(options.url ?? 'https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
 }
 
@@ -451,6 +453,27 @@ describe('the live waitlist check body', () => {
         origin: 'null',
         secFetchSite: 'same-origin',
         secFetchMode: 'navigate',
+      }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('stores nothing when the live checker posts its own body from the production origin', async () => {
+    // The live gate posts this exact body from the production origin, with
+    // the fetch metadata a browser sends, because that — not the null-origin
+    // path — is the request a real visitor makes. The honeypot branch has to
+    // answer it with the ordinary success redirect and store nothing, or the
+    // live check would write a row on every run.
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(WAITLIST_HONEYPOT_BODY, {
+        origin: 'https://strandcue.co.za',
+        secFetchSite: 'same-origin',
+        secFetchMode: 'navigate',
+        secFetchDest: 'document',
       }),
       environment({ WAITLIST: database }),
     );

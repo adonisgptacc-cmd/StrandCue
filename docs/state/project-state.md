@@ -1032,7 +1032,8 @@ it. A request with **no** `Origin` header is still refused. The full table is in
   the same request with `Sec-Fetch-Site: cross-site`, which must answer `403`. Both post a
   body with the honeypot field `company` filled, so the Worker answers `303` and stores
   nothing: the check never writes a row to the live database. Neither the body nor a
-  submitted value is ever echoed into the output. The CLI now prints its total: nine checks.
+  submitted value is ever echoed into the output. The CLI now prints its total: eleven
+  checks.
 
 ### How it was verified
 
@@ -1053,7 +1054,8 @@ it. A request with **no** `Origin` header is still refused. The full table is in
     production already refused the cross-site null origin, and the browser route was unchanged.
 
   That RED run was the evidence that the new checks catch the defect.
-- `npm run check:website` against the live origin, **after the deploy** → **exit 0, 9/9 PASS**:
+- `npm run check:website` against the live origin, **after the deploy** → **exit 0, 9/9 PASS**
+  (the gate had nine checks then; it has eleven now):
   `WEBSITE-PASS /waitlist (null origin navigation): HTTP 303`,
   `WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403`, and the six public-route checks
   pass because the deployed site now sends `referrer-policy: same-origin`. The live site was
@@ -1109,8 +1111,114 @@ Gate status for the review round: `npm run lint` exit 0 with zero warnings; `npm
 test:website` exit 0 with 146/146 PASS (145 before, plus the honeypot-body test); `npm run
 typecheck` exit 2 with the same 9 pre-existing errors in another writer's untracked files,
 none of them naming a file this round touched; `npm run check:website` against the live
-origin **exit 0, 9/9 PASS**, because the controller deployed the fix at 15:05:47Z while this
+origin **exit 0, 9/9 PASS** (nine checks then; eleven now), because the controller deployed
+the fix at 15:05:47Z while this
 round was being prepared — the brief for this round expected the gate to be RED, and it was
 not, because the deploy had already happened. Nothing was deployed by this round and no
 Cloudflare resource was mutated by it.
+
+## The final whole-branch review, and the third fix round (6 December 2026)
+
+The whole waitlist workstream was reviewed as one branch: `4bbe98d..99fc98a`, 23 commits,
+**0 Critical, 2 Important, 5 Minor**. Both Critical production defects were confirmed
+genuinely fixed and were reproduced independently at browser level with real Chrome, and the
+visitor path end to end, the CSP byte-identity, the data-governance shape, the copy
+governance, the gate order and the scope discipline were confirmed. One Important and four
+Minors are closed in this round; the second Important is out of this workstream's scope and
+is not touched here.
+
+### Important 2 — the live gate could pass while the form was broken for every visitor
+
+**The defect.** Under the deployed `Referrer-Policy: same-origin`, a **same-origin** request
+carries the **real** origin, and only a cross-origin one carries `Origin: null`. The
+ordinary browser path is therefore `PRODUCTION_ORIGINS.has(origin)`. The live gate never
+touched it: `checkWaitlistNavigation` GETs `/waitlist`, and `checkWaitlistNullOrigin` POSTs
+`Origin: null` — the null-origin branch is defence in depth and is no longer the path a
+normal visitor takes. The reviewer proved the consequence by running this branch's own
+checker against a deliberately broken Worker that refused `Origin: https://strandcue.co.za`
+— exactly what a browser sends today — and got **9/9 PASS**. The gate could not detect a
+repeat of the very defect class it was created to prevent.
+
+A second gap sat in the same place: `scripts/check-website.ts` defined exactly one
+waitlist path, `/waitlist`, so `/waitlist/thanks` — the page every successful signup lands
+on — was never requested live either. If `run_worker_first` were ever narrowed to
+`["/waitlist"]`, that path would fall back to the asset router's not-found page, every
+successful signup would land on "Page not found", and the gate would stay green.
+
+**The fix.** Two more live checks, both provably write-free:
+
+- a `POST /waitlist` with `Origin: https://strandcue.co.za`, `Sec-Fetch-Site: same-origin`,
+  `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document` and the exported honeypot body,
+  requiring `303` **and** a `Location` header — so a Worker that refuses the site's own
+  origin fails the gate;
+- a navigation `GET /waitlist/thanks`, requiring `200` carrying `x-robots-tag: noindex` —
+  so a narrowing of `run_worker_first` fails the gate.
+
+**How each is write-free.** The POST uses `WAITLIST_HONEYPOT_BODY`, the one exported
+constant the checker and the Worker share, so the Worker takes its honeypot branch and
+answers with the ordinary success redirect while storing nothing. That property is pinned
+by a test that posts the exact constant through `handleRequest` and asserts a `303` to
+`/waitlist/thanks` with **no** row recorded — now for both the null-origin request and the
+production-origin request. The confirmation page is a GET, which writes nothing. Neither
+check echoes a submitted value or a redirect destination.
+
+**The count.** The live gate now runs **eleven** checks: six public routes and the branded
+404, the browser-navigation guard, the two null-origin guards, the production-origin guard
+and the confirmation-page guard. `npm run check:website` against the live origin reads
+**exit 0, 11/11 PASS**, and the CLI prints `WEBSITE-SUMMARY 11 checks, 11 passed, 0 on
+hold.` The count is updated everywhere it is pinned: the checker, the CLI-output test, the
+design spec, the plan, this log and the audit.
+
+### Minor 6 — the honeypot field and browser autofill (a recorded risk, not a confirmed defect)
+
+The honeypot field is named `company` (`website/public/index.html:137-140`), and the Worker
+answers a filled honeypot with the ordinary `303` and stores nothing
+(`website/src/index.ts:144-146`). Password managers and some browser autofill heuristics do
+fill fields named `company`. **If one did, a real visitor would get "You are on the
+waitlist" and no row** — indistinguishable from success. This could not be reproduced in
+the reviewer's environment, so it is a hypothesis, not a confirmed defect.
+
+The field is **not** renamed on a hypothesis: it is pinned in the markup, the Worker, the
+checker and the tests, and renaming it would change the deployed payload for a defect that
+has not been shown to exist.
+
+**The monitoring plan.** The list is read from the CLI, so the signal is cheap to collect:
+when the list is read, compare the number of `303` responses the waitlist endpoint has
+answered against the number of rows in `waitlist_signups`. A gap that grows over repeated
+runs — signups answered with a success redirect and no matching row — is the signature of
+autofill hitting the honeypot. Until then, the honeypot stays as it is, and this risk stays
+on the record with its trigger.
+
+### Minor 7 — the privacy sentence about IP addresses (reviewed, no copy change)
+
+`website/public/privacy/index.html:116` says *"We do not collect your name, your IP address,
+or any device information with a waitlist entry."* The sentence is accurate as scoped: it
+describes the waitlist **entry**, and the entry holds an email address and a consent
+record. Cloudflare does process the visitor's IP address and user agent at the edge, before
+the Worker runs, and that processing is not stored in the entry. The reviewer's own
+conclusion was that the sentence is scoped and not false.
+
+**No copy changed.** Tightening it — for example to *"is not stored in a waitlist entry"* —
+is an available future copy change, and a deliberate one: it changes deployed site copy and
+needs a deploy, which is disproportionate for a non-defect at closeout. The sentence is
+recorded here as reviewed, with the reasoning, so a future reader does not re-open it by
+accident.
+
+### The second Important finding is out of scope
+
+The review's second Important finding concerns the live waitlist table and the retention
+decision on it. **This round does not touch it: no row was deleted, no D1 write was run, and
+nothing in this section asserts whether the live list is empty.** The owner has been asked
+about the row in question and the retention decision is not yet made; the wording in the
+records that mention the list's contents is left for that decision.
+
+### Gate status for this round
+
+- `npm run lint` → exit 0, zero warnings.
+- `npm run test:website` → exit 0, 149/149 PASS (146 before, plus the two live-check tests
+  and the production-origin honeypot pin).
+- `npm run typecheck` → exit 2 with the same 9 pre-existing errors in another writer's
+  untracked files, none of them naming a file this round touched.
+- `npm run check:website` against the live origin → exit 0, 11/11 PASS.
+- Nothing was deployed, no D1 write was run, and no deployed file changed.
 

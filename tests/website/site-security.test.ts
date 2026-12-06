@@ -349,6 +349,125 @@ describe('website HTTP checker', () => {
     });
   });
 
+  it('probes the ordinary browser path from the production origin without writing a row', async () => {
+    const { checkWaitlistProductionOrigin } = await loadChecker();
+    // Under the deployed `Referrer-Policy: same-origin` this — not the
+    // null-origin path — is the request a real visitor makes, so the gate has
+    // to exercise it or a Worker that refuses the site's own origin would
+    // still pass every check.
+    const received: {
+      method?: string;
+      origin?: string;
+      site?: string;
+      mode?: string;
+      dest?: string;
+      contentType?: string;
+      body: string;
+    }[] = [];
+    await withServer((request, response) => {
+      const chunks: string[] = [];
+      request.setEncoding('utf8');
+      request.on('data', chunk => { chunks.push(String(chunk)); });
+      request.on('end', () => {
+        received.push({
+          method: request.method,
+          origin: request.headers.origin,
+          site: request.headers['sec-fetch-site'],
+          mode: request.headers['sec-fetch-mode'],
+          dest: request.headers['sec-fetch-dest'],
+          contentType: request.headers['content-type'],
+          body: chunks.join(''),
+        });
+        response.writeHead(303, { location: '/waitlist/thanks' });
+        response.end();
+      });
+    }, async origin => {
+      const result = await checkWaitlistProductionOrigin(origin);
+      expect(result.ok).toBe(true);
+      expect(result.status).toBe(303);
+      expect(received).toHaveLength(1);
+      expect(received[0]?.method).toBe('POST');
+      expect(received[0]?.origin).toBe('https://strandcue.co.za');
+      expect(received[0]?.site).toBe('same-origin');
+      expect(received[0]?.mode).toBe('navigate');
+      expect(received[0]?.dest).toBe('document');
+      expect(received[0]?.contentType).toBe('application/x-www-form-urlencoded');
+      // The honeypot field is filled, so the Worker stores nothing.
+      expect(received[0]?.body).toMatch(/company=[^&]+/);
+      // Neither the body nor a submitted value is ever echoed back.
+      expect(JSON.stringify(result)).not.toContain('company');
+      expect(JSON.stringify(result)).not.toContain('example.invalid');
+    });
+    // A 303 without a Location header is not the Worker's success answer.
+    await withServer((request, response) => {
+      const chunks: string[] = [];
+      request.setEncoding('utf8');
+      request.on('data', chunk => { chunks.push(String(chunk)); });
+      request.on('end', () => {
+        response.writeHead(303);
+        response.end();
+      });
+    }, async origin => {
+      const missingLocation = await checkWaitlistProductionOrigin(origin);
+      expect(missingLocation.ok).toBe(false);
+      expect(missingLocation.errors.join(' ')).toContain('Location');
+    });
+    // A Worker that refuses the site's own origin must fail the check.
+    await withServer((request, response) => {
+      request.resume();
+      response.writeHead(403);
+      response.end();
+    }, async origin => {
+      const refused = await checkWaitlistProductionOrigin(origin);
+      expect(refused.ok).toBe(false);
+      expect(refused.errors.join(' ')).toContain('403');
+    });
+  });
+
+  it('requires the confirmation page to answer a browser navigation and to be noindex', async () => {
+    const { checkWaitlistThanks } = await loadChecker();
+    const received: { url?: string; method?: string; mode?: string }[] = [];
+    await withServer((request, response) => {
+      request.resume();
+      received.push({
+        url: request.url,
+        method: request.method,
+        mode: request.headers['sec-fetch-mode'],
+      });
+      response.writeHead(200, { 'content-type': 'text/html', 'x-robots-tag': 'noindex' });
+      response.end('<html></html>');
+    }, async origin => {
+      const result = await checkWaitlistThanks(origin);
+      expect(result.ok).toBe(true);
+      expect(result.status).toBe(200);
+      expect(received).toHaveLength(1);
+      expect(received[0]?.url).toBe('/waitlist/thanks');
+      expect(received[0]?.method).toBe('GET');
+      expect(received[0]?.mode).toBe('navigate');
+    });
+    // The asset router's not-found answer must fail the check: that is what
+    // a narrowed `run_worker_first` would produce.
+    await withServer((request, response) => {
+      request.resume();
+      response.writeHead(404, { 'content-type': 'text/html' });
+      response.end(pageFor('/not-found'));
+    }, async origin => {
+      const missing = await checkWaitlistThanks(origin);
+      expect(missing.ok).toBe(false);
+      expect(missing.errors.join(' ')).toContain('404');
+    });
+    // A confirmation page that can be indexed must fail the check too.
+    await withServer((request, response) => {
+      request.resume();
+      response.writeHead(200, { 'content-type': 'text/html' });
+      response.end('<html></html>');
+    }, async origin => {
+      const indexable = await checkWaitlistThanks(origin);
+      expect(indexable.ok).toBe(false);
+      expect(indexable.errors.join(' ')).toContain('noindex');
+    });
+  });
+
   it('runs the CLI against a local site and safely rejects unsafe CLI input', async () => {
     await loadChecker();
     const run = promisify(execFile);
@@ -368,17 +487,25 @@ describe('website HTTP checker', () => {
         response.end();
         return;
       }
+      if (route === '/waitlist/thanks' && request.headers['sec-fetch-mode'] === 'navigate') {
+        // The Worker serves the confirmation page itself, and it is noindex.
+        response.writeHead(200, { 'content-type': 'text/html', 'x-robots-tag': 'noindex' });
+        response.end('<html></html>');
+        return;
+      }
       response.writeHead(routes.includes(route as typeof routes[number]) ? 200 : 404, { 'content-type': 'text/html' });
       response.end(pageFor(route));
     }, async origin => {
       const { stdout, stderr } = await run(process.execPath, ['scripts/check-website.ts'], {
         env: { ...process.env, STRANDCUE_WEBSITE_ORIGIN: origin },
       });
-      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(9);
+      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(11);
       expect(stdout).toContain('WEBSITE-PASS /waitlist (browser navigation): HTTP 303');
       expect(stdout).toContain('WEBSITE-PASS /waitlist (null origin navigation): HTTP 303');
       expect(stdout).toContain('WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403');
-      expect(stdout).toContain('WEBSITE-SUMMARY 9 checks, 9 passed, 0 on hold.');
+      expect(stdout).toContain('WEBSITE-PASS /waitlist (production origin navigation): HTTP 303');
+      expect(stdout).toContain('WEBSITE-PASS /waitlist/thanks (browser navigation): HTTP 200');
+      expect(stdout).toContain('WEBSITE-SUMMARY 11 checks, 11 passed, 0 on hold.');
       expect(stderr).toBe('');
     });
     const failure = await run(process.execPath, ['scripts/check-website.ts'], {

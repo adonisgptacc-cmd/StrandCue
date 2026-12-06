@@ -1953,7 +1953,7 @@ npm run check:website
 npm run check:website-transport
 ```
 
-Expected: `check:website` passes 6 checks (5 routes plus the branded 404 through `env.ASSETS.fetch`); `check:website-transport` passes 3 checks.
+Expected: `check:website` passes 11 checks (5 routes plus the branded 404 through `env.ASSETS.fetch`, the browser-navigation guard, the two null-origin guards, the production-origin guard and the confirmation-page guard); `check:website-transport` passes 3 checks.
 
 Then confirm the new page is actually live — `check:website` asserts status, metadata and headers, and **never compares the served body**:
 
@@ -2093,7 +2093,24 @@ writes a row to the live database. That body is exported from
 Worker in a test, so the checker and the Worker cannot drift apart on the
 honeypot field name: if they did, that test would fail instead of every live
 run quietly writing a row to the live database. The CLI now prints the total:
-nine checks.
+eleven checks.
+
+**The gate has to follow the path a visitor actually takes.** Under the deployed
+`Referrer-Policy: same-origin` the ordinary browser path is a POST that carries the
+**real** origin, so the null-origin check is defence in depth and no longer the path
+any visitor takes. Two further live checks close that gap:
+
+- a `POST /waitlist` with `Origin: https://strandcue.co.za`, `Sec-Fetch-Site:
+  same-origin`, `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`, using the
+  same exported honeypot body, which must answer `303` with a `Location` header — so
+  a Worker that refused the site's own origin fails the gate instead of passing it;
+- a navigation `GET /waitlist/thanks`, which must answer `200` carrying
+  `x-robots-tag: noindex` — so a narrowing of `run_worker_first` that sent the
+  confirmation page back to the asset router fails the gate instead of landing
+  every successful signup on the not-found page.
+
+Both are write-free: the POST takes the honeypot branch and stores nothing, and the
+confirmation page is a GET.
 
 **Before the deploy, the live gate was RED with seven checks on hold, and only one of the two
 new checks was among them.** Measured against live production before the deploy:
@@ -2108,12 +2125,14 @@ new checks was among them.** Measured against live production before the deploy:
   `referrer-policy: no-referrer` while the checker now pins `same-origin`.
 - `/waitlist (browser navigation)` stayed green.
 
-**After the deploy, the live gate is GREEN: exit 0, 9/9 PASS.** The controller deployed the
+**After the deploy, the live gate is GREEN.** The controller deployed the
 fix to Worker `strandcue-website` on 6 December 2026 at 15:05:47Z as version
 `da10c77a-06d8-4466-9c64-cf151cdfad66`, and the live site now sends
-`referrer-policy: same-origin` with the CSP unchanged. The live gate reads
+`referrer-policy: same-origin` with the CSP unchanged. The live gate read
 `WEBSITE-PASS /waitlist (null origin navigation): HTTP 303` and
-`WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403`.
+`WEBSITE-PASS /waitlist (null origin cross-site): HTTP 403` at 9/9 PASS then,
+and reads **exit 0, 11/11 PASS** now that the final review round added the
+production-origin guard and the confirmation-page guard.
 
 `docs/state/project-state.md` records the same measurements.
 

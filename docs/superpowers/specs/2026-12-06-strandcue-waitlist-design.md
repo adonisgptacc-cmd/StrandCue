@@ -16,7 +16,7 @@ Three facts constrain every option:
 
 1. **The site ships zero JavaScript.** There is no script tag on any page (`tests/website/site-content.test.ts:179`), `script-src 'none'` is pinned in `website/public/_headers:2` and in `tests/website/site-security.test.ts:103`, and `connect-src 'none'` is pinned alongside it. A signup form must therefore work as a native HTML form POST.
 2. **The site stated that it had no contact forms.** *"This website has no analytics, advertising, cookies, or contact forms."* appeared at `website/public/index.html:207` and `website/public/privacy/index.html:114` when this design was written, and both strings were then asserted by `tests/website/site-content.test.ts:125` and `:238`. Adding a form without changing them makes the site lie, which the content governance treats as a hard failure.
-3. **`form-action 'none'` is pinned in the CSP.** A browser will refuse to submit a form to any origin while that directive stands. It is also asserted at `tests/website/site-security.test.ts:103` and in the required-directive list of `scripts/check-website.ts:37`.
+3. **`form-action 'none'` is pinned in the CSP.** A browser will refuse to submit a form to any origin while that directive stands. It is also asserted at `tests/website/site-security.test.ts:103` and in the required-directive list of `scripts/check-website.ts:48`.
 
 ### 1.1 What this design is not
 
@@ -373,6 +373,10 @@ The CSP string lives in one place, `website/src/security-headers.ts`, and a test
 | no `Origin` header at all | `403`, nothing stored |
 | `Origin: https://evil.test` + `Sec-Fetch-Site: same-origin` + `Sec-Fetch-Mode: navigate` | `403`, nothing stored |
 
+**The live gate has to follow the path a visitor actually takes.** Under `same-origin` the ordinary browser path is a POST that carries the **real** origin, not `null`. The live gate therefore posts to `/waitlist` with `Origin: https://strandcue.co.za` and the fetch metadata a browser sends, and requires the Worker's `303` with a `Location` header. The null-origin check is defence in depth and no longer the path any visitor takes, so on its own it could not detect a Worker that refused the site's own origin — the check that guards the gate has to exercise the real path. The gate also requests `/waitlist/thanks` as a browser navigation and requires a `200` carrying `x-robots-tag: noindex`, because that is where every successful signup lands; a narrowing of `run_worker_first` that sent the path back to the asset router would fail the gate instead of landing every successful signup on the not-found page.
+
+Both of those checks are write-free. The POST fills the honeypot field, so the Worker answers with the ordinary success redirect and stores nothing, and the confirmation page is a GET. The honeypot body is one exported constant, `WAITLIST_HONEYPOT_BODY` in `scripts/check-website.ts`, and a test posts that exact constant through the Worker to prove it stores nothing, so the checker and the Worker cannot drift apart on the honeypot field name.
+
 ### 7.4 What is deliberately not added
 
 - **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:182-183`) permits only `/…`, `#…`, `mailto:support@strandcue.co.za…` and `https://strandcue.co.za/…`. The privacy notice names the Information Regulator in text without linking to it, so the allowlist does not need widening. Adding a regulator link later is a deliberate change with its own review.
@@ -523,12 +527,12 @@ Each change is a deliberate update to a stated intent, not a relaxation to make 
 | `tests/website/site-content.test.ts:199` | The homepage has no `<button>` at all | The only permitted button is the waitlist submit. The test's real intent — no button that implies the app is available to download — is preserved by continuing to forbid any button whose text mentions Play, download or install. |
 | `tests/website/site-content.test.ts:235-251` | Every non-home page carries the 8 October 2026 effective date | Each page carries **its own** effective date: 6 December 2026 on the privacy notice, 8 October 2026 on the other three. |
 | `tests/website/site-content.test.ts:285` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
-| `scripts/check-website.ts:37` | `form-action 'none'` is a required directive | `form-action 'self'` |
+| `scripts/check-website.ts:48` | `form-action 'none'` is a required directive | `form-action 'self'` |
 | `tests/website/site-security.test.ts:108` | The static referrer policy is `no-referrer` | The static referrer policy is `same-origin`, because `no-referrer` makes the browser send `Origin: null` on a form navigation and the origin gate then refuses the visitor's own form post (§7.3) |
-| `tests/website/waitlist-worker.test.ts:389` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
-| `scripts/check-website.ts:41` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
+| `tests/website/waitlist-worker.test.ts:391` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
+| `scripts/check-website.ts:52` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
 
-`scripts/check-website.ts:6` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live check.
+`scripts/check-website.ts:6` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live navigation check of its own — `/waitlist/thanks (browser navigation)`, which requires a `200` and `x-robots-tag: noindex`, so a narrowing of `run_worker_first` that sent the path back to the asset router would fail the gate instead of landing every successful signup on the not-found page.
 
 ### 9.3 Coverage and gates
 
@@ -556,7 +560,7 @@ Local first, production last. Each production step needs the owner's approval at
 
 **Verification after the deploy**
 
-7. `npm run check:website` — 6/6 PASS, including the branded 404 through `env.ASSETS.fetch`.
+7. `npm run check:website` — 11/11 PASS, including the branded 404 through `env.ASSETS.fetch`, the browser-navigation guard, the two null-origin guards, the production-origin guard and the confirmation-page guard.
 8. `npm run check:website-transport` — 3/3 PASS.
 9. A live submission with a test address of the owner's choosing, confirmed present with `wrangler d1 execute`, then deleted from the table so no test row is left behind.
 10. The JSON-LD still parses on all five routes, the sitemap still serves five entries, the console is clean.
@@ -568,7 +572,7 @@ Local first, production last. Each production step needs the owner's approval at
 ## 11. Definition of done
 
 - `npm run lint` exits 0 with zero warnings.
-- `npm run typecheck` exits 0.
+- `npm run typecheck` is clean **for this workstream's files**: no `tsc` error may name a file this design creates or modifies. The gate itself cannot exit 0 on this working tree — the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors, none of them in this workstream. Do not edit those files to make the gate green.
 - `npm run test:website` passes in full.
 - `npm test` passes, apart from the three pre-existing failures in the untracked `tests/tooling/verify-android-candidate.test.ts`, which fail identically on the base commit.
 - `npm run test:coverage` meets the thresholds, including the new per-file floor on `website/src/**`.
