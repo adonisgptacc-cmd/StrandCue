@@ -50,7 +50,7 @@ node --version   # must print v24.22.3
 2. **No unfinished capability presented as available.** The waitlist itself is available once deployed; the app behind it is not, and the copy says so.
 3. **Short sentences.** Aim for under 20 words; never over 30.
 4. **No clichés** — no "brings it all together", "unlock", "elevate", "journey", "companion".
-5. **Never claim "POPIA compliant".** The privacy notice may reference POPIA and the Information Regulator; it may not claim compliance. `tests/website/site-content.test.ts:276` forbids the claim, and the same pattern forbids `guarantee`, `stored only in`, `end-to-end encrypt` and `delete…within <number>`.
+5. **Never claim "POPIA compliant".** The privacy notice may reference POPIA and the Information Regulator; it may not claim compliance. `tests/website/site-content.test.ts:287` forbids the claim, and the same pattern forbids `guarantee`, `stored only in`, `end-to-end encrypt` and `delete…within <number>`.
 6. **Metadata must match the visible page.**
 
 **Security posture — non-negotiable:**
@@ -520,7 +520,7 @@ Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exit
 npm run test:coverage
 ```
 
-Expected: exits 0. `website/src/waitlist.ts` meets the per-file floor of 80% on lines, statements, functions and branches. If it does not, add the missing cases to `tests/website/waitlist.test.ts` — do not lower the floor.
+Expected: `website/src/waitlist.ts` meets the per-file floor of 80% on lines, statements, functions and branches. The command itself **cannot exit 0 on this working tree**: the other writer's untracked `tests/tooling/verify-android-candidate.test.ts` carries 3 pre-existing failures, and vitest's `coverage.reportOnFailure` defaults to false, so a failing run suppresses the coverage table entirely. Read the table with `npm run test:coverage -- --coverage.reportOnFailure=true` and check `website/src/waitlist.ts` against the floor there. If it does not meet the floor, add the missing cases to `tests/website/waitlist.test.ts` — do not lower the floor.
 
 > `npm run test:coverage` runs the whole suite and takes roughly seven minutes on this machine. Run it in the background rather than blocking on it.
 
@@ -1279,7 +1279,7 @@ npm run typecheck
 npm run test:website
 ```
 
-Expected: all three exit 0.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code.
 
 - [ ] **Step 10: Commit**
 
@@ -1537,7 +1537,7 @@ npm run lint
 npm run typecheck
 ```
 
-Expected: both exit 0 with zero warnings.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code.
 
 - [ ] **Step 10: Commit**
 
@@ -1666,7 +1666,7 @@ The privacy notice changed, so its effective date moves. The other three pages d
 npm run test:website
 ```
 
-Expected: exits 0 with no failures. The forbidden-claims pattern at `tests/website/site-content.test.ts:276` still passes: the new section contains no "POPIA compliant", no "guarantee", no "stored only in", no "end-to-end encrypt" and no "delete … within <number>".
+Expected: exits 0 with no failures. The forbidden-claims pattern at `tests/website/site-content.test.ts:287` still passes: the new section contains no "POPIA compliant", no "guarantee", no "stored only in", no "end-to-end encrypt" and no "delete … within <number>".
 
 - [ ] **Step 6: Run the gates**
 
@@ -1675,7 +1675,7 @@ npm run lint
 npm run typecheck
 ```
 
-Expected: both exit 0 with zero warnings.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code.
 
 - [ ] **Step 7: Commit**
 
@@ -1707,7 +1707,7 @@ npm run test:website
 git status --porcelain
 ```
 
-Expected: the three commands exit 0. `git status` shows only the other writer's three modified files (`.assistant/tooling/instruction-map.md`, `package-lock.json`, `package.json`) and nothing from this plan.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code. `git status` shows only the other writer's three modified files (`.assistant/tooling/instruction-map.md`, `package-lock.json`, `package.json`) and nothing from this plan.
 
 - [ ] **Step 2: Confirm the Cloudflare session**
 
@@ -1940,7 +1940,7 @@ npm run test:website
 git status --porcelain
 ```
 
-Expected: the three commands exit 0, and `git status` shows only the other writer's three modified files.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code. `git status` shows only the other writer's three modified files.
 
 ---
 
@@ -1949,7 +1949,7 @@ Expected: the three commands exit 0, and `git status` shows only the other write
 - `npm run lint` exits 0 with zero warnings.
 - `npm run typecheck` is clean **for this workstream's files**: no `tsc` error may name a file this plan creates or modifies. The gate itself cannot exit 0 on this working tree — the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors, none of them in this workstream. Do not edit those files to make the gate green.
 - `npm run test:website` exits 0.
-- `npm run test:coverage` meets the thresholds, including the new per-file floor on `website/src/**`.
+- `npm run test:coverage` meets the thresholds, including the new per-file floor on `website/src/**`. The command cannot exit 0 on this working tree — the other writer's untracked `tests/tooling/verify-android-candidate.test.ts` carries 3 pre-existing failures, and vitest's `coverage.reportOnFailure` defaults to false, so a failing run suppresses the coverage table. Read it with `npm run test:coverage -- --coverage.reportOnFailure=true`.
 - `npm test` passes, apart from the three pre-existing failures in the untracked `tests/tooling/verify-android-candidate.test.ts`.
 - `npm run check:website` and `npm run check:website-transport` pass against the live origin.
 - The decision is recorded in `docs/state/project-state.md`.
