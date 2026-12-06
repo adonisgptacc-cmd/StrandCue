@@ -243,7 +243,12 @@ describe('public website content', () => {
       expect(html, `missing operator on ${page.route}`).toContain('Common Sense Inc.');
       expect(html, `missing support contact on ${page.route}`).toContain('support@strandcue.co.za');
       if (page.route !== '/') {
-        expect(html, `missing effective date on ${page.route}`).toContain(effectiveDates[page.route] ?? '');
+        // A missing map entry must fail the test, not silently switch the
+        // check off: `toContain('')` always passes, so the old fallback turned
+        // an absent date into a no-op.
+        const effectiveDate = effectiveDates[page.route] ?? '';
+        expect(effectiveDate, `no effective date is recorded for ${page.route}`).not.toBe('');
+        expect(html, `missing effective date on ${page.route}`).toContain(effectiveDate);
         expect(html).toContain(`href="${page.route}" aria-current="page"`);
         expect(html).toContain('aria-label="On this page"');
         expect(html).toContain('href="#main-content"');
@@ -292,6 +297,23 @@ describe('public website content', () => {
     expect(privacy).toContain('until 12 months after the technical alpha closes');
     expect(privacy).toContain('Information Regulator');
     expect(privacy).not.toMatch(/POPIA.compliant|POPIA compliant/i);
+    // Each of the waitlist's own disclosures was deletable while the whole
+    // suite stayed green. They are the notice's promise to the reader, so each
+    // one is now pinned here.
+    expect(privacy, 'the website paragraph must say the waitlist form asks for details')
+      .toContain('The waitlist form is the one place this site asks for your details.');
+    expect(privacy, 'the provider paragraph must name the waitlist database')
+      .toContain('and the waitlist database');
+    expect(privacy, 'the provider paragraph must say what the waitlist holds')
+      .toContain('The waitlist holds an email address and a consent record.');
+    expect(privacy, 'the notice must name who reads a waitlist entry')
+      .toContain('Common Sense Inc. is the only party that reads them.');
+    // The waitlist section is a labelled section with a heading, exactly like
+    // every other policy section, so assistive technology can find and name it.
+    expect(privacy, 'the waitlist must be a labelled section, not a bare container')
+      .toContain('<section id="waitlist" aria-labelledby="waitlist-title">');
+    expect(privacy, 'the waitlist section must carry a labelled heading')
+      .toContain('<h2 id="waitlist-title">The waitlist</h2>');
   });
 
   it('covers the support journeys', () => {

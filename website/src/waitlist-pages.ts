@@ -10,6 +10,19 @@ export type WaitlistPage =
   | 'too_large'
   | 'server_error';
 
+/**
+ * The methods a waitlist resource serves. A refusal has to name them, as
+ * RFC 9110 §15.5.6 requires. They are fixed strings chosen per resource —
+ * never taken from the request — so the type is a closed set of the two
+ * answers this site gives.
+ */
+export type AllowedMethods = 'GET, HEAD, POST' | 'GET, HEAD';
+
+export const ALLOWED_METHODS: Readonly<Record<string, AllowedMethods>> = {
+  '/waitlist': 'GET, HEAD, POST',
+  '/waitlist/thanks': 'GET, HEAD',
+};
+
 type PageContent = {
   readonly status: number;
   readonly eyebrow: string;
@@ -140,14 +153,18 @@ ${paragraphs}
 `;
 }
 
-export function renderWaitlistPage(page: WaitlistPage): Response {
+export function renderWaitlistPage(page: WaitlistPage, allowedMethods?: AllowedMethods): Response {
   const content = PAGES[page];
+  const extra: Record<string, string> = {
+    'content-type': 'text/html; charset=utf-8',
+    'x-robots-tag': 'noindex',
+  };
+  if (allowedMethods !== undefined) {
+    extra.allow = allowedMethods;
+  }
   return new Response(renderHtml(content), {
     status: content.status,
-    headers: securityHeaders({
-      'content-type': 'text/html; charset=utf-8',
-      'x-robots-tag': 'noindex',
-    }),
+    headers: securityHeaders(extra),
   });
 }
 

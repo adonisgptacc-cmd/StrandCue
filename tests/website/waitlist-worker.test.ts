@@ -49,13 +49,14 @@ function postRequest(body: string, options: {
   origin?: string | null;
   contentType?: string;
   contentLength?: string;
+  url?: string;
 } = {}) {
   const headers = new Headers();
   const origin = options.origin === undefined ? ORIGIN : options.origin;
   if (origin !== null) headers.set('Origin', origin);
   headers.set('Content-Type', options.contentType ?? 'application/x-www-form-urlencoded');
   if (options.contentLength) headers.set('Content-Length', options.contentLength);
-  return new Request('https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
+  return new Request(options.url ?? 'https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
 }
 
 const VALID_BODY = 'email=person%40example.com&source=instagram&consent_email=yes&company=';
@@ -90,6 +91,22 @@ describe('website Worker routing', () => {
       environment(),
     );
     expect(response.status).toBe(405);
+  });
+
+  it('names the methods each waitlist route serves when it refuses another', async () => {
+    // RFC 9110 §15.5.6: a 405 answer has to say which methods would have worked.
+    const refused = await handleRequest(
+      new Request('https://strandcue.co.za/waitlist', { method: 'PUT' }),
+      environment(),
+    );
+    expect(refused.status).toBe(405);
+    expect(refused.headers.get('allow')).toBe('GET, HEAD, POST');
+    const refusedThanks = await handleRequest(
+      new Request('https://strandcue.co.za/waitlist/thanks', { method: 'POST' }),
+      environment(),
+    );
+    expect(refusedThanks.status).toBe(405);
+    expect(refusedThanks.headers.get('allow')).toBe('GET, HEAD');
   });
 
   it('serves the confirmation page and refuses a post to it', async () => {
@@ -213,6 +230,46 @@ describe('website Worker signup gates', () => {
     const body = await response.text();
     expect(body).not.toContain('D1 secret internal detail');
     expect(deps.log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('website Worker origin gate', () => {
+  it('accepts the production origin on a production request', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'https://strandcue.co.za' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each(['http://localhost:8787', 'http://127.0.0.1:8787'])(
+    'refuses a local development origin on a production request: %s',
+    async origin => {
+      // A page served from a local port must never be able to write a row on
+      // the live site for an address whose owner never consented.
+      const { database, calls } = databaseStub();
+      const response = await handleRequest(
+        postRequest(VALID_BODY, { origin }),
+        environment({ WAITLIST: database }),
+      );
+      expect(response.status).toBe(403);
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ['http://localhost:8787', 'http://localhost:8787/waitlist'],
+    ['http://127.0.0.1:8787', 'http://127.0.0.1:8787/waitlist'],
+  ])('accepts a local development origin on a local request: %s', async (origin, url) => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin, url }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(calls).toHaveLength(1);
   });
 });
 

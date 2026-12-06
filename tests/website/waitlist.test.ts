@@ -150,6 +150,16 @@ describe('waitlist signup storage', () => {
     ]);
   });
 
+  it('never asks the database to return the inserted row', () => {
+    // D1 does not populate `results` for a write, so a RETURNING clause leaves
+    // the change-count contract broken: `meta.changes` is the only signal that
+    // tells a stored signup from a duplicate, and the read path a RETURNING
+    // clause invites would come back empty. This exact defect already occurred
+    // once in this workstream — Task 1's result contract — and nearly shipped,
+    // so the absence is pinned here rather than left to review.
+    expect(INSERT_SIGNUP.toUpperCase()).not.toContain('RETURNING');
+  });
+
   it('reports a duplicate when the insert changes nothing', async () => {
     const { database, recorded } = fakeDatabase([]);
     const outcome = await storeSignup(database, {

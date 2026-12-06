@@ -4,7 +4,7 @@ import {
   type SignupFields,
   type WaitlistDatabase,
 } from './waitlist.ts';
-import { redirectTo, renderWaitlistPage } from './waitlist-pages.ts';
+import { redirectTo, renderWaitlistPage, ALLOWED_METHODS } from './waitlist-pages.ts';
 
 export type WorkerEnv = {
   readonly ASSETS: { fetch(request: Request): Promise<Response> };
@@ -25,11 +25,27 @@ export const defaultDependencies: WaitlistDependencies = {
  * The only origins a signup may come from. A browser always sends `Origin`
  * on a POST, so a request without one is not from this site.
  */
-const ALLOWED_ORIGINS: ReadonlySet<string> = new Set([
-  'https://strandcue.co.za',
+const PRODUCTION_ORIGINS: ReadonlySet<string> = new Set(['https://strandcue.co.za']);
+
+/**
+ * The origins a local development server may post from. They are accepted
+ * only when the request itself was served from a localhost address, so a page
+ * running on a local port can never write a row on the live site for an
+ * address whose owner never consented.
+ */
+const LOCAL_ORIGINS: ReadonlySet<string> = new Set([
   'http://localhost:8787',
   'http://127.0.0.1:8787',
 ]);
+
+const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1']);
+
+function isAllowedOrigin(origin: string, requestUrl: URL): boolean {
+  if (PRODUCTION_ORIGINS.has(origin)) {
+    return true;
+  }
+  return LOCAL_ORIGINS.has(origin) && LOCAL_HOSTNAMES.has(requestUrl.hostname);
+}
 
 const MAX_BODY_LENGTH = 4096;
 
@@ -51,9 +67,10 @@ async function handleSignup(
   request: Request,
   env: WorkerEnv,
   dependencies: WaitlistDependencies,
+  requestUrl: URL,
 ): Promise<Response> {
   const origin = request.headers.get('Origin');
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+  if (!origin || !isAllowedOrigin(origin, requestUrl)) {
     return renderWaitlistPage('forbidden');
   }
   const contentType = request.headers.get('Content-Type') ?? '';
@@ -98,19 +115,20 @@ export async function handleRequest(
   env: WorkerEnv,
   dependencies: WaitlistDependencies = defaultDependencies,
 ): Promise<Response> {
-  const path = normalisePath(new URL(request.url).pathname);
+  const requestUrl = new URL(request.url);
+  const path = normalisePath(requestUrl.pathname);
   if (path === '/waitlist') {
     if (request.method === 'GET' || request.method === 'HEAD') {
       return redirectTo('/#waitlist');
     }
     if (request.method !== 'POST') {
-      return renderWaitlistPage('method');
+      return renderWaitlistPage('method', ALLOWED_METHODS['/waitlist']);
     }
-    return handleSignup(request, env, dependencies);
+    return handleSignup(request, env, dependencies, requestUrl);
   }
   if (path === '/waitlist/thanks') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return renderWaitlistPage('method');
+      return renderWaitlistPage('method', ALLOWED_METHODS['/waitlist/thanks']);
     }
     return renderWaitlistPage('thanks');
   }

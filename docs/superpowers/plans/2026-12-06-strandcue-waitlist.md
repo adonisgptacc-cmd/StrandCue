@@ -512,7 +512,7 @@ npm run typecheck
 npm run test:website
 ```
 
-Expected: `npm run lint` exits 0 with zero warnings. `npm run typecheck` exits 0. `npm run test:website` exits 0.
+Expected: `npm run lint` exits 0 with zero warnings. `npm run test:website` exits 0. `npm run typecheck` **cannot exit 0 on this working tree**: the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors. What must hold is that no error names a file this plan creates or modifies — check the error list against the plan's file list, not the exit code.
 
 - [ ] **Step 8: Check the coverage floor**
 
@@ -1798,11 +1798,19 @@ npm run website:dev
 Expected: the dev server listens on `http://localhost:8787`. In a second shell:
 
 ```powershell
-curl.exe -s -o NUL -w "status=%{http_code} redirect=%{redirect_url}`n" -X POST http://localhost:8787/waitlist -H "Origin: http://localhost:8787" -H "Content-Type: application/x-www-form-urlencoded" --data "email=local-check@example.com&source=other&consent_email=yes&company="
+curl.exe -s -o NUL -w "status=%{http_code} redirect=%{redirect_url}`n" -X POST http://127.0.0.1:8787/waitlist -H "Origin: http://localhost:8787" -H "Content-Type: application/x-www-form-urlencoded" --data "email=local-check@example.com&source=other&consent_email=yes&company="
 curl.exe -s -o NUL -w "status=%{http_code}`n" http://localhost:8787/waitlist/thanks
 ```
 
-Expected: `status=303 redirect=http://localhost:8787/waitlist/thanks` and `status=200`.
+Expected: `status=303 redirect=http://127.0.0.1:8787/waitlist/thanks` and `status=200`.
+
+**A same-origin local POST answers 403, and that is a dev-proxy artefact rather than a defect.** `wrangler dev` rewrites a same-origin `Origin` header to the workerd instance's own origin before the request reaches the Worker, so the value the origin gate sees is no longer one of the allowed origins and the gate refuses the request:
+
+```powershell
+curl.exe -s -o NUL -w "status=%{http_code}`n" -X POST http://localhost:8787/waitlist -H "Origin: http://localhost:8787" -H "Content-Type: application/x-www-form-urlencoded" --data "email=local-check@example.com&source=other&consent_email=yes&company="
+```
+
+Expected: `status=403`. Do not read that as a broken origin gate and do not change the gate because of it. The production runtime has no such proxy and Cloudflare does not rewrite `Origin`, so a real browser's same-origin POST to `https://strandcue.co.za/waitlist` carries `Origin: https://strandcue.co.za` and passes the gate — which the live POST in Step 13 proves. The unit tests exercise the origin gate directly and were never affected.
 
 Then confirm the row landed in the **local** database, and stop the dev server:
 
@@ -1832,7 +1840,7 @@ Expected: a success line naming the migration `0001_waitlist_signups.sql`.
 npx wrangler d1 execute strandcue-waitlist --remote --command "SELECT name FROM sqlite_master WHERE type IN ('table','index') ORDER BY name"
 ```
 
-Expected: `waitlist_signups` and `waitlist_signups_consented_at_idx`, and nothing else.
+Expected: `waitlist_signups` and `waitlist_signups_consented_at_idx`, together with the objects the infrastructure owns: `sqlite_autoindex_waitlist_signups_1` (the implicit index behind `UNIQUE(email)`), wrangler's own `d1_migrations` table, and Cloudflare's internal `_cf_KV`. The waitlist owns one table and one index — there is no further application table, and no second application index.
 
 - [ ] **Step 10: Get owner approval to deploy**
 
@@ -1939,7 +1947,7 @@ Expected: the three commands exit 0, and `git status` shows only the other write
 ## Definition of done
 
 - `npm run lint` exits 0 with zero warnings.
-- `npm run typecheck` exits 0.
+- `npm run typecheck` is clean **for this workstream's files**: no `tsc` error may name a file this plan creates or modifies. The gate itself cannot exit 0 on this working tree — the other writer's untracked `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts` carry 9 pre-existing `tsc` errors, none of them in this workstream. Do not edit those files to make the gate green.
 - `npm run test:website` exits 0.
 - `npm run test:coverage` meets the thresholds, including the new per-file floor on `website/src/**`.
 - `npm test` passes, apart from the three pre-existing failures in the untracked `tests/tooling/verify-android-candidate.test.ts`.
