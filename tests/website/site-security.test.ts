@@ -445,6 +445,20 @@ describe('website HTTP checker', () => {
       expect(received[0]?.method).toBe('GET');
       expect(received[0]?.mode).toBe('navigate');
     });
+    // A hardened robots tag carries more than one directive. The check asks
+    // whether the response carries `noindex`, not whether it carries nothing
+    // else, so `noindex, nofollow` must pass — a stricter equality test
+    // would fail the gate with a misleading diagnosis.
+    await withServer((request, response) => {
+      request.resume();
+      response.writeHead(200, { 'content-type': 'text/html', 'x-robots-tag': 'noindex, nofollow' });
+      response.end('<html></html>');
+    }, async origin => {
+      const hardened = await checkWaitlistThanks(origin);
+      expect(hardened.errors).toEqual([]);
+      expect(hardened.ok).toBe(true);
+      expect(hardened.status).toBe(200);
+    });
     // The asset router's not-found answer must fail the check: that is what
     // a narrowed `run_worker_first` would produce.
     await withServer((request, response) => {

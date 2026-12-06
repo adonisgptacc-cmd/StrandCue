@@ -15,7 +15,7 @@ The site is indexed and reachable, and it says what StrandCue is. It offers a vi
 Three facts constrain every option:
 
 1. **The site ships zero JavaScript.** There is no script tag on any page (`tests/website/site-content.test.ts:179`), `script-src 'none'` is pinned in `website/public/_headers:2` and in `tests/website/site-security.test.ts:103`, and `connect-src 'none'` is pinned alongside it. A signup form must therefore work as a native HTML form POST.
-2. **The site stated that it had no contact forms.** *"This website has no analytics, advertising, cookies, or contact forms."* appeared at `website/public/index.html:207` and `website/public/privacy/index.html:114` when this design was written, and both strings were then asserted by `tests/website/site-content.test.ts:125` and `:238`. Adding a form without changing them makes the site lie, which the content governance treats as a hard failure.
+2. **The site stated that it had no contact forms.** *"This website has no analytics, advertising, cookies, or contact forms."* appeared at `website/public/index.html:207` and `website/public/privacy/index.html:114` when this design was written, and both strings were then asserted by `tests/website/site-content.test.ts:127` and `:286`. Adding a form without changing them makes the site lie, which the content governance treats as a hard failure.
 3. **`form-action 'none'` is pinned in the CSP.** A browser will refuse to submit a form to any origin while that directive stands. It is also asserted at `tests/website/site-security.test.ts:103` and in the required-directive list of `scripts/check-website.ts:48`.
 
 ### 1.1 What this design is not
@@ -523,10 +523,10 @@ Each change is a deliberate update to a stated intent, not a relaxation to make 
 | `tests/website/site-security.test.ts:56-63` | The asset configuration is exactly three keys | The same three keys plus `binding: "ASSETS"` |
 | `tests/website/site-security.test.ts:103` | The CSP string with `form-action 'none'` | The CSP string with `form-action 'self'` |
 | `tests/website/site-security.test.ts:156-186` | No form, no iframe, no executable script anywhere | Exactly one form is allowed, and only on the homepage, and it must be `method="post" action="/waitlist"`. Every other page still has no form. The executable-script rules are untouched. |
-| `tests/website/site-content.test.ts:125` | The homepage says the site has no contact forms | The homepage says the site has no analytics, advertising or cookies, and describes the waitlist form |
+| `tests/website/site-content.test.ts:127` | The homepage says the site has no contact forms | The homepage says the site has no analytics, advertising or cookies, and describes the waitlist form |
 | `tests/website/site-content.test.ts:199` | The homepage has no `<button>` at all | The only permitted button is the waitlist submit. The test's real intent — no button that implies the app is available to download — is preserved by continuing to forbid any button whose text mentions Play, download or install. |
 | `tests/website/site-content.test.ts:235-251` | Every non-home page carries the 8 October 2026 effective date | Each page carries **its own** effective date: 6 December 2026 on the privacy notice, 8 October 2026 on the other three. |
-| `tests/website/site-content.test.ts:285` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
+| `tests/website/site-content.test.ts:286` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
 | `scripts/check-website.ts:48` | `form-action 'none'` is a required directive | `form-action 'self'` |
 | `tests/website/site-security.test.ts:108` | The static referrer policy is `no-referrer` | The static referrer policy is `same-origin`, because `no-referrer` makes the browser send `Origin: null` on a form navigation and the origin gate then refuses the visitor's own form post (§7.3) |
 | `tests/website/waitlist-worker.test.ts:391` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |

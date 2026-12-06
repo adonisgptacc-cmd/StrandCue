@@ -381,7 +381,7 @@ export async function checkWaitlistThanks(origin: string): Promise<WebsiteCheckR
     ...(!assetRouterAnswer && response.status !== 200
       ? [`Expected HTTP 200 from the Worker for a browser navigation to /waitlist/thanks; received ${response.status}.`]
       : []),
-    ...(response.status === 200 && response.robotsTag?.toLowerCase() !== 'noindex'
+    ...(response.status === 200 && !/\bnoindex\b/i.test(response.robotsTag ?? '')
       ? ['The /waitlist/thanks page did not carry x-robots-tag: noindex.']
       : []),
   ];

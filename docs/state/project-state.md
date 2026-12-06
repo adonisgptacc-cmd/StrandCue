@@ -731,7 +731,9 @@ unreadable. The honeypot field stores nothing.
 A live signup was submitted to `https://strandcue.co.za/waitlist` with
 `Origin: https://strandcue.co.za`, read back from the remote database, and then deleted so no
 test address is left in the live list. The row was id 1, `source` other, `consent_email` 1,
-with both timestamps written. The live list is empty.
+with both timestamps written. The live table is not empty: it holds one genuine entry, row
+id 22, created at `2026-12-06T15:32:25.257Z` through the live form, which the owner
+confirmed on 6 December 2026 is a genuine member's signup and is to be kept.
 
 **This was a curl proof, and it did not cover the browser.** Curl sends no navigation
 header, so it exercised the Worker directly. A real browser submits the form as a
@@ -1162,7 +1164,7 @@ by a test that posts the exact constant through `handleRequest` and asserts a `3
 production-origin request. The confirmation page is a GET, which writes nothing. Neither
 check echoes a submitted value or a redirect destination.
 
-**The count.** The live gate now runs **eleven** checks: six public routes and the branded
+**The count.** The live gate now runs **eleven** checks: five public routes and the branded
 404, the browser-navigation guard, the two null-origin guards, the production-origin guard
 and the confirmation-page guard. `npm run check:website` against the live origin reads
 **exit 0, 11/11 PASS**, and the CLI prints `WEBSITE-SUMMARY 11 checks, 11 passed, 0 on
@@ -1209,8 +1211,9 @@ accident.
 The review's second Important finding concerns the live waitlist table and the retention
 decision on it. **This round does not touch it: no row was deleted, no D1 write was run, and
 nothing in this section asserts whether the live list is empty.** The owner has been asked
-about the row in question and the retention decision is not yet made; the wording in the
-records that mention the list's contents is left for that decision.
+about the row in question and the retention decision is now made: the owner confirmed the
+row is a genuine member's signup and is to be kept. The records' wording about the list's
+contents is corrected in this round.
 
 ### Gate status for this round
 
