@@ -333,14 +333,29 @@ claim appended to the hero lead, a card body ending `It repairs.`, a card title 
 six now fail the suite, and the unmodified artefacts pass.
 
 ### Deploys
-The production deploy has not run yet. The plan's two deployment records (Task 1 Step 8
-and Task 3 Step 6) are one deploy: the approved vision page and the new copy — the hero
-lead and the `#hair-life` section — ship together. Verified 5 December 2026: the live
-origin still serves the pre-change copy ("Your hair record." / "The facts of your hair
-story"), so none of the new copy is public. When the deploy runs, this section records the
-deploy date, the wrangler deployment id, the `check:website` and `check:website-transport`
-results and the served-body confirmation. No deployment id, date, verification result or
-rollback reference is recorded here yet, because none exists.
+The production deploy ran once, on 6 December 2026, after the owner approved it at the
+moment of the action. The plan's two deployment records (Task 1 Step 8 and Task 3 Step 6)
+are this one deploy: the approved vision page and the new copy — the hero lead and the
+`#hair-life` section — shipped together.
+
+- Deployed: 6 December 2026. Worker `strandcue-website`, account
+  `b6b288e3002b3e62ed9d67658cde4d2a`, route `strandcue.co.za/*`.
+- Wrangler version id: `148047b4-7345-4a5a-93bb-33cd39b45d26`. 19 files read from
+  `website/public`, 13 new or modified assets uploaded.
+- `npm run check:website` → 6/6 PASS. `npm run check:website-transport` → 3/3 PASS.
+- Served-body check: the live origin now serves the canonical h1 "Your hair. Your products.
+  Your next best step.", the hero lead "Your hair has a story — …", the `#hair-life` section
+  with all five cards, and the new title and meta description. The old h1 "Your hair record."
+  and the old "evidence-aware hair-care companion" description are gone.
+- The visible text of `/privacy`, `/delete-account`, `/support` and `/terms` was compared
+  word-for-word against the live pages before the deploy and is identical, so the privacy,
+  terms and deletion commitments are unchanged.
+- Rollback target: the previous deployment `57160606-f2eb-48d8-95d9-89ed0c3abd83`, created
+  10 October 2026. `npx wrangler deployments list --config website/wrangler.jsonc` shows the
+  full history.
+- What was live before this deploy was the 10 October 2026 homepage. The six-stage loop, the
+  principles, the three-tier status section and the boundary section had been approved and
+  committed but never published; they went live with this deploy.
 
 ### `AGENTS.md` (protected path) — amendment APPROVED and applied 6 December 2026
 `AGENTS.md:29` used to forbid "AI advice, deterministic evaluator, treatment due counters, Heat
