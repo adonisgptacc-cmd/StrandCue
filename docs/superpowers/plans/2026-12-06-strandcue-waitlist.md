@@ -33,7 +33,7 @@ node --version   # must print v24.22.3
 - Branch `claude/voice-and-positioning-2026-12-05`, HEAD `f495cb9` ("docs(spec): add the alpha waitlist design").
 - Pre-existing modifications **not made by this work**: `.assistant/tooling/instruction-map.md`, `package-lock.json`, `package.json`. Never `git add .` / `git add -A` — always list explicit paths.
 - The `package.json` change in this plan touches only the `lint` script line. It **must** be staged as a single hunk so the other writer's metadata block stays unstaged. Task 1 Step 6 gives the exact procedure.
-- `website/wrangler.jsonc` is named `.jsonc` but is parsed with `JSON.parse` by `tests/website/site-security.test.ts:27`. It must remain **valid JSON** — no comments, no trailing commas.
+- `website/wrangler.jsonc` is named `.jsonc` but is parsed with `JSON.parse` by `tests/website/site-security.test.ts:29`. It must remain **valid JSON** — no comments, no trailing commas.
 
 **Known pre-existing failures, unrelated to this work — do not chase them:** `npm test` reports 3 failures in the untracked `tests/tooling/verify-android-candidate.test.ts`. They fail identically on the base commit. Use the targeted commands in each task as the gate.
 
@@ -904,6 +904,19 @@ export type WaitlistPage =
   | 'too_large'
   | 'server_error';
 
+/**
+ * The methods a waitlist resource serves. A refusal has to name them, as
+ * RFC 9110 §15.5.6 requires. They are fixed strings chosen per resource —
+ * never taken from the request — so the type is a closed set of the two
+ * answers this site gives.
+ */
+export type AllowedMethods = 'GET, HEAD, POST' | 'GET, HEAD';
+
+export const ALLOWED_METHODS: Readonly<Record<string, AllowedMethods>> = {
+  '/waitlist': 'GET, HEAD, POST',
+  '/waitlist/thanks': 'GET, HEAD',
+};
+
 type PageContent = {
   readonly status: number;
   readonly eyebrow: string;
@@ -1034,14 +1047,18 @@ ${paragraphs}
 `;
 }
 
-export function renderWaitlistPage(page: WaitlistPage): Response {
+export function renderWaitlistPage(page: WaitlistPage, allowedMethods?: AllowedMethods): Response {
   const content = PAGES[page];
+  const extra: Record<string, string> = {
+    'content-type': 'text/html; charset=utf-8',
+    'x-robots-tag': 'noindex',
+  };
+  if (allowedMethods !== undefined) {
+    extra.allow = allowedMethods;
+  }
   return new Response(renderHtml(content), {
     status: content.status,
-    headers: securityHeaders({
-      'content-type': 'text/html; charset=utf-8',
-      'x-robots-tag': 'noindex',
-    }),
+    headers: securityHeaders(extra),
   });
 }
 
@@ -1064,7 +1081,7 @@ import {
   type SignupFields,
   type WaitlistDatabase,
 } from './waitlist.ts';
-import { redirectTo, renderWaitlistPage } from './waitlist-pages.ts';
+import { redirectTo, renderWaitlistPage, ALLOWED_METHODS } from './waitlist-pages.ts';
 
 export type WorkerEnv = {
   readonly ASSETS: { fetch(request: Request): Promise<Response> };
@@ -1235,13 +1252,13 @@ export async function handleRequest(
       return redirectTo('/#waitlist');
     }
     if (request.method !== 'POST') {
-      return renderWaitlistPage('method');
+      return renderWaitlistPage('method', ALLOWED_METHODS['/waitlist']);
     }
     return handleSignup(request, env, dependencies, requestUrl);
   }
   if (path === '/waitlist/thanks') {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return renderWaitlistPage('method');
+      return renderWaitlistPage('method', ALLOWED_METHODS['/waitlist/thanks']);
     }
     return renderWaitlistPage('thanks');
   }
@@ -1273,7 +1290,7 @@ Expected: the file passes with no failures. The last test in that file will stil
 
 **7b. `scripts/check-website.ts`** — change the last entry of `requiredDirectives` from `"form-action 'none'"` to `"form-action 'self'"`. Change **nothing else** in that file: the `routes` array stays the five public routes, and `/waitlist/thanks` is deliberately **not** added — it is a Worker-generated, `noindex` confirmation page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified by its own test and by the live check in Task 5.
 
-**7c. `tests/website/site-security.test.ts`** — change the `csp` constant on line 66 to:
+**7c. `tests/website/site-security.test.ts`** — change the `csp` constant on line 103 to:
 
 ```ts
 const csp = "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
@@ -1415,7 +1432,7 @@ In `tests/website/site-content.test.ts`, add this test inside the `describe('pub
 
 - [ ] **Step 2: Write the failing security test**
 
-In `tests/website/site-security.test.ts`, inside the `'contains no third-party or executable content'` test, replace the `withoutDataBlocks` assertion (currently line 136) with this pair:
+In `tests/website/site-security.test.ts`, inside the `'contains no third-party or executable content'` test, replace the `withoutDataBlocks` assertion (currently line 173) with this pair:
 
 ```ts
       const withoutDataBlocks = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
@@ -1440,7 +1457,7 @@ Expected: FAIL — the homepage has no form, and the current `<form` ban makes t
 
 - [ ] **Step 4: Add the waitlist section to the homepage**
 
-In `website/public/index.html`, insert this section **immediately after the closing `</section>` of the hero** (after line 106) and before `<section id="how-it-works"`:
+In `website/public/index.html`, insert this section **immediately after the closing `</section>` of the hero** (after line 107) and before `<section id="how-it-works"`:
 
 ```html
     <section id="waitlist" class="section" aria-labelledby="waitlist-title">
@@ -1485,7 +1502,7 @@ In `website/public/index.html`, insert this section **immediately after the clos
 
 - [ ] **Step 5: Add the hero link and correct the boundary sentence**
 
-**5a. In the hero action row** (currently lines 89–92), add one link so the form is reachable without scrolling:
+**5a. In the hero action row** (currently lines 89–93), add one link so the form is reachable without scrolling:
 
 ```html
         <div class="actions">
@@ -1495,7 +1512,7 @@ In `website/public/index.html`, insert this section **immediately after the clos
         </div>
 ```
 
-**5b. In the boundary list** (currently line 207), replace:
+**5b. In the boundary list** (currently line 247), replace:
 
 ```html
         <p>This website has no analytics, advertising, cookies, or contact forms. It does not collect your hair record.</p>
@@ -1553,7 +1570,7 @@ The honeypot is positioned off-screen rather than hidden with `display: none`, b
 
 - [ ] **Step 7: Update the remaining content assertions**
 
-**7a. `tests/website/site-content.test.ts`, line 125** — replace
+**7a. `tests/website/site-content.test.ts`, the homepage copy assertions (now lines 125–127)** — replace
 
 ```ts
     expect(home).toContain('no analytics, advertising, cookies, or contact forms');
@@ -1581,7 +1598,7 @@ with
     expect(home).not.toMatch(/<button\b[^>]*>[^<]*(?:Play|Download|Install|Get it)[^<]*<\/button>/i);
 ```
 
-**7c. `tests/website/site-content.test.ts`, line 238** — replace
+**7c. `tests/website/site-content.test.ts`, the privacy copy assertions (now lines 285–286)** — replace
 
 ```ts
     expect(privacy).toContain('no analytics, advertising, cookies, or contact forms');
@@ -1594,8 +1611,8 @@ with
     expect(privacy).not.toContain('contact forms');
 ```
 
-> Line 238 is edited in this task so the two pages do not disagree about the
-> claim. The privacy notice's own waitlist section is added in Task 4.
+> The privacy copy assertion is edited in this task so the two pages do not
+> disagree about the claim. The privacy notice's own waitlist section is added in Task 4.
 
 - [ ] **Step 8: Run the tests to verify they pass**
 
@@ -1690,7 +1707,7 @@ Expected: FAIL — the privacy notice has no `#waitlist` section.
         </section>
 ```
 
-**3d. The website section** (currently line 114) — insert one sentence between "It uses no third-party scripts and does not collect your hair record." and "Email links open your own email application.", so the paragraph reads:
+**3d. The website section** (currently line 124) — insert one sentence between "It uses no third-party scripts and does not collect your hair record." and "Email links open your own email application.", so the paragraph reads:
 
 ```html
           <p>This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. The waitlist form is the one place this site asks for your details. Email links open your own email application.</p>
@@ -1701,7 +1718,7 @@ Expected: FAIL — the privacy notice has no `#waitlist` section.
 > be lying. This step adds the waitlist sentence to the paragraph as it now stands;
 > it does not restore the old wording.
 
-**3e. The Cloudflare paragraph** in "Service providers and access" (currently line 96) becomes:
+**3e. The Cloudflare paragraph** in "Service providers and access" (currently line 97) becomes:
 
 ```html
           <p><strong>Cloudflare</strong> hosts this public website, the Android app-link and recovery pages, the scheduled account deletion worker, and the waitlist database. That worker communicates with Supabase to complete deletion. The waitlist holds an email address and a consent record. This website does not display or accept your hair record.</p>

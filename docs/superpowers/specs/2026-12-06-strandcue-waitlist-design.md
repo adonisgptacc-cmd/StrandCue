@@ -10,13 +10,13 @@
 
 ## 1. The problem, stated precisely
 
-The site is indexed and reachable, and it says what StrandCue is. It offers a visitor **no way to do anything**. The homepage says *"Google Play — not yet available."* (`website/public/index.html:93`) and the plan that started this round flags the gap: an interested visitor can read the site and leave.
+The site is indexed and reachable, and it says what StrandCue is. It offers a visitor **no way to do anything**. The homepage says *"Google Play — not yet available."* (`website/public/index.html:94`) and the plan that started this round flags the gap: an interested visitor can read the site and leave.
 
 Three facts constrain every option:
 
-1. **The site ships zero JavaScript.** There is no script tag on any page (`tests/website/site-content.test.ts:152`), `script-src 'none'` is pinned in `website/public/_headers:2` and in `tests/website/site-security.test.ts:66`, and `connect-src 'none'` is pinned alongside it. A signup form must therefore work as a native HTML form POST.
-2. **The site currently states that it has no contact forms.** *"This website has no analytics, advertising, cookies, or contact forms."* appears at `website/public/index.html:207` and `website/public/privacy/index.html:114`, and both strings are asserted by `tests/website/site-content.test.ts:125` and `:238`. Adding a form without changing them makes the site lie, which the content governance treats as a hard failure.
-3. **`form-action 'none'` is pinned in the CSP.** A browser will refuse to submit a form to any origin while that directive stands. It is also asserted at `tests/website/site-security.test.ts:66` and in the required-directive list of `scripts/check-website.ts:7`.
+1. **The site ships zero JavaScript.** There is no script tag on any page (`tests/website/site-content.test.ts:179`), `script-src 'none'` is pinned in `website/public/_headers:2` and in `tests/website/site-security.test.ts:103`, and `connect-src 'none'` is pinned alongside it. A signup form must therefore work as a native HTML form POST.
+2. **The site stated that it had no contact forms.** *"This website has no analytics, advertising, cookies, or contact forms."* appeared at `website/public/index.html:207` and `website/public/privacy/index.html:114` when this design was written, and both strings were then asserted by `tests/website/site-content.test.ts:125` and `:238`. Adding a form without changing them makes the site lie, which the content governance treats as a hard failure.
+3. **`form-action 'none'` is pinned in the CSP.** A browser will refuse to submit a form to any origin while that directive stands. It is also asserted at `tests/website/site-security.test.ts:103` and in the required-directive list of `scripts/check-website.ts:37`.
 
 ### 1.1 What this design is not
 
@@ -78,7 +78,7 @@ The `strandcue-website` Worker becomes a Worker with a script. It stays the only
 
 Three constraints on this file:
 
-- **It must stay valid JSON.** `tests/website/site-security.test.ts:27` parses it with `JSON.parse`, so no comments and no trailing commas, despite the `.jsonc` extension.
+- **It must stay valid JSON.** `tests/website/site-security.test.ts:29` parses it with `JSON.parse`, so no comments and no trailing commas, despite the `.jsonc` extension.
 - **`database_id` must be the real identifier.** It does not exist until `wrangler d1 create` runs. It is never written from memory or from a guess — see §10, step 1.
 - **`assets.binding` is added.** With `main` present, the Worker reaches the static files through `env.ASSETS.fetch(request)` rather than through a bare assets-only deployment.
 
@@ -236,7 +236,7 @@ The honeypot is positioned off-screen rather than hidden with `display: none`, b
 
 ### 5.3 Placement
 
-The section sits **immediately after the hero**, before `#how-it-works`. The hero already states *"Google Play — not yet available"* (`website/public/index.html:93`), so the visitor's next question — *so what do I do?* — is answered at the point of doubt rather than after five sections of product narrative. The hero's action row gains one text link, `<a class="text-link" href="#waitlist">Join the waitlist</a>`, so the form is reachable without scrolling.
+The section sits **immediately after the hero**, before `#how-it-works`. The hero already states *"Google Play — not yet available"* (`website/public/index.html:94`), so the visitor's next question — *so what do I do?* — is answered at the point of doubt rather than after five sections of product narrative. The hero's action row gains one text link, `<a class="text-link" href="#waitlist">Join the waitlist</a>`, so the form is reachable without scrolling.
 
 The remaining section order is unchanged: `#how-it-works`, `#hair-life`, `#principles-section`, `#status`, `#privacy-and-boundaries`.
 
@@ -246,11 +246,11 @@ The remaining section order is unchanged: `#how-it-works`, `#hair-life`, `#princ
 
 Rules the new styles must keep:
 
-- The existing palette tokens only — `#FDF2E6`, `#2C172A`, `#E8EDDF`, `#63295E`, `#F37368`, `#8C2F39` and `--line: #DDCEDA` (`tests/website/site-content.test.ts:134-137`).
-- `min-height: 44px` on every interactive control (`tests/website/site-content.test.ts:184`).
-- `:focus-visible` styling on every new control (`tests/website/site-content.test.ts:181`).
+- The existing palette tokens only — `#FDF2E6`, `#2C172A`, `#E8EDDF`, `#63295E`, `#F37368`, `#8C2F39` and `--line: #DDCEDA` (`tests/website/site-content.test.ts:161-164`).
+- `min-height: 44px` on every interactive control (`tests/website/site-content.test.ts:220`).
+- `:focus-visible` styling on every new control (`tests/website/site-content.test.ts:215-218`).
 - The existing `@media (prefers-reduced-motion: reduce)` block stays intact.
-- No `@import` and no `url()` pointing at anything remote (`tests/website/site-security.test.ts:140`).
+- No `@import` and no `url()` pointing at anything remote (`tests/website/site-security.test.ts:185`).
 
 ---
 
@@ -375,7 +375,7 @@ The CSP string lives in one place, `website/src/security-headers.ts`, and a test
 
 ### 7.4 What is deliberately not added
 
-- **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:137-138`) permits only `/…`, `#…`, `mailto:support@strandcue.co.za…` and `https://strandcue.co.za/…`. The privacy notice names the Information Regulator in text without linking to it, so the allowlist does not need widening. Adding a regulator link later is a deliberate change with its own review.
+- **No external links.** The site's link allowlist (`tests/website/site-security.test.ts:182-183`) permits only `/…`, `#…`, `mailto:support@strandcue.co.za…` and `https://strandcue.co.za/…`. The privacy notice names the Information Regulator in text without linking to it, so the allowlist does not need widening. Adding a regulator link later is a deliberate change with its own review.
 - **No rate limiting.** Deferred, with a stated trigger: the first junk signups. The honeypot and the `UNIQUE` constraint are the controls that are actually justified by evidence so far.
 - **No CAPTCHA or challenge.** It would add a third-party script, and the site ships none.
 - **No analytics, no cookies, no third-party script.** Unchanged. The waitlist form is the only new thing on the site and it adds none of these.
@@ -390,7 +390,7 @@ The CSP string lives in one place, `website/src/security-headers.ts`, and a test
 
 **Hero action row** gains one link: `<a class="text-link" href="#waitlist">Join the waitlist</a>`.
 
-**The boundary sentence** at `website/public/index.html:207` changes from:
+**The boundary sentence** at `website/public/index.html:247` changes from:
 
 > This website has no analytics, advertising, cookies, or contact forms. It does not collect your hair record.
 
@@ -424,7 +424,7 @@ The no-analytics, no-advertising and no-cookies claims stay, because they are st
 </section>
 ```
 
-**The website section** at `website/public/privacy/index.html:114` changes from:
+**The website section** at `website/public/privacy/index.html:124` changes from:
 
 > This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. Email links open your own email application.
 
@@ -444,7 +444,7 @@ to:
 
 ### 8.3 Copy rules this text holds to
 
-- **"POPIA compliant" is never claimed.** `tests/website/site-content.test.ts:276` forbids `POPIA.compliant` and the pattern also catches the hyphenated form. The notice states what the Act gives a person, and does not claim compliance.
+- **"POPIA compliant" is never claimed.** `tests/website/site-content.test.ts:287` forbids `POPIA.compliant` and the pattern also catches the hyphenated form. The notice states what the Act gives a person, and does not claim compliance.
 - **"Guarantee" never appears** in the notice — the same forbidden pattern.
 - **No deletion deadline is promised** near the word "delete". The same pattern forbids `delete…within <number>`.
 - **No "stored only in"** claim. The notice says the entries are stored in a Cloudflare D1 database, which is what happens.
@@ -515,20 +515,20 @@ Each change is a deliberate update to a stated intent, not a relaxation to make 
 
 | File and line | Current intent | New intent |
 |---|---|---|
-| `tests/website/site-security.test.ts:37` | *"static site must not execute the existing Worker"* — the site must not run the destructive account-deletion Worker | The website Worker is now a script. The assertion becomes `main` is `src/index.ts`, `triggers` is still undefined, the Worker is still not the deletion Worker, and the name and routes are unchanged. The original purpose — keeping the deletion Worker off the public site — is kept and stated more precisely. |
-| `tests/website/site-security.test.ts:42-47` | The asset configuration is exactly three keys | The same three keys plus `binding: "ASSETS"` |
-| `tests/website/site-security.test.ts:66` | The CSP string with `form-action 'none'` | The CSP string with `form-action 'self'` |
-| `tests/website/site-security.test.ts:119-141` | No form, no iframe, no executable script anywhere | Exactly one form is allowed, and only on the homepage, and it must be `method="post" action="/waitlist"`. Every other page still has no form. The executable-script rules are untouched. |
+| `tests/website/site-security.test.ts:50-53` | *"static site must not execute the existing Worker"* — the site must not run the destructive account-deletion Worker | The website Worker is now a script. The assertion becomes `main` is `src/index.ts`, `triggers` is still undefined, the Worker is still not the deletion Worker, and the name and routes are unchanged. The original purpose — keeping the deletion Worker off the public site — is kept and stated more precisely. |
+| `tests/website/site-security.test.ts:56-63` | The asset configuration is exactly three keys | The same three keys plus `binding: "ASSETS"` |
+| `tests/website/site-security.test.ts:103` | The CSP string with `form-action 'none'` | The CSP string with `form-action 'self'` |
+| `tests/website/site-security.test.ts:156-186` | No form, no iframe, no executable script anywhere | Exactly one form is allowed, and only on the homepage, and it must be `method="post" action="/waitlist"`. Every other page still has no form. The executable-script rules are untouched. |
 | `tests/website/site-content.test.ts:125` | The homepage says the site has no contact forms | The homepage says the site has no analytics, advertising or cookies, and describes the waitlist form |
-| `tests/website/site-content.test.ts:170` | The homepage has no `<button>` at all | The only permitted button is the waitlist submit. The test's real intent — no button that implies the app is available to download — is preserved by continuing to forbid any button whose text mentions Play, download or install. |
-| `tests/website/site-content.test.ts:204` | Every non-home page carries the 8 October 2026 effective date | Each page carries **its own** effective date: 6 December 2026 on the privacy notice, 8 October 2026 on the other three. |
-| `tests/website/site-content.test.ts:238` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
-| `scripts/check-website.ts:7` | `form-action 'none'` is a required directive | `form-action 'self'` |
+| `tests/website/site-content.test.ts:199` | The homepage has no `<button>` at all | The only permitted button is the waitlist submit. The test's real intent — no button that implies the app is available to download — is preserved by continuing to forbid any button whose text mentions Play, download or install. |
+| `tests/website/site-content.test.ts:235-251` | Every non-home page carries the 8 October 2026 effective date | Each page carries **its own** effective date: 6 December 2026 on the privacy notice, 8 October 2026 on the other three. |
+| `tests/website/site-content.test.ts:285` | The privacy notice says the site has no contact forms | The privacy notice says the site has no analytics, advertising or cookies, and names the waitlist form |
+| `scripts/check-website.ts:37` | `form-action 'none'` is a required directive | `form-action 'self'` |
 | `tests/website/site-security.test.ts:108` | The static referrer policy is `no-referrer` | The static referrer policy is `same-origin`, because `no-referrer` makes the browser send `Origin: null` on a form navigation and the origin gate then refuses the visitor's own form post (§7.3) |
 | `tests/website/waitlist-worker.test.ts:389` | The Worker's own referrer policy is `no-referrer` | The Worker's own referrer policy is `same-origin` — the same value, for the same reason (§7.3) |
 | `scripts/check-website.ts:41` | The required referrer policy is `no-referrer` | The required referrer policy is `same-origin`, so the live gate fails if the deployed policy drifts back to the value that broke the form (§7.3) |
 
-`scripts/check-website.ts:4` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live check.
+`scripts/check-website.ts:6` keeps its five public routes. `/waitlist/thanks` is **not** added to the checker's route list: it is a Worker-generated, `noindex` confirmation page, not a public page, and the checker asserts canonical metadata and indexability that do not apply to it. It is verified separately, by its own test and by a live check.
 
 ### 9.3 Coverage and gates
 
