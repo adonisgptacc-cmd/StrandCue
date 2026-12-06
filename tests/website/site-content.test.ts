@@ -18,6 +18,22 @@ function readPage(file: string): string {
   return normalizeLineEndings(readFileSync(resolve(publicDirectory, file), 'utf8'));
 }
 
+interface StructuredDataNode {
+  '@type': string;
+  '@id'?: string;
+  [key: string]: unknown;
+}
+
+/** The one structured data block a page must carry, as a schema.org graph. */
+function readStructuredData(html: string): StructuredDataNode[] {
+  const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map(match => match[1]);
+  expect(blocks, 'the page must carry exactly one structured data block').toHaveLength(1);
+  const parsed = JSON.parse(blocks[0]) as { '@graph': StructuredDataNode[] };
+  expect(Array.isArray(parsed['@graph']), 'structured data must use an @graph').toBe(true);
+  return parsed['@graph'];
+}
+
 describe('public website content', () => {
   it('defines every canonical route', () => {
     for (const page of pages) {
@@ -133,7 +149,15 @@ describe('public website content', () => {
         expect(header, `missing header link ${route} on ${file}`).toContain(`href="${route}"`);
         expect(footer, `missing footer link ${route} on ${file}`).toContain(`href="${route}"`);
       }
-      expect(html).not.toMatch(/<script\b/i);
+      expect(html).not.toMatch(/<script\b(?![^>]*type="application\/ld\+json")/i);
+      // The one permitted script element is a JSON-LD data block: it is never executed
+      // and it loads nothing, so the site still works with no JavaScript at all.
+      const scriptElements = [...html.matchAll(/<script\b([^>]*)>/gi)].map(match => match[1]);
+      for (const attributes of scriptElements) {
+        expect(attributes, 'the only permitted script is a JSON-LD data block')
+          .toMatch(/type="application\/ld\+json"/i);
+        expect(attributes, 'no script may load an external resource').not.toMatch(/\bsrc\s*=/i);
+      }
     }
     expect(readPage('index.html')).toMatch(/<a\b[^>]*href="\/"[^>]*aria-current="page"/);
   });
@@ -290,5 +314,55 @@ describe('public website content', () => {
       'https://strandcue.co.za/terms',
     ]);
     expect(readPage('robots.txt')).toBe('User-agent: *\nAllow: /\nSitemap: https://strandcue.co.za/sitemap.xml\n');
+  });
+
+  it('gives every sitemap entry a real lastmod date', () => {
+    const sitemap = readPage('sitemap.xml');
+    const entries = [...sitemap.matchAll(/<url>([\s\S]*?)<\/url>/g)].map(match => match[1]);
+    expect(entries).toHaveLength(5);
+    const lastModified = entries.map(entry => entry.match(/<lastmod>([^<]+)<\/lastmod>/)?.[1] ?? '');
+    for (const value of lastModified) {
+      expect(value, 'every sitemap entry must carry a lastmod date').toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    }
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    for (const value of lastModified) {
+      expect(Date.parse(value), 'a lastmod date must never be in the future')
+        .toBeLessThanOrEqual(Date.parse(today));
+    }
+    expect(lastModified, 'the sitemap lastmod dates must match the pinned set').toEqual([
+      '2026-12-06', '2026-12-06', '2026-12-06', '2026-12-06', '2026-12-06',
+    ]);
+  });
+
+  it('publishes structured data that describes the product without over-claiming', () => {
+    for (const page of pages) {
+      const graph = readStructuredData(readPage(page.file));
+      const types = graph.map(node => node['@type']);
+      for (const required of ['Organization', 'WebSite', 'WebPage']) {
+        expect(types, `structured data on ${page.route} must declare ${required}`).toContain(required);
+      }
+      expect(types.includes('SoftwareApplication'),
+        'the app is declared once, on the home page only').toBe(page.route === '/');
+
+      const organization = graph.find(node => node['@type'] === 'Organization');
+      expect(organization?.['name']).toBe('Common Sense Inc.');
+
+      // The app is in technical alpha and is in no store. It has no rating, no review,
+      // no price and no download, and none of those may be claimed here.
+      for (const node of graph) {
+        for (const forbidden of ['aggregateRating', 'review', 'offers', 'installUrl', 'downloadUrl']) {
+          expect(Object.keys(node), `structured data on ${page.route} must not claim ${forbidden}`)
+            .not.toContain(forbidden);
+        }
+      }
+
+      const app = graph.find(node => node['@type'] === 'SoftwareApplication');
+      if (app) {
+        expect(app['operatingSystem']).toBe('Android');
+        expect(app['applicationCategory']).toBe('LifestyleApplication');
+        expect(app['publisher']).toEqual({ '@id': 'https://strandcue.co.za/#organization' });
+      }
+    }
   });
 });

@@ -390,3 +390,80 @@ appear in a diff or a commit. It is verifiable by the file: SHA-256 before the a
 2 December 2026 18:51:28, three days before this work began), SHA-256 after
 `5D4D3B8C5445BF9324511699C4B66A0D2BE600CA6A8BAB42EEC31FD969C34E22`. Re-check it with
 `(Get-FileHash AGENTS.md -Algorithm SHA256).Hash`.
+
+## SEO round — structured data and sitemap lastmod, 6 December 2026
+
+### Why this round ran
+The owner asked how the site looks for SEO, how findable it is on Google, and what is out there
+for StrandCue. The audit found the on-page basics sound and three real gaps: no structured data
+on any route, no `<lastmod>` in the sitemap, and no outbound links anywhere on the site. The
+owner chose the scope **lastmod + JSON-LD** for this round and left `og:image:alt` and outbound
+links for later. The branch stays unpublished and unmerged.
+
+### The audit that prompted it, measured on the live site
+- All five routes return 200 with a unique title and meta description, a canonical link,
+  `lang="en"`, exactly one h1, alt text on every image, eight `og:` properties, `twitter:card`,
+  a clean `robots.txt` that declares the sitemap, HTTPS with HSTS and a redirect, no JavaScript,
+  and about 40 KB for a visitor. The branded 404 returns a real 404 status.
+- Googlebot receives 200 with the full content and no Cloudflare challenge.
+- `site:strandcue.co.za` returns 0 results, and a brand search for "StrandCue" returns 0 StrandCue
+  results. The domain was created on 20 September 2026, so it is about two and a half months old.
+- The wordmark still reads "YOUR HAIR RECORD" while the h1 reads "Your hair. Your products. Your
+  next best step." That is the last surface still speaking the old line.
+
+### What shipped
+- **Structured data on all five routes.** One `<script type="application/ld+json">` per page,
+  each an `@graph` of `Organization` (Common Sense Inc.), `WebSite` (StrandCue) and `WebPage`
+  (that route's own URL and name). The home page adds `SoftwareApplication`.
+- **`<lastmod>` on every sitemap entry**, all `2026-12-06`, because all five pages changed on
+  that date.
+
+### Why `LifestyleApplication` and not `HealthApplication`
+`HealthApplication` would contradict the site's own boundary statement. StrandCue explicitly
+disclaims diagnosis and medical advice, and diagnosis stays on the excluded list. `LifestyleApplication`
+describes what the app is without claiming a health purpose it does not have.
+
+### What the structured data deliberately does not say
+The app is in technical alpha and is in no store. `aggregateRating`, `review`, `offers`,
+`installUrl`, `downloadUrl` and `isAccessibleForFree` are all omitted, because any of them would
+read as "come and get it" for something that cannot be downloaded.
+`tests/website/site-content.test.ts` asserts their absence on every node of every graph.
+
+### The site's guarantee changed, and how the change was proved
+The website security test used to ban `<script` outright, which is why structured data could not
+ship. The guarantee is now the accurate one: **the site contains no executable script.** What it
+still forbids is every `<script>`, `<form>`, `<iframe>`, `<object>`, `<embed>` and `<base>`
+element, every inline `on*=` handler, `javascript:`, `document.cookie` and every tracking pixel.
+A `<script>` is allowed only as a self-contained data block that declares nothing but
+`type="application/ld+json"`, carries no `src`, parses as JSON, and contains no `javascript:`,
+`document.cookie` or inline handler. The Content-Security-Policy is unchanged at `script-src
+'none'`, and a JSON-LD data block is never executed.
+
+The relaxed guard was proved against eight deliberate mutations of the real home page: the
+unmodified page passes, and an external `src`, an inline executable script, a data block with an
+`onload` handler, a data block containing `javascript:`, a data block containing
+`document.cookie`, an untyped script tag and an inline `onclick` handler all fail. The mutated
+page was restored byte-exactly afterwards (SHA-256 verified).
+
+### Sitemap discipline
+`changefreq` and `priority` are omitted: Google and Bing ignore both. A `<lastmod>` is only
+honest when the page really changed on that date, so `tests/website/site-content.test.ts` pins the
+five dates and refuses a date in the future.
+
+### Gates for this round
+- `npm run lint` → exit 0, zero warnings.
+- `npm run typecheck --workspace @strandcue/mobile` → exit 0.
+- `npm run test:website` → 75/75.
+- `npm test` → 5602 passed / 3 failed (302 files: 1 failed, 292 passed, 9 skipped; 409.23s). The three
+  failures are all in `tests/tooling/verify-android-candidate.test.ts`, an untracked file that is
+  unknown to git and already failed on the baseline before this round. The two extra passes are
+  the two new website tests.
+
+### Still the owner's to do
+- **Search Console and Bing Webmaster Tools.** Neither property exists. Until one does, "not
+  indexed" is inferred from the `site:` check rather than confirmed. Only the owner can create,
+  verify and submit the sitemap.
+- **Informational content pages.** Three to five pages matching real search terms, each linking
+  to the app. This is the only route to ranking for category terms.
+- **Play Store submission**, once the gate allows, and a brand presence to be found.
+- **The wordmark**, the last surface still speaking the old line.

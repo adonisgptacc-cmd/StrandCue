@@ -119,7 +119,21 @@ describe('public website security', () => {
   it('contains no third-party or executable content', () => {
     for (const route of [...routes, '/not-found']) {
       const html = pageFor(route);
-      expect(html).not.toMatch(/<(script|form|iframe|object|embed|base)\b|\bon\w+\s*=|javascript:|document\.cookie|(?:google-analytics|googletagmanager|gtag\s*\(|fbq\s*\(|tracking.?pixel)/i);
+      // A JSON-LD data block is inert markup: it is never executed, and the site still ships
+      // `script-src 'none'`. It is allowed only as a bare, self-contained data block.
+      const scriptBlocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+      for (const block of scriptBlocks) {
+        const attributes = [...(block[1] ?? '').matchAll(/([a-zA-Z-]+)\s*=\s*"([^"]*)"/g)];
+        expect(attributes.map(attribute => attribute[1].toLowerCase()), 'a script block may only declare its type')
+          .toEqual(['type']);
+        expect(attributes[0]?.[2].toLowerCase()).toBe('application/ld+json');
+        expect((block[1] ?? '').replace(/([a-zA-Z-]+)\s*=\s*"[^"]*"/g, '').trim(), 'a script block may not carry other attributes')
+          .toBe('');
+        expect(() => JSON.parse(block[2] ?? ''), 'a JSON-LD block must be parseable data').not.toThrow();
+        expect(block[2] ?? '').not.toMatch(/javascript:|document\.cookie|\bon\w+\s*=/i);
+      }
+      const withoutDataBlocks = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+      expect(withoutDataBlocks).not.toMatch(/<(script|form|iframe|object|embed|base)\b|\bon\w+\s*=|javascript:|document\.cookie|(?:google-analytics|googletagmanager|gtag\s*\(|fbq\s*\(|tracking.?pixel)/i);
       const urls = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map(match => match[1]);
       expect(urls.every(url => /^(?:\/(?!\/)|#|mailto:support@strandcue\.co\.za(?:\?|$)|https:\/\/strandcue\.co\.za(?:\/|$))/.test(url))).toBe(true);
     }
