@@ -201,7 +201,8 @@ through it" section; the Play Store listing exists as a gated draft artefact; th
 framing copy was rewritten while its interaction vocabulary was left untouched.
 
 ### The changed strings
-- `website/public/index.html` — hero lead; new `#hair-life` section with five cards.
+- `website/public/index.html` — hero lead; new `#hair-life` section with five cards; the
+  `<title>`, meta description and `og:*` tags, which now match the visible page.
 - `apps/mobile/src/auth.tsx` — kicker, title, subtitle, sign-up card heading.
 - `apps/mobile/src/records.tsx` — "Your colour & treatments", "Your treatment plans",
   "Your hair record, not a diagnosis."
@@ -293,6 +294,43 @@ Four decisions were put to the owner after the branch review and answered the sa
   feature keeps the noun "programmes".
 - `apps/mobile/src/records.tsx:373` — the Journey sub-tab still reads "Programmes" while the
   section header reads "Your treatment plans". Navigation IA is explicitly out of scope.
+
+### Branch review and fix round 3
+An independent whole-branch review of `aab1eb1..HEAD` returned APPROVED-WITH-FINDINGS: no
+Critical findings, five Important and nine Minor. Four of the five Important findings were
+fixed in this round; the fifth is the owner decision recorded above.
+
+1. **The website's forbidden-claim sweep covered only the `#hair-life` section** and used
+   trailing-space substrings, so an efficacy or purchase claim appended to the hero lead
+   passed the whole website suite. The sweep now runs over the whole homepage through a
+   shared helper, `tests/helpers/forbidden-claims.ts`, which matches at a word start with
+   stem variants (so `repaired` and `cured` are caught), exempts a hit only when its own
+   clause carries a negation, and never exempts the outright-banned `companion` and
+   `evidence-aware`. `tests/tooling/play-store-listing.test.ts` now uses the same helper.
+2. **The Play Store gate could not see a capability claim that had no table row.** The gate
+   now pins the eight bullet leads of the full description, the sixteen claim rows and the
+   sixteen requirement-ID groups, so adding or removing a claim fails the test.
+3. **The page metadata contradicted the visible page.** The vision design requires metadata
+   and social-sharing descriptions to use the same honest positioning as the visible page
+   (`docs/superpowers/specs/2026-10-22-strandcue-vision-website-content-design.md:146`), and
+   the old description carried both banned terms. The title, the description and the `og:*`
+   tags now match the visible page.
+4. **The PRD supersession note claimed the app "now ships" three capabilities** that the same
+   branch lists as In development. Corrected above.
+5. **"Your treatment plans" reuses the noun the app reserves for the generated protocol**,
+   whose production content is still draft. The owner kept the approved copy; recorded above.
+
+Also fixed: the card assertions now require five `<article class="hair-life-card">` elements
+each carrying an `<h3>`; the duplicated `.hair-life-card`/`.status-card` declarations are
+shared with no visual change and the dead `hair-life-section` class is gone; the sign-in
+screen carries its private commitment in the trust layer again; and the Environment block no
+longer misdescribes the working tree.
+
+Each hardening was proved with deliberate mutations against the real test files, run in a
+scratch mirror and independently re-verified: a claim appended to the hero lead, a purchase
+claim appended to the hero lead, a card body ending `It repairs.`, a card title demoted from
+`<h3>` to `<p>`, a new present-tense claim with no table row, and a deleted table row — all
+six now fail the suite, and the unmodified artefacts pass.
 
 ### Deploys
 The production deploy has not run yet. The plan's two deployment records (Task 1 Step 8

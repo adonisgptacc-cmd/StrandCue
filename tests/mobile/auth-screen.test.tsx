@@ -226,7 +226,7 @@ describe('AuthScreen', () => {
     expect(text).toContain('Your hair’s story,');
     expect(text).toContain('and what to do next.');
     expect(text).toContain('Colour, salon visits, heat, the products you own');
-    expect(text).toContain('For adults in South Africa. Cosmetic hair-care records, without diagnosis or medical advice.');
+    expect(text).toContain('For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.');
     expect(text.indexOf('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.'))
       .toBeLessThan(text.indexOf('For adults in South Africa'));
     await act(async () => {

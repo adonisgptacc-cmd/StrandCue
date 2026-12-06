@@ -3,6 +3,8 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { findForbiddenClaims, findOutrightBannedPhrases } from '../helpers/forbidden-claims';
+
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const listingPath = resolve(repositoryRoot, 'docs/product/play-store-listing.md');
 const matrixPath = resolve(repositoryRoot, 'docs/product/full-product-capability-matrix.md');
@@ -12,6 +14,43 @@ const requirementIdPattern = /\b[A-Z]{2}-\d{2}\b/;
 const draftStatus = '**Status:** Draft — not ready for submission';
 const readyStatus = '**Status:** Ready for submission';
 const reviewedProductClaim = /it uses reviewed product information/i;
+
+/** The bolded bullet leads of the two capability blocks, pinned as data. */
+const expectedClaimBulletLeads: string[] = [
+  'Your Hair Passport',
+  'Your colour and treatments',
+  'My Shelf and My Tools',
+  'Your history',
+  'Today’s check-in',
+  'A plan you can read',
+  'Execution you confirm',
+  'Cue Checks',
+];
+
+/** The number of claim-verification rows, pinned as data. */
+const expectedClaimRowCount = 16;
+
+/** The requirement-ID groups of the claim table, pinned as data. */
+const expectedRequirementGroups: string[] = [
+  'HP-01',
+  'HP-02',
+  'SH-01, SH-05, TL-01',
+  'TD-02',
+  'HP-03',
+  'TD-02, TD-03',
+  'TD-04',
+  'TD-06, TD-07',
+  'CC-01..CC-05',
+  'PV-01, PV-02',
+  'PV-04, PV-05',
+  'EN-06, HP-01',
+  'EN-06, SF-01',
+  'SF-01, CC-06..CC-08',
+  'ID-03',
+  'EV-01..EV-07, SH-07',
+];
+
+const bulletLeadPattern = /^•\s*\*\*(.+?)\*\*/gm;
 
 const forbiddenClaims = ['fixes', 'repairs', 'regrows', 'heals', 'restores', 'strengthens',
   'guarantee', 'cures', 'buy', 'purchase', 'shop', 'damaged hair', 'unhealthy', 'neglected',
@@ -42,6 +81,26 @@ function section(listing: string, heading: string, next: string): string {
   expect(start, `missing section: ${heading}`).toBeGreaterThan(-1);
   expect(end, `missing section: ${next}`).toBeGreaterThan(start);
   return listing.slice(start + heading.length + 3, end).trim();
+}
+
+function between(text: string, start: string, end: string): string {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end);
+  expect(from, `missing block: ${start}`).toBeGreaterThan(-1);
+  expect(to, `missing block: ${end}`).toBeGreaterThan(from);
+  return text.slice(from + start.length, to);
+}
+
+function inventoryDiff(expected: string[], actual: string[]) {
+  return {
+    count: actual.length,
+    added: actual.filter(item => !expected.includes(item)),
+    removed: expected.filter(item => !actual.includes(item)),
+  };
+}
+
+function describeDiff(diff: ReturnType<typeof inventoryDiff>): string {
+  return `added: ${diff.added.join(', ') || 'none'}; removed: ${diff.removed.join(', ') || 'none'}`;
 }
 
 function requirementIds(text: string): string[] {
@@ -134,6 +193,37 @@ describe('Play Store listing artefact', () => {
     }
   });
 
+  it('pins the claim bullets of the full description to the pinned inventory', () => {
+    const full = section(readListing(), 'Full description', 'Claim verification');
+    const knows = between(full, '**WHAT STRANDCUE KNOWS**', '**WHAT IT DOES FOR YOU**');
+    const does = between(full, '**WHAT IT DOES FOR YOU**', '**BUILT DIFFERENTLY**');
+    const inventories: { label: string; leads: string[] }[] = [
+      { label: 'WHAT STRANDCUE KNOWS and WHAT IT DOES FOR YOU blocks', leads: [...`${knows}\n${does}`.matchAll(bulletLeadPattern)].map(match => match[1].trim()) },
+      { label: 'full description', leads: [...full.matchAll(bulletLeadPattern)].map(match => match[1].trim()) },
+    ];
+    for (const { label, leads } of inventories) {
+      const diff = inventoryDiff(expectedClaimBulletLeads, leads);
+      expect(diff,
+        `the ${label} claim bullets must match the pinned inventory (${describeDiff(diff)})`).toEqual({
+        count: expectedClaimBulletLeads.length,
+        added: [],
+        removed: [],
+      });
+    }
+  });
+
+  it('pins the claim table rows and requirement-ID groups to the pinned inventory', () => {
+    const rows = readClaimRows(readListing());
+    const groups = rows.map(row => row.requirement);
+    const diff = inventoryDiff(expectedRequirementGroups, groups);
+    expect(diff,
+      `the claim-table requirement-ID groups must match the pinned inventory (${describeDiff(diff)})`).toEqual({
+      count: expectedClaimRowCount,
+      added: [],
+      removed: [],
+    });
+  });
+
   it('makes no efficacy, diagnosis, purchase or shame claim', () => {
     const listing = readListing();
     const parts: [string, string][] = [
@@ -148,6 +238,21 @@ describe('Play Store listing artefact', () => {
             `forbidden claim in the ${name}: ${term}`).toBe(true);
         }
       }
+    }
+  });
+
+  it('applies the shared promise-layer claim sweep to the store copy', () => {
+    const listing = readListing();
+    const parts: [string, string][] = [
+      ['short description', section(listing, 'Short description', 'Full description')],
+      ['full description', section(listing, 'Full description', 'Claim verification')],
+    ];
+    for (const [name, part] of parts) {
+      const claims = findForbiddenClaims(part);
+      expect(claims.map(hit => `${hit.term} in "${hit.clause.trim()}"`),
+        `forbidden claim in the ${name}`).toEqual([]);
+      const banned = findOutrightBannedPhrases(part);
+      expect(banned.map(hit => hit.phrase), `banned vocabulary in the ${name}`).toEqual([]);
     }
   });
 

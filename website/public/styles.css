@@ -223,11 +223,11 @@ li + li { margin-top: .55rem; }
 .principle-grid article { padding-top: 1rem; border-top: .25rem solid var(--accent); }
 .principle-grid h3, .principle-grid p { margin-top: 0; }
 .hair-life-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 2rem; }
-.hair-life-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fffaf5; border-top: .4rem solid var(--plum); }
+.status-card, .hair-life-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fffaf5; }
+.hair-life-card { border-top: .4rem solid var(--plum); }
 .hair-life-card h3, .hair-life-card p { margin-top: 0; }
 .hair-life-card p { margin-bottom: 0; }
 .status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 2rem; }
-.status-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fffaf5; }
 .status-card-alpha { border-top: .4rem solid var(--plum); }
 .status-card-building { border-top: .4rem solid var(--accent); }
 .status-card-planned { border-top: .4rem solid #81906e; }

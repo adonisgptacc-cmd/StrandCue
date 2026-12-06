@@ -296,7 +296,7 @@ export function AuthScreen({notice = ''}: {notice?: string}) {
       <Button title={busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'signin' ? 'Sign in' : 'Send recovery link'} disabled={busy} onPress={() => void submit()} />
       <Button title={mode === 'signup' ? 'Already have an account? Sign in' : 'Create an account'} secondary disabled={busy} onPress={() => {setMode(mode === 'signup' ? 'signin' : 'signup'); setMessage('');}} />
       {mode === 'signin' && <Button title="Forgot password?" secondary onPress={() => {setMode('recovery'); setMessage('');}}/>}
-    </View><Text style={styles.subtitle}>For adults in South Africa. Cosmetic hair-care records, without diagnosis or medical advice.</Text></Page>;
+    </View><Text style={styles.subtitle}>For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.</Text></Page>;
 }
 
 // Stable supabase-js identifier surfaced on AuthError.code when a password update

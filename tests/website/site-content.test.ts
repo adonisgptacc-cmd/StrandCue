@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
+import { findForbiddenClaims, findOutrightBannedPhrases } from '../helpers/forbidden-claims';
 import { normalizeLineEndings } from '../helpers/normalize-line-endings';
 
 const publicDirectory = resolve('website/public');
@@ -55,21 +56,28 @@ describe('public website content', () => {
     expect(home).toContain('Real hair, real situations');
     expect(home).toContain('For hair that has been through it.');
     expect(home).toContain('Colour changes, relaxers, braids, salon visits, heat every week.');
-    const cards = home.match(/<div class="hair-life-grid">([\s\S]*?)<\/div>/)?.[1] ?? '';
-    for (const card of ['Colour and growing out', 'Relaxers, braids and salon visits', 'Heat and styling',
-      'What you already own', 'Your hair, over time']) {
-      expect(cards, `missing hair-life card: ${card}`).toContain(card);
+  });
+
+  it('renders every hair-life situation as an article with a heading', () => {
+    const home = readPage('index.html');
+    const cardTitles = ['Colour and growing out', 'Relaxers, braids and salon visits', 'Heat and styling',
+      'What you already own', 'Your hair, over time'];
+    const cards = [...home.matchAll(/<article class="hair-life-card">([\s\S]*?)<\/article>/g)]
+      .map(match => match[1]);
+    expect(cards, 'the hair-life grid must hold five hair-life cards').toHaveLength(cardTitles.length);
+    for (const title of cardTitles) {
+      const card = cards.find(body => body.includes(`<h3>${title}</h3>`));
+      expect(card, `hair-life card must be an article with that heading: ${title}`).toBeDefined();
     }
   });
 
-  it('keeps the hair-life section free of efficacy, diagnosis and purchase claims', () => {
+  it('keeps the whole homepage free of efficacy, diagnosis and purchase claims', () => {
     const home = readPage('index.html');
-    const section = home.match(/<section id="hair-life"[\s\S]*?<\/section>/)?.[0] ?? '';
-    expect(section, 'hair-life section not found').not.toBe('');
-    for (const forbidden of ['fixes ', 'repairs ', 'regrows ', 'heals ', 'restores ', 'strengthens ',
-      'guarantee', 'cures ', 'buy now', 'shop ', 'damaged hair', 'unhealthy', 'neglected', 'diagnose', 'prescribe']) {
-      expect(section.toLowerCase(), `forbidden claim in hair-life section: ${forbidden}`).not.toContain(forbidden);
-    }
+    const claims = findForbiddenClaims(home);
+    expect(claims.map(hit => `${hit.term} in "${hit.clause.trim()}"`),
+      'forbidden claim on the homepage').toEqual([]);
+    const banned = findOutrightBannedPhrases(home);
+    expect(banned.map(hit => hit.phrase), 'banned vocabulary on the homepage').toEqual([]);
   });
 
   it('separates available, in-development and planned capabilities', () => {
