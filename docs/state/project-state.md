@@ -537,7 +537,7 @@ yet, not because `robots.txt` is missing: it was confirmed live during this work
 agent and Googlebot.
 
 Whether the pages are indexed can now be answered from Search Console instead of inferred from a
-`site:` search. It cannot be answered yet.
+`site:` search. It was answered the same day — see "Indexing check" below.
 
 ### Still open
 - **Bing Webmaster Tools.** Not created. It needs its own verification step (an `ms=…` meta tag
@@ -594,9 +594,9 @@ property, or a manual add.
 
 ### What is not yet known
 Bing's home page reports "Your data and reports are being processed and it may take up to 48 hours
-to reflect." Search Performance and Site Explorer are empty until then. Unlike Search Console,
-Bing can report index state per URL through **URL Inspection** and **Site Explorer** once the first
-crawl completes.
+to reflect." Search Performance and Site Explorer were empty when checked the same day. Unlike
+Search Console, Bing can report index state per URL through **URL Inspection** and **Site
+Explorer** — both were used, and the results are in "Indexing check" below.
 
 ### Still open
 - **IndexNow** is available in Bing Webmaster Tools and would notify Bing of URL changes as they
@@ -604,3 +604,57 @@ crawl completes.
   not set up: it changes the live site and was outside what the owner asked for.
 - **Informational content pages.** Unchanged. Both search engines now hold the pages eligible;
   neither will rank them for category terms without real content.
+
+## Indexing check — 6 December 2026
+
+Checked with Google Search Console URL Inspection and Bing Webmaster Tools URL Inspection, the
+same afternoon the properties were created and the sitemaps submitted.
+
+### Google Search Console
+
+| URL | State | Detail |
+|---|---|---|
+| `https://strandcue.co.za/` | **URL is on Google** | "Page is indexed"; HTTPS confirmed |
+| `https://strandcue.co.za/delete-account` | Not on Google | "Discovered - currently not indexed"; found via `https://strandcue.co.za/sitemap.xml` |
+| `https://strandcue.co.za/privacy` | Not on Google | "URL is unknown to Google"; never crawled; no referring sitemap detected |
+| `https://strandcue.co.za/support` | Not on Google | "URL is unknown to Google"; never crawled |
+| `https://strandcue.co.za/terms` | Not on Google | "URL is unknown to Google"; never crawled |
+
+The sitemap itself reads **Success**, 5 discovered pages, last read 6 December 2026. The aggregate
+Page indexing report still reads "Processing data, please check again in a day or so", so the
+summary table has no coverage rows yet — the per-URL inspection above is the finer-grained truth.
+
+### Bing Webmaster Tools
+
+| Check | Result |
+|---|---|
+| Sitemap | **Success**, 5 URLs discovered, last crawl 6 December 2026, 0 errors, 0 warnings |
+| Homepage, Bing Index | **Indexed successfully — URL can appear on Bing**; no SEO/GEO issues; 2 markup types found (JSON-LD, OpenGraph) |
+| `/privacy`, Bing Index | Indexed successfully |
+| `/privacy`, Live URL, tested 11:49 | **URL can be indexed by Bing**; no SEO/GEO issues; **2 markup types found** |
+| Site Explorer | No data available yet |
+
+Bing is ahead of Google: it has indexed the homepage and `/privacy` already.
+
+### Why Bing's index copy showed no markup for `/privacy` while the live page does
+The Bing Index tab reads the copy Bing holds. For `/privacy` it reported "No Markup found" while
+the Live URL test of the same page reported "2 Markup types found". The live page serves the
+JSON-LD — confirmed independently by fetching the route and parsing the block, and confirmed here
+by Bing's own live test. The index copy therefore predates the structured data deploy
+(`c50624b8-81fc-476f-886d-b558013f4017`, 6 December 2026). This resolves itself on the next
+recrawl; it is not a fault in the page.
+
+### What "indexed" does and does not mean here
+"Indexed" means the URL is in the engine's index and may be served. It does not mean it is being
+shown in results. Neither engine has impressions, clicks or Search Performance data yet — every
+report is still processing. There is also nothing to be shown: the site has one page of copy, no
+content pages and no way for a visitor to act.
+
+### What would change the picture
+- **Content pages.** The only route to ranking for the searches people actually type. Structured
+  data, a submitted sitemap and a verified property make the pages eligible; none of them create
+  the content itself.
+- **A waitlist.** The site currently offers an interested visitor no action to take, so there is
+  no conversion to measure and no reason to share a link.
+- **Waiting.** Google found the homepage and the sitemap, and one of the five pages through the
+  sitemap. The other three were simply not crawled yet.
