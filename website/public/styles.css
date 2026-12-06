@@ -20,7 +20,7 @@ html { scroll-padding-top: 1.5rem; }
 body { margin: 0; line-height: 1.65; }
 a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: .08em; }
 a:hover { text-decoration-thickness: .14em; }
-a:focus-visible, [tabindex]:focus-visible {
+a:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible {
   outline: 3px solid var(--ink);
   outline-offset: 5px;
   border-radius: .2rem;

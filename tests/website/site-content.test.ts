@@ -141,6 +141,14 @@ describe('public website content', () => {
     expect(home).toContain('href="/privacy#waitlist"');
     expect(home).toContain('Email me when StrandCue is ready to test');
     expect(home).not.toMatch(/<input\b[^>]*name="name"/i);
+    expect(home, 'the honeypot must be hidden from assistive technology').toMatch(/<div\b[^>]*class="honeypot"[^>]*aria-hidden="true"/);
+    expect(home, 'no free-text field may be added').not.toMatch(/<textarea\b/i);
+    expect(home, 'no phone field may be added').not.toMatch(/type="tel"/i);
+    expect(home, 'no identity field may be added').not.toMatch(/name="(?:phone|mobile|fullname|firstname|lastname)"/i);
+    const css = readFileSync(resolve(publicDirectory, 'styles.css'), 'utf8');
+    const honeypotRule = css.match(/\.honeypot\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(honeypotRule, 'the honeypot must be positioned off-screen, not display:none').toContain('position: absolute');
+    expect(honeypotRule).not.toContain('display: none');
     for (const option of ['instagram', 'tiktok', 'facebook', 'whatsapp', 'google', 'friend', 'other']) {
       expect(home, `missing waitlist source option: ${option}`).toContain(`value="${option}"`);
     }
@@ -201,6 +209,13 @@ describe('public website content', () => {
     expect(existsSync(cssPath), 'missing keyboard and motion styles').toBe(true);
     const css = readFileSync(cssPath, 'utf8');
     expect(css).toContain(':focus-visible');
+    // The waitlist form adds focusable controls that are neither anchors nor
+    // tabindex elements, so the focus rule has to name them explicitly. Without
+    // this they fall back to the browser default ring.
+    const focusSelectors = css.match(/([^{}]*:focus-visible[^{}]*)\{/)?.[1] ?? '';
+    for (const control of ['input', 'select', 'button']) {
+      expect(focusSelectors, `the focus rule must cover the ${control} control`).toContain(`${control}:focus-visible`);
+    }
     expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
     expect(css).toMatch(/min-height:\s*44px/);
     expect(css).toMatch(/min-width:\s*44px/);
