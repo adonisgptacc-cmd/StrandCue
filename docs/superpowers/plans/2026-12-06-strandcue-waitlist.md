@@ -1713,11 +1713,46 @@ node -e "const c=JSON.parse(require('fs').readFileSync('website/wrangler.jsonc',
 
 Expected: `WAITLIST strandcue-waitlist <the real uuid>` and no error.
 
-- [ ] **Step 6: Get owner approval to apply the migration to the remote database**
+- [ ] **Step 6: Smoke-test the Worker locally, end to end, before touching production**
+
+The remote database is not involved. `wrangler dev` runs against a local SQLite copy, and the local migration creates the table there.
+
+```powershell
+npx wrangler d1 migrations apply strandcue-waitlist --local --config website/wrangler.jsonc
+```
+
+Expected: a success line naming the migration `0001_waitlist_signups.sql`, applied to the local database.
+
+Then start the dev server in the background and exercise the real form path:
+
+```powershell
+npm run website:dev
+```
+
+Expected: the dev server listens on `http://localhost:8787`. In a second shell:
+
+```powershell
+curl.exe -s -o NUL -w "status=%{http_code} redirect=%{redirect_url}`n" -X POST http://localhost:8787/waitlist -H "Origin: http://localhost:8787" -H "Content-Type: application/x-www-form-urlencoded" --data "email=local-check@example.com&source=other&consent_email=yes&company="
+curl.exe -s -o NUL -w "status=%{http_code}`n" http://localhost:8787/waitlist/thanks
+```
+
+Expected: `status=303 redirect=http://localhost:8787/waitlist/thanks` and `status=200`.
+
+Then confirm the row landed in the **local** database, and stop the dev server:
+
+```powershell
+npx wrangler d1 execute strandcue-waitlist --local --command "SELECT email, source, consent_email FROM waitlist_signups"
+```
+
+Expected: one row for `local-check@example.com` with `consent_email` fixed at 1. Stop the dev server with Ctrl+C when it is finished.
+
+**This is the last moment a failure is free.** Nothing has reached production yet. If the local round trip does not produce a 303 and a row, fix it here.
+
+- [ ] **Step 7: Get owner approval to apply the migration to the remote database**
 
 State plainly what this does: it creates the `waitlist_signups` table in the live database. **Do not proceed without an explicit yes.**
 
-- [ ] **Step 7: Apply the migration**
+- [ ] **Step 8: Apply the migration**
 
 ```powershell
 npx wrangler d1 migrations apply strandcue-waitlist --remote --config website/wrangler.jsonc
@@ -1725,7 +1760,7 @@ npx wrangler d1 migrations apply strandcue-waitlist --remote --config website/wr
 
 Expected: a success line naming the migration `0001_waitlist_signups.sql`.
 
-- [ ] **Step 8: Verify the remote schema**
+- [ ] **Step 9: Verify the remote schema**
 
 ```powershell
 npx wrangler d1 execute strandcue-waitlist --remote --command "SELECT name FROM sqlite_master WHERE type IN ('table','index') ORDER BY name"
@@ -1733,11 +1768,11 @@ npx wrangler d1 execute strandcue-waitlist --remote --command "SELECT name FROM 
 
 Expected: `waitlist_signups` and `waitlist_signups_consented_at_idx`, and nothing else.
 
-- [ ] **Step 9: Get owner approval to deploy**
+- [ ] **Step 10: Get owner approval to deploy**
 
 State plainly what this changes: the live homepage gains the waitlist form, the live `/waitlist` endpoint starts accepting signups, and the live privacy notice gains its waitlist section. The site is publicly reachable at `strandcue.co.za`. **Do not proceed without an explicit yes.**
 
-- [ ] **Step 10: Deploy**
+- [ ] **Step 11: Deploy**
 
 ```powershell
 npm run website:deploy
@@ -1745,7 +1780,7 @@ npm run website:deploy
 
 Expected: a wrangler upload summary naming `strandcue-website` and a version id. **Record the version id** — Cloudflare keeps the previous version, and it is the rollback target. The version live before this deploy is `c50624b8-81fc-476f-886d-b558013f4017` (the SEO deploy of 6 December 2026).
 
-- [ ] **Step 11: Run the live checks**
+- [ ] **Step 12: Run the live checks**
 
 ```powershell
 npm run check:website
@@ -1767,7 +1802,7 @@ Write-Output ('effective date live: ' + $privacy.Contains('6 December 2026'))
 
 Expected: every line reads `True`.
 
-- [ ] **Step 12: Prove the endpoint end to end**
+- [ ] **Step 13: Prove the endpoint end to end**
 
 Submit a real signup with a test address the owner supplies, then read it back and remove it:
 
@@ -1789,7 +1824,7 @@ npx wrangler d1 execute strandcue-waitlist --remote --command "DELETE FROM waitl
 
 Expected: the first command shows the row with `consent_email` fixed at 1 and a `consented_at` timestamp; the second counts signups by channel; the third removes the test row. If the owner wants the test row kept, skip the delete and say so in the state log.
 
-- [ ] **Step 13: Confirm the rest of the site did not move**
+- [ ] **Step 14: Confirm the rest of the site did not move**
 
 ```powershell
 $home = (Invoke-WebRequest 'https://strandcue.co.za/' -UseBasicParsing -TimeoutSec 30).Content
@@ -1802,7 +1837,7 @@ Write-Output ('sitemap routes: ' + ([regex]::Matches($sitemap, '<loc>').Count))
 
 Expected: `True`, `True`, and `5`. `/waitlist/thanks` is deliberately **not** in the sitemap and must stay out of it.
 
-- [ ] **Step 14: Record the decision and the deployment**
+- [ ] **Step 15: Record the decision and the deployment**
 
 Append a section to `docs/state/project-state.md` covering:
 
@@ -1813,7 +1848,7 @@ Append a section to `docs/state/project-state.md` covering:
 - The deferred items and their triggers: rate limiting (first junk signups), an email provider (when the owner wants to send), a second consent channel (never, unless a channel exists).
 - The honest limitation: the list is read with `wrangler d1 execute` from the CLI, and there is no admin view.
 
-- [ ] **Step 15: Commit**
+- [ ] **Step 16: Commit**
 
 ```powershell
 git add -- website/wrangler.jsonc docs/state/project-state.md
@@ -1822,7 +1857,7 @@ git commit -m "feat(website): ship the alpha waitlist" -m "The D1 database, the 
 
 Expected: one commit. The other writer's three modified files remain unstaged and untouched.
 
-- [ ] **Step 16: Final verification**
+- [ ] **Step 17: Final verification**
 
 ```powershell
 npm run lint
