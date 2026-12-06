@@ -110,7 +110,7 @@ The signup rules are pure logic with no I/O, so they can be tested with a fake d
   - `type ValidationResult = { ok: true; email: string; source: WaitlistSource | null } | { ok: false; failure: 'invalid_email' | 'missing_consent' }`
   - `function validateSignup(fields: SignupFields): ValidationResult`
   - `type WaitlistSource = 'instagram' | 'tiktok' | 'facebook' | 'whatsapp' | 'google' | 'friend' | 'other'`
-  - `type WaitlistStatement = { bind(...values: unknown[]): { all(): Promise<readonly unknown[]> } }`
+  - `type WaitlistStatement = { bind(...values: unknown[]): { run(): Promise<{ meta: { changes: number } }> } }`
   - `type WaitlistDatabase = { prepare(query: string): WaitlistStatement }`
   - `type SignupRow = { email: string; source: WaitlistSource | null; consentedAt: string; createdAt: string }`
   - `function storeSignup(database: WaitlistDatabase, row: SignupRow): Promise<'stored' | 'duplicate'>`
@@ -152,9 +152,9 @@ function fakeDatabase(rows: readonly unknown[] = [{ id: 1 }]) {
         bind(...values: unknown[]) {
           bound = [...values];
           return {
-            async all() {
+            async run() {
               recorded.push({ query, values: bound });
-              return rows;
+              return { meta: { changes: rows.length > 0 ? 1 : 0 } };
             },
           };
         },
@@ -194,6 +194,20 @@ describe('waitlist signup validation', () => {
     'person@@example.com',
   ])('rejects an invalid email address: %s', email => {
     expect(validateSignup(fields({ email }))).toEqual({ ok: false, failure: 'invalid_email' });
+  });
+
+  it('accepts an email address of exactly 254 characters and rejects 255', () => {
+    const local = 'a'.repeat(254 - '@example.com'.length);
+    const atLimit = `${local}@example.com`;
+    expect(atLimit).toHaveLength(254);
+    expect(validateSignup(fields({ email: atLimit }))).toEqual({
+      ok: true,
+      email: atLimit,
+      source: null,
+    });
+    const overLimit = `a${atLimit}`;
+    expect(overLimit).toHaveLength(255);
+    expect(validateSignup(fields({ email: overLimit }))).toEqual({ ok: false, failure: 'invalid_email' });
   });
 
   it('rejects an email address longer than 254 characters', () => {
@@ -259,7 +273,7 @@ describe('waitlist signup storage', () => {
     ]);
   });
 
-  it('reports a duplicate when the insert returns no row', async () => {
+  it('reports a duplicate when the insert changes nothing', async () => {
     const { database, recorded } = fakeDatabase([]);
     const outcome = await storeSignup(database, {
       email: 'person@example.com',
@@ -269,6 +283,24 @@ describe('waitlist signup storage', () => {
     });
     expect(outcome).toBe('duplicate');
     expect(recorded).toHaveLength(1);
+  });
+
+  it('lets a storage failure propagate instead of reporting a duplicate', async () => {
+    const failing: WaitlistDatabase = {
+      prepare() {
+        return {
+          bind() {
+            return { run: async () => { throw new Error('D1 unavailable'); } };
+          },
+        };
+      },
+    };
+    await expect(storeSignup(failing, {
+      email: 'person@example.com',
+      source: null,
+      consentedAt: '2026-12-06T10:00:00.000Z',
+      createdAt: '2026-12-06T10:00:00.000Z',
+    })).rejects.toThrow('D1 unavailable');
   });
 });
 ```
@@ -346,7 +378,7 @@ export function validateSignup(fields: SignupFields): ValidationResult {
 }
 
 export type WaitlistStatement = {
-  bind(...values: unknown[]): { all(): Promise<readonly unknown[]> };
+  bind(...values: unknown[]): { run(): Promise<{ meta: { changes: number } }> };
 };
 
 export type WaitlistDatabase = {
@@ -365,26 +397,25 @@ export type SignupRow = {
  * carries a CHECK constraint on it. A row without a recorded consent is
  * therefore unrepresentable rather than merely forbidden by convention.
  *
- * `ON CONFLICT(email) DO NOTHING` makes a repeat signup a no-op that returns
- * no row, so the caller can tell "already on the list" from "added" without
- * matching on a provider error message.
+ * `ON CONFLICT(email) DO NOTHING` makes a repeat signup a no-op that changes
+ * nothing, so `meta.changes` tells the caller "already on the list" from
+ * "added" without matching on a provider error message.
  */
 export const INSERT_SIGNUP = `
   INSERT INTO waitlist_signups (email, source, consent_email, consented_at, created_at)
   VALUES (?, ?, 1, ?, ?)
   ON CONFLICT(email) DO NOTHING
-  RETURNING id
 `;
 
 export async function storeSignup(
   database: WaitlistDatabase,
   row: SignupRow,
 ): Promise<'stored' | 'duplicate'> {
-  const results = await database
+  const result = await database
     .prepare(INSERT_SIGNUP)
     .bind(row.email, row.source, row.consentedAt, row.createdAt)
-    .all();
-  return results.length > 0 ? 'stored' : 'duplicate';
+    .run();
+  return result.meta.changes > 0 ? 'stored' : 'duplicate';
 }
 ```
 
@@ -560,9 +591,9 @@ function databaseStub(rows: readonly unknown[] = [{ id: 1 }]) {
         bind(...values: unknown[]) {
           bound = [...values];
           return {
-            async all() {
+            async run() {
               calls.push({ query, values: bound });
-              return rows;
+              return { meta: { changes: rows.length > 0 ? 1 : 0 } };
             },
           };
         },
@@ -733,7 +764,7 @@ describe('website Worker signup gates', () => {
       prepare() {
         return {
           bind() {
-            return { all: async () => { throw new Error('D1 secret internal detail'); } };
+            return { run: async () => { throw new Error('D1 secret internal detail'); } };
           },
         };
       },
