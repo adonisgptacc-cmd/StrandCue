@@ -12,5 +12,12 @@
     "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  "d1_databases": [
+    {
+      "binding": "WAITLIST",
+      "database_name": "strandcue-waitlist",
+      "database_id": "ae69aa6e-ee39-4ae7-8c66-9a280d8915de"
+    }
+  ]
 }

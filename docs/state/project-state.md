@@ -658,3 +658,140 @@ content pages and no way for a visitor to act.
   no conversion to measure and no reason to share a link.
 - **Waiting.** Google found the homepage and the sitemap, and one of the five pages through the
   sitemap. The other three were simply not crawled yet.
+
+# Alpha waitlist — IMPLEMENTED and LIVE, 6 December 2026
+
+## The decision
+
+The site now offers an interested visitor one action: join the alpha waitlist. Six owner
+decisions were taken on 6 December 2026 and every one of them is now implemented.
+
+- **Storage:** a new Cloudflare D1 database named `strandcue-waitlist`, created in region
+  WEUR, database id `ae69aa6e-ee39-4ae7-8c66-9a280d8915de`.
+- **Backend:** the code lives inside the existing `strandcue-website` Worker, so the site is
+  one hostname and one D1 binding. No second Worker and no third-party form service.
+- **Consent:** one required, unticked checkbox. It names email as the only channel.
+- **Placement:** the form is inline on the homepage, immediately after the hero, with a hero
+  text-link to it.
+- **Retention:** until the person withdraws, or until 12 months after the technical alpha
+  closes — whichever comes first. The entry and its consent record are deleted together.
+- **No name field**, per `AGENTS.md`'s no-legal-name rule and data minimisation.
+
+The design record is `docs/superpowers/specs/2026-12-06-strandcue-waitlist-design.md` and the
+implementation plan is `docs/superpowers/plans/2026-12-06-strandcue-waitlist.md`.
+
+## What is stored, and what is not
+
+One table, `waitlist_signups`:
+
+```sql
+CREATE TABLE waitlist_signups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  source TEXT,
+  consent_email INTEGER NOT NULL CHECK (consent_email = 1),
+  consented_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+)
+```
+
+`UNIQUE(email)` is what makes a repeat signup a no-op, and `CHECK (consent_email = 1)` makes a
+row without a recorded consent unrepresentable. `source` is the optional "where did you hear
+about us" answer and is null when the person declines to give it.
+
+**No IP address, no user agent, no device information and no free text are stored.** The Worker
+never reads `CF-Connecting-IP` and binds exactly four values. A salted email hash was
+considered and rejected: it needs a production secret, adds a table and makes the list
+unreadable. The honeypot field stores nothing.
+
+## The deploy
+
+- Deployed 6 December 2026, after the owner approved it at the moment of the action.
+  Worker `strandcue-website`, account `b6b288e3002b3e62ed9d67658cde4d2a`, route
+  `strandcue.co.za/*`.
+- **New version id: `87555a9e-9dc4-4a6b-a90a-aac44e3ff2dc`.** 19 files read from
+  `website/public`, 3 modified assets uploaded (styles.css, privacy/index.html, index.html).
+- **Rollback target: `c50624b8-81fc-476f-886d-b558013f4017`** (the SEO deploy of 6 December
+  2026), confirmed present in `npx wrangler deployments list --config website/wrangler.jsonc`.
+- `npm run check:website` → 6/6 PASS. `npm run check:website-transport` → 3/3 PASS.
+  Before the deploy, `check:website` failed on all six routes because the live site still ran
+  the old CSP with `form-action 'none'`; the deploy is what made it green.
+- Served-body checks against the live origin: the homepage carries `action="/waitlist"`, the
+  `consent_email` checkbox and the honeypot; the hero lead "Your hair. Your products. Your next
+  best step." is unchanged; the JSON-LD still parses; the sitemap still has 5 routes and does
+  not contain `/waitlist`; the privacy notice carries `id="waitlist"` and the 6 December 2026
+  effective date. The live CSP now ends `form-action 'self'` — the only CSP change.
+
+## The end-to-end proof, and what it proved
+
+A live signup was submitted to `https://strandcue.co.za/waitlist` with
+`Origin: https://strandcue.co.za`, read back from the remote database, and then deleted so no
+test address is left in the live list. The row was id 1, `source` other, `consent_email` 1,
+with both timestamps written. The live list is empty.
+
+The live behaviour of every gate, measured after the deploy:
+
+| Request | Result |
+|---|---|
+| Valid signup | `303` → `/waitlist/thanks`, row stored |
+| Same email again | `303` → `/waitlist/thanks`, **no second row** — indistinguishable from a new signup |
+| Malformed email | `400` |
+| Consent not ticked | `400` |
+| `Origin: https://evil.example` | `403` |
+| `GET /waitlist` | `303` → `/#waitlist`, the homepage form |
+| `PUT /waitlist` | `405` |
+| `GET /waitlist/thanks` | `200`, `x-robots-tag: noindex` |
+
+**Finding worth keeping:** `wrangler dev` rewrites a same-origin `Origin` header to the
+workerd instance's own origin, so a same-origin local POST is rejected with 403. This is a dev
+proxy artefact, not a defect in the Worker — the live POST with the production origin value
+returned 303 and stored a row, which settles it empirically. The unit tests exercise the origin
+gate directly and were never affected.
+
+## The honest limitation
+
+**The list is read with `wrangler d1 execute` from the CLI. There is no admin view, no
+dashboard and no export.** Reading the waitlist means a terminal command against the remote
+database. There is also no email provider, so nothing has been sent to anyone: the waitlist
+records a consent for a future email, and that email has not been sent because no channel
+exists to send it.
+
+## Deferred, with the trigger for each
+
+- **Rate limiting** — deferred to YAGNI. The trigger is the first junk signup. The honeypot
+  and `UNIQUE(email)` are the only abuse controls today, and there is no CAPTCHA.
+- **An email provider** — not started. The trigger is the owner deciding to send. The waitlist
+  is collecting consent for an email that no channel can deliver yet.
+- **A second consent channel** — never, unless a channel exists. One channel means one
+  checkbox, one column and one constraint.
+- **Retention enforcement** — the rule is a policy commitment, not an automated process.
+  Withdrawal is a manual `wrangler d1 execute` deletion, and "12 months after the technical
+  alpha closes" has no trigger date and no named owner yet.
+- **Bumping the pinned wrangler** — the project's wrangler 4.166.0 cannot start the local
+  runtime on this Windows machine (workerd aborts with `CreateDirectory: #5 Access is denied;
+  path = miniflare-email-store`). 4.171.0 works and was used for the local smoke test via
+  `npx`, which leaves `package.json` and `package-lock.json` untouched. The pin was left alone
+  deliberately: it is a dependency decision, and the lockfile is contended by another writer.
+  Deploys are unaffected — they do not start the local runtime.
+- **Publishing more mailboxes** — the site publishes exactly one address,
+  `support@strandcue.co.za`, on every route, and that is what the approved design specifies.
+  The unused mailboxes (`hello@`, `privacy@`, `security@`, `accounts@`, `marketing@`,
+  `noreply@`, `alerts@`) were audited on 6 December 2026 and appear nowhere on the site. Any
+  move to publish them is new work, not a copy edit: the link allowlist in
+  `tests/website/site-security.test.ts:150` and `tests/website/waitlist-worker.test.ts:267`
+  permits only `mailto:support@strandcue.co.za` on purpose.
+
+## Gate status at the end of this round
+
+- `npm run lint` → exit 0, zero warnings.
+- `npm run test:website` → 127/127 PASS.
+- `npm test` → 5654 passed / 3 failed. The 3 failures are pre-existing and live in another
+  writer's untracked `tests/tooling/verify-android-candidate.test.ts`.
+- `npm run typecheck` → exit 2 with 9 `tsc` errors, all in another writer's untracked
+  `scripts/verify-android-candidate.ts` and `tests/tooling/verify-android-candidate.test.ts`.
+  None of this plan's files appear. This gate cannot pass while those files exist, and they
+  were not touched.
+- `.gitignore` gained `.wrangler/`. The local runtime writes `website/.wrangler/state/v3/d1`, a
+  local SQLite copy that holds a local test signup; without the rule it was one `git add -A`
+  away from being committed.
+
