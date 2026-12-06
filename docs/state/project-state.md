@@ -214,6 +214,11 @@ framing copy was rewritten while its interaction vocabulary was left untouched.
 - `.maestro/01-launch-signup-validation.yaml`, `.maestro/02-recovery-request.yaml` — the
   E2E sign-up heading assertion, which `tests/tooling/maestro.test.ts` requires to match
   the app.
+- `apps/mobile/src/guidance/guidance-copy.ts`, `apps/mobile/src/services.tsx`,
+  `apps/mobile/src/service-editor.tsx`, `apps/mobile/src/services-api.ts`,
+  `apps/mobile/src/screens/ExportScreen.tsx` — the user-facing "chemical services" wording
+  became "colour and treatments", matching the destination name (owner decision 2 below).
+  The internal identifiers were deliberately left alone.
 
 ### Copy register applied
 Every new string was written to one register: short sentences, her concrete nouns
@@ -257,14 +262,32 @@ reads on a real device is unverified. The substitute evidence is the ordering as
 `tests/mobile/auth-screen.test.tsx:230-231`. Whether to keep the full canonical line as the
 kicker or shorten it and let the title carry it is the owner's call.
 
+### Owner decisions, 6 December 2026
+Four decisions were put to the owner after the branch review and answered the same day.
+1. **"Your treatment plans" stays as approved.** The section header keeps the approved
+   wording. "Plan" is also the app's noun for the generated protocol, whose production
+   content is still draft; the owner was shown that collision and chose the approved copy.
+   The sub-tab and the error copy are left alone, so the mismatch is recorded here rather
+   than silently resolved.
+2. **The "chemical services" copy came into the copy pass.** The owner chose this over
+   leaving it. The destination name is now used in the user-facing strings that name that
+   destination: `apps/mobile/src/guidance/guidance-copy.ts` (the area name, the resolver
+   button label and its accessibility label, and the check-in concern label),
+   `apps/mobile/src/screens/ExportScreen.tsx`, `apps/mobile/src/services.tsx`,
+   `apps/mobile/src/service-editor.tsx` and `apps/mobile/src/services-api.ts`. The check-in
+   concern label reads "Worried about colour or relaxers" — it cannot say "treatments"
+   because `tests/mobile/current-condition-state.test.ts:416` forbids concern labels that
+   read as medical treatment. Internal identifiers are deliberately unchanged: the
+   `review_chemical_services` action id, the `chemical-processing-concern` key, the
+   `chemical_services` table and the `chemicalServices` fields, the analytics event names,
+   and the domain's entry-level phrase "the chemical service you recorded on 1 June 2026",
+   which names one recorded occurrence rather than the destination.
+3. **The `AGENTS.md` amendment was approved** and applied — see the section above.
+4. **The GitHub repository stays public.** The owner confirmed this. An owner's hair record
+   lives in Supabase and Cloudflare, never in the repository; the repository holds source,
+   tests and product documentation.
+
 ### Scope carried forward for the owner
-These are open questions, not defects of this work. Nothing was changed for them.
-- `apps/mobile/src/guidance/guidance-copy.ts:40,99,100,262` — "your chemical services",
-  "Review your chemical services", "Review your chemical services in My Hair" and "Worried
-  about chemical services" name the My Hair destination in words, and
-  `apps/mobile/src/screens/ExportScreen.tsx:98` says "chemical services" in the export
-  description. After this work the screen is titled "Your colour & treatments" while these
-  surfaces still say "chemical services". The approved spec fenced the guidance copy off.
 - `apps/mobile/src/programme-errors.ts:120-121` — "Your treatment programmes" /
   "Treatment programmes" sit in a documented error-copy policy, and the wider programme
   feature keeps the noun "programmes".
@@ -281,19 +304,18 @@ deploy date, the wrangler deployment id, the `check:website` and `check:website-
 results and the served-body confirmation. No deployment id, date, verification result or
 rollback reference is recorded here yet, because none exists.
 
-### Open item — `AGENTS.md` (protected path, NOT changed)
-`AGENTS.md:29` forbids "AI advice, deterministic evaluator, treatment due counters, Heat
+### `AGENTS.md` (protected path) — amendment APPROVED and applied 6 December 2026
+`AGENTS.md:29` used to forbid "AI advice, deterministic evaluator, treatment due counters, Heat
 Coach, Today's Protocol, Routine Audit, weather, scanning/import, public community outcomes,
 purchases, subscriptions, advertising, or diagnosis". The app ships several of those: the
 deterministic evaluator and Heat Coach (TL-05), treatment programmes with their due-status
 counters (TL-04..TL-06, I5.4, I5.5), the Today/protocol surface (TD-01..TD-04, HP-06),
-Routine Audit (RA-01..RA-06, Partial) and weather (WX-01..WX-06, Mixed). Cue Checks is
-**not** on that forbidden list, so it needs no amendment on that account. The canonical spec
-states that the Phase 1 foundation "no longer defines the boundary of the intended product"
-(`docs/superpowers/specs/2026-10-10-canonical-product-spec.md:24,28`). A scoped amendment
-needs explicit owner approval and is deliberately not part of this work. `AGENTS.md:29` is
-the paragraph to replace. The proposed text, recorded here for the owner to approve
-separately, is the same text the plan carries in Task 6 Step 3:
+Routine Audit (RA-01..RA-06, Partial) and weather (WX-01..WX-06, Mixed). Cue Checks was
+never on that forbidden list. The canonical spec states that the Phase 1 foundation "no
+longer defines the boundary of the intended product"
+(`docs/superpowers/specs/2026-10-10-canonical-product-spec.md:24,28`).
+
+The owner approved the amendment on 6 December 2026 and it was applied verbatim:
 
 ```markdown
 Build Phase 1 and the guidance loop it now ships. In scope: accounts, Hair Passport,
@@ -309,10 +331,9 @@ Evidence for the exclusion list, from `docs/product/full-product-capability-matr
 `SH-09` Partial — the discovery backlog has no capture UI or server queue (line 65). Those
 three stay excluded because no user-facing surface exists.
 
-**Outcome: pending owner approval.** `AGENTS.md` was not modified by this work.
-
-`AGENTS.md` is excluded from git by `.git/info/exclude` (`/AGENTS.md`), so "unmodified" cannot
-be proven by a diff. It is proven by the file itself: SHA-256
-`3D900DA40DEB5A685C6670151EFDA6E4EB630E5E4A52CD16A5748D7950302AB1`, last written
-2 December 2026 18:51:28 — three days before this work began. Re-check it with
+`AGENTS.md` is excluded from git by `.git/info/exclude` (`/AGENTS.md`), so this change cannot
+appear in a diff or a commit. It is verifiable by the file: SHA-256 before the amendment
+`3D900DA40DEB5A685C6670151EFDA6E4EB630E5E4A52CD16A5748D7950302AB1` (last written
+2 December 2026 18:51:28, three days before this work began), SHA-256 after
+`5D4D3B8C5445BF9324511699C4B66A0D2BE600CA6A8BAB42EEC31FD969C34E22`. Re-check it with
 `(Get-FileHash AGENTS.md -Algorithm SHA256).Hash`.

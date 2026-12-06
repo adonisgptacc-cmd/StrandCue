@@ -37,7 +37,7 @@ export const GAP_STATE_LEAD: Readonly<Record<GuidanceGapState, string>> = {
 
 export const SOURCE_AREA_NAMES: Readonly<Record<GuidanceSourceName, string>> = {
   passport: 'My Hair',
-  services: 'your chemical services',
+  services: 'your colour & treatments',
   activities: 'your recorded activity',
   products: 'My Shelf',
   tools: 'My Tools',
@@ -96,8 +96,8 @@ export const RESOLVER_ACTIONS = {
   },
   reviewServices: {
     id: 'review_chemical_services',
-    label: 'Review your chemical services',
-    accessibilityLabel: 'Review your chemical services in My Hair',
+    label: 'Review your colour & treatments',
+    accessibilityLabel: 'Review your colour & treatments in My Hair',
   },
   reviewShelf: {
     id: 'review_my_shelf',
@@ -259,7 +259,7 @@ export const CONCERN_LABELS: Readonly<Record<CurrentConditionConcern, string>> =
   'scalp-oiliness': 'Scalp oiliness',
   'scalp-discomfort': 'Scalp discomfort',
   'reported-damage': 'Damage you can see or feel',
-  'chemical-processing-concern': 'Worried about chemical services',
+  'chemical-processing-concern': 'Worried about colour or relaxers',
   'heat-concern': 'Worried about heat styling',
   none: 'None of these',
   unknown: 'I am not sure',

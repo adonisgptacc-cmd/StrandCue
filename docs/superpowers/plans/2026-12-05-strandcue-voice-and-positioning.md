@@ -1043,12 +1043,18 @@ is in `docs/superpowers/plans/2026-12-05-strandcue-voice-and-positioning.md`, Ta
 ```markdown
 > **Supersession note — 5 December 2026.** The Phase 1 boundary described in section 1
 > ("It does not recommend what to do with them yet") describes a foundation that the
-> delivered product has overtaken: the app now ships the Today check-in, an explainable plan
-> preview, confirmed execution and Cue Checks. The canonical product specification remains
+> delivered product has overtaken: the app now contains the mechanisms for the Today
+> check-in, an explainable plan preview, confirmed execution and Cue Checks. Confirmed
+> execution ships; the check-in, the plan preview and Cue Checks are mechanisms whose
+> production reviewed content is still draft. The canonical product specification remains
 > the approved product authority. The approved voice and positioning for the public site,
 > the Play Store listing and the app is
 > `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`.
 ```
+
+The wording above was corrected after the branch review: "now ships" contradicted the
+site's own "In development" status tier and the capability matrix, where the check-in, the
+plan preview and Cue Checks are Partial rather than implemented.
 
 - [ ] **Step 3: Prepare the `AGENTS.md` proposal without applying it**
 
@@ -1064,6 +1070,8 @@ community outcomes, purchases, subscriptions, advertising and diagnosis.
 ```
 
 Present it to the owner with the evidence — AI-01..AI-07, CO-01..CO-05, SH-09 remain Not started or Partial without a user-facing surface, so those stay excluded — and record the outcome in `docs/state/project-state.md`. Do not apply the change in this task.
+
+**Outcome (6 December 2026):** the owner approved this exact text and it was applied to `AGENTS.md:29`. `AGENTS.md` is excluded from git by `.git/info/exclude`, so the change appears in no commit; the SHA-256 before and after is recorded in `docs/state/project-state.md`.
 
 - [ ] **Step 4: Run the full local gate for this work**
 

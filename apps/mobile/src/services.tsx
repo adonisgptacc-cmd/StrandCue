@@ -104,7 +104,7 @@ function OwnerServices({ owner }: { owner: string }) {
   return <View style={{ gap: 20 }}>
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {mode.kind === 'detail' ? <ServiceDetailView key={mode.detail.serviceId} detail={mode.detail} onEdit={editorMode => startEditor(editorMode, mode.detail)} onBack={back} /> : <>
-      <Text style={styles.subtitle}>Chemical services you have recorded, with occurrence facts and separate presence observations.</Text>
+      <Text style={styles.subtitle}>Colour and treatments you have recorded, with occurrence facts and separate presence observations.</Text>
       <Button title="Add a service" disabled={loading} onPress={() => startEditor('add')} />
       {drafts.map((draft, index) => <View key={draft.command.serviceId} style={styles.notice}>
         <Text style={styles.body}>Pending save {index + 1}: {serviceEditorCopy(draft.mode).title}. Review or retry the same command.</Text>
