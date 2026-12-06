@@ -788,6 +788,8 @@ describe('website Worker responses', () => {
     { request: () => postRequest('email=bad'), status: 400 },
     { request: () => postRequest(VALID_BODY, { origin: 'https://evil.test' }), status: 403 },
     { request: () => postRequest(VALID_BODY, { contentType: 'application/json' }), status: 415 },
+    { request: () => new Request('https://strandcue.co.za/waitlist', { method: 'PUT' }), status: 405 },
+    { request: () => postRequest(VALID_BODY), status: 303 },
   ];
 
   it('carries the full security-header set on every response it builds', async () => {
@@ -804,13 +806,23 @@ describe('website Worker responses', () => {
   });
 
   it('never reflects submitted input back to the browser', async () => {
-    const response = await handleRequest(
-      postRequest('email=person%40example.com&source=instagram&consent_email=yes'),
+    // A rejected signup renders a page, so the assertion has real content to
+    // inspect. A successful signup answers with a redirect and no body at all,
+    // which is asserted separately below.
+    const injected = '<script>alert(1)</script>';
+    const rejected = await handleRequest(
+      postRequest(`email=${encodeURIComponent(injected)}&source=${encodeURIComponent(injected)}&consent_email=yes`),
       environment(),
     );
-    const body = await response.text();
-    expect(body).not.toContain('person@example.com');
-    expect(body).not.toContain('instagram');
+    expect(rejected.status).toBe(400);
+    const body = await rejected.text();
+    expect(body.length).toBeGreaterThan(0);
+    expect(body).not.toContain(injected);
+    expect(body).not.toContain('<script');
+    expect(body).not.toContain('alert');
+    const accepted = await handleRequest(postRequest(VALID_BODY), environment());
+    expect(accepted.status).toBe(303);
+    expect(await accepted.text()).toBe('');
   });
 
   it('links only to what the site is allowed to link to', async () => {
