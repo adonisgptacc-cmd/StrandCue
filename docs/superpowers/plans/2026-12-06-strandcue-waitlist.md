@@ -531,7 +531,7 @@ git add -- website/src/waitlist.ts website/migrations/0001_waitlist_signups.sql 
 git commit -m "feat(website): add the waitlist signup rules and schema" -m "Validation and storage for the alpha waitlist, kept free of I/O so the rules are testable without a database. The schema carries UNIQUE on the address and a CHECK constraint that makes a row without a recorded consent unrepresentable." -m "Also opens the lint, typecheck and per-file coverage gates to website/src."
 ```
 
-Expected: one commit. `package.json` is **not** in that list — it was staged in Step 6c and is included by `git commit` only if it is still staged. **Check `git status` first:** if `package.json` still shows as staged, add it to this commit; if it does not, stage it in Task 2 Step 8 instead. Never `git add package.json` blindly, because that would stage the other writer's metadata block too.
+Expected: one commit. `package.json` is **not** in that list — it was staged in Step 6c and is included by `git commit` only if it is still staged. **Check `git status` first:** if `package.json` still shows as staged, add it to this commit; if it does not, stage it in Task 2 Step 10 instead. Never `git add package.json` blindly, because that would stage the other writer's metadata block too.
 
 ---
 

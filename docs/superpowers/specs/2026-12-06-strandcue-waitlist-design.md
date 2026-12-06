@@ -285,13 +285,16 @@ Rules the new styles must keep:
 INSERT INTO waitlist_signups (email, source, consent_email, consented_at, created_at)
 VALUES (?, ?, 1, ?, ?)
 ON CONFLICT(email) DO NOTHING
-RETURNING id
 ```
 
-`ON CONFLICT(email) DO NOTHING` is used rather than catching a constraint error and matching on its message text, because the error text is a provider detail and the returned row count is not.
+`ON CONFLICT(email) DO NOTHING` is used rather than catching a constraint error and matching on its message text, because the error text is a provider detail and the change count is not.
 
-- **One row returned → stored.** The visitor gets `303` to `/waitlist/thanks`.
-- **No row returned → the address was already on the list.** The visitor gets the **same** `303` to `/waitlist/thanks`. A duplicate and a new signup are indistinguishable from outside, so the endpoint cannot be used to discover who is on the list. The original `consented_at` is left untouched: consent is not silently extended by a repeat visit.
+The result is read from `run()` and its `meta.changes` — the number of rows the statement changed. A fresh insert changes one row; `ON CONFLICT(email) DO NOTHING` on an address that is already present changes none. `RETURNING id` is deliberately absent: D1 does not populate `results` for a write, so the row count cannot be read from it.
+
+- **`meta.changes` greater than zero → stored.** The visitor gets `303` to `/waitlist/thanks`.
+- **`meta.changes` of zero → the address was already on the list.** The visitor gets the **same** `303` to `/waitlist/thanks`. A duplicate and a new signup are indistinguishable from outside, so the endpoint cannot be used to discover who is on the list. The original `consented_at` is left untouched: consent is not silently extended by a repeat visit.
+
+A storage failure is not a duplicate. The insert is not caught and mapped to "already on the list"; the error propagates and the visitor is told the signup could not be saved.
 
 ### 6.3 Responses
 
