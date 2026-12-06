@@ -1324,6 +1324,14 @@ In `tests/website/site-content.test.ts`, add this test inside the `describe('pub
     expect(home).toContain('href="/privacy#waitlist"');
     expect(home).toContain('Email me when StrandCue is ready to test');
     expect(home).not.toMatch(/<input\b[^>]*name="name"/i);
+    expect(home, 'the honeypot must be hidden from assistive technology').toMatch(/<div\b[^>]*class="honeypot"[^>]*aria-hidden="true"/);
+    expect(home, 'no free-text field may be added').not.toMatch(/<textarea\b/i);
+    expect(home, 'no phone field may be added').not.toMatch(/type="tel"/i);
+    expect(home, 'no identity field may be added').not.toMatch(/name="(?:phone|mobile|fullname|firstname|lastname)"/i);
+    const css = readFileSync(resolve(publicDirectory, 'styles.css'), 'utf8');
+    const honeypotRule = css.match(/\.honeypot\s*\{([^}]*)\}/)?.[1] ?? '';
+    expect(honeypotRule, 'the honeypot must be positioned off-screen, not display:none').toContain('position: absolute');
+    expect(honeypotRule).not.toContain('display: none');
     for (const option of ['instagram', 'tiktok', 'facebook', 'whatsapp', 'google', 'friend', 'other']) {
       expect(home, `missing waitlist source option: ${option}`).toContain(`value="${option}"`);
     }
@@ -1426,14 +1434,24 @@ with:
 
 - [ ] **Step 6: Add the styles**
 
-In `website/public/styles.css`, replace the `.error-page` rule (line 152) and its `h1` rule (line 153) with:
+**6a. Extend the site's focus rule so the new form controls are covered.** The site's only focus rule at `website/public/styles.css:23` is `a:focus-visible, [tabindex]:focus-visible`, which matches neither an `<input>`, a `<select>` nor a `<button>`. Without this, the waitlist form's controls fall back to the browser's default focus ring instead of the site's own. Replace that rule with:
+
+```css
+a:focus-visible, [tabindex]:focus-visible, input:focus-visible, select:focus-visible, button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 5px;
+  border-radius: .2rem;
+}
+```
+
+**6b. Share the result-page rule.** In `website/public/styles.css`, replace the `.error-page` rule (line 152) and its `h1` rule (line 153) with:
 
 ```css
 .error-page, .result-page { min-height: 50vh; padding-block: clamp(3rem, 8vw, 7rem); max-width: 48rem; }
 .error-page h1, .result-page h1 { font-size: clamp(2.8rem, 5vw, 4.5rem); }
 ```
 
-Then append the form styles before the `@media (max-width: 900px)` block:
+**6c. Append the form styles** before the `@media (max-width: 900px)` block:
 
 ```css
 .waitlist-form { display: grid; gap: 1.25rem; max-width: 34rem; margin-bottom: 1.25rem; }
