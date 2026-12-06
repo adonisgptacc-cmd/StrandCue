@@ -11,7 +11,7 @@ One task. TDD: every assertion is written first and observed failing against the
 tree before the copy changes. Work in place on the branch; commit once, with explicit
 paths staged.
 
-### Step 1 — One shared definition of the allowed mailto addresses
+### Step 1 — One shared definition of the allowed mailto addresses — DONE
 
 The allowlist is a security contract and it currently exists as two copies of one
 regular expression. Create **`tests/website/allowed-links.ts`**:
@@ -39,7 +39,7 @@ export function isAllowedSiteUrl(url: string): boolean {
 `vitest.config.ts` collects `tests/**/*.test.ts` only, so a non-test module here is
 neither run as a test nor pulled into coverage. Do not add it to the coverage include.
 
-### Step 2 — RED: the new assertions
+### Step 2 — RED: the new assertions — DONE (7 assertions observed failing before any copy change)
 
 Add to `tests/website/site-security.test.ts` and `tests/website/waitlist-worker.test.ts`:
 
@@ -75,7 +75,7 @@ Add to `tests/website/site-security.test.ts` and `tests/website/waitlist-worker.
 **Run the website suite and show that these new assertions fail.** Record the failing
 output in your report before making any copy change.
 
-### Step 3 — GREEN: the copy
+### Step 3 — GREEN: the copy — DONE
 
 Change the visible text and the `mailto:` href **together**, every time. The exact
 replacements:
@@ -126,7 +126,7 @@ replacements:
 **Everything else keeps `support@strandcue.co.za`**: every footer on all five routes, the
 404 page, the support page's general sections, and the terms page.
 
-### Step 4 — `/.well-known/security.txt`
+### Step 4 — `/.well-known/security.txt` — DONE (needs a live check after the deploy)
 
 Create `website/public/.well-known/security.txt`:
 
@@ -146,7 +146,7 @@ dot-directory.** Do not add a `run_worker_first` entry to work around it, and do
 remove the file. Ship it, and report that it needs a live check after the deploy. The
 controller will verify it against production and decide the fallback.
 
-### Step 5 — Copy governance self-check
+### Step 5 — Copy governance self-check — DONE
 
 Before committing, confirm against the shipped text: no efficacy claim, no diagnosis or
 treatment claim, no causal claim, no purchase pressure, no shame, no "POPIA compliant",
@@ -155,7 +155,7 @@ banned cliché. Every new sentence must be under 20 words and none over 30. The 
 of each changed page must still match its visible content. The existing forbidden-claims
 assertion at `tests/website/site-content.test.ts:287` must still pass.
 
-### Step 6 — The records
+### Step 6 — The records — DONE
 
 - `docs/state/project-state.md` — a new section recording the owner's decision, the
   monitoring condition attached to it, the placement table, the allowlist widening, the
@@ -165,7 +165,7 @@ assertion at `tests/website/site-content.test.ts:287` must still pass.
 - `docs/superpowers/plans/2026-12-06-strandcue-published-contacts.md` — this plan; mark
   each step done as you complete it.
 
-### Step 7 — Correct the retained live signup
+### Step 7 — Correct the retained live signup — DONE (closed in the round-3 re-review commit)
 
 **Two records currently state that the live waitlist list is empty. That is false.**
 The live table holds one row: id 22, `the member's address (not named in this repository)`, source `instagram`,
@@ -181,7 +181,7 @@ consent recorded, created `2026-12-06T15:32:25.257Z`. The owner has confirmed it
 - Do **not** delete the row and do **not** run any D1 write.
 - If a record elsewhere claims the list is empty, correct it the same way.
 
-### Step 8 — Gates
+### Step 8 — Gates — DONE
 
 ```
 npm run lint          # expect exit 0, zero warnings
@@ -191,11 +191,11 @@ npm run test:website  # expect exit 0, all pass
 `npm run typecheck` will still exit 2 with the same 9 pre-existing errors in another
 writer's untracked files; do not touch them.
 
-### Step 9 — Commit
+### Step 9 — Commit — DONE
 
 One commit, explicit paths staged. Never `git add .` or `git add -A`.
 
-### Step 10 — Deploy (T4 — the controller does this, not you)
+### Step 10 — Deploy (T4 — the controller does this, not you) — NOT DONE HERE; the controller performs it
 
 **Do NOT deploy.** Do not run `wrangler deploy`. Do not touch D1. Do not modify
 `website/wrangler.jsonc`. Production release needs the owner's explicit authorisation at

@@ -6,6 +6,7 @@ import { WAITLIST_HONEYPOT_BODY } from '../../scripts/check-website.ts';
 import worker, { handleRequest, type WorkerEnv } from '../../website/src/index.ts';
 import { CONTENT_SECURITY_POLICY, securityHeaders } from '../../website/src/security-headers.ts';
 import type { WaitlistDatabase } from '../../website/src/waitlist.ts';
+import { isAllowedSiteUrl } from './allowed-links.ts';
 
 const ORIGIN = 'https://strandcue.co.za';
 
@@ -420,8 +421,16 @@ describe('website Worker responses', () => {
       const response = await handleRequest(page.request(), environment());
       const body = await response.text();
       const urls = [...body.matchAll(/\b(?:src|href)="([^"]+)"/g)].map(match => match[1]);
-      expect(urls.every(url => /^(?:\/(?!\/)|#|mailto:support@strandcue\.co\.za(?:\?|$))/.test(url))).toBe(true);
+      expect(urls.every(url => isAllowedSiteUrl(url))).toBe(true);
     }
+  });
+
+  it('sends a waitlist deletion request to the privacy address', async () => {
+    const response = await handleRequest(new Request('https://strandcue.co.za/waitlist/thanks'), environment());
+    const body = await response.text();
+    expect(body).toContain('You can ask us to delete your address at any time — email <a href="mailto:privacy@strandcue.co.za">privacy@strandcue.co.za</a>.');
+    // The Worker's own footer keeps the operator contact.
+    expect(body).toContain('<a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>');
   });
 
   it('uses the same content security policy as the static site', () => {

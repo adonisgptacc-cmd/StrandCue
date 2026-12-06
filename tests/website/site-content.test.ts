@@ -259,7 +259,7 @@ describe('public website content', () => {
   it('provides a safe deletion request path', () => {
     const deletion = readPage('delete-account/index.html');
     expect(deletion, 'missing in-app deletion instructions').toContain('Settings → Account → Delete account');
-    expect(deletion, 'missing email fallback').toContain('mailto:support@strandcue.co.za?subject=');
+    expect(deletion, 'missing email fallback').toContain('mailto:privacy@strandcue.co.za?subject=');
     expect(deletion.toLowerCase(), 'missing credential warning').toContain('password');
     for (const category of ['Hair Passport', 'services', 'activities', 'shelf', 'tools', 'history', 'Auth identity']) {
       expect(deletion).toContain(category);
@@ -270,9 +270,9 @@ describe('public website content', () => {
     expect(deletion).toContain('This website does not delete accounts');
     for (const credential of ['recovery code', 'access token', 'exported record']) expect(deletion).toContain(credential);
     const emailLinks = [...deletion.matchAll(/href="(mailto:[^"]+)"/g)].map(match => match[1]);
-    expect(emailLinks).toContain('mailto:support@strandcue.co.za?subject=StrandCue%20account%20deletion%20request');
+    expect(emailLinks).toContain('mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request');
     expect(emailLinks.every(link => link === 'mailto:support@strandcue.co.za'
-      || link === 'mailto:support@strandcue.co.za?subject=StrandCue%20account%20deletion%20request')).toBe(true);
+      || link === 'mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request')).toBe(true);
   });
 
   it('describes only verified privacy behavior', () => {

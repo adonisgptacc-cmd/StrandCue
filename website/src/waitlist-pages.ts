@@ -46,7 +46,7 @@ const PAGES: Readonly<Record<WaitlistPage, PageContent>> = {
     heading: 'You are on the waitlist.',
     paragraphs: [
       'We will email you when StrandCue is ready to test.',
-      'You can ask us to delete your address at any time — email <a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>.',
+      'You can ask us to delete your address at any time — email <a href="mailto:privacy@strandcue.co.za">privacy@strandcue.co.za</a>.',
     ],
     action: '/',
     actionLabel: 'Back to the home page',

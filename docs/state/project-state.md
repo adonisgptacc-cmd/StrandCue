@@ -1225,3 +1225,88 @@ contents is corrected in this round.
 - `npm run check:website` against the live origin → exit 0, 11/11 PASS.
 - Nothing was deployed, no D1 write was run, and no deployed file changed.
 
+# Published contact addresses — IMPLEMENTED in source, 6 December 2026
+
+## The decision, and the condition attached to it
+
+The owner reviewed an audit of the eight StrandCue mailboxes and chose to **publish
+`privacy@strandcue.co.za` and `security@strandcue.co.za`** alongside the
+`support@strandcue.co.za` that was already published on every route.
+
+**The condition the choice carries: both new inboxes must be monitored.** The owner selected
+the option whose description carries that condition, so the commitment is theirs and it is
+recorded here so the posture can be audited later. An unwatched `privacy@` is a worse
+compliance posture than `support@` handling everything, and the condition is the reason the
+placement below is safe.
+
+`hello@`, `accounts@`, `marketing@`, `noreply@` and `alerts@` remain **unpublished**.
+`noreply@` and `alerts@` are send-only and must never be displayed; `marketing@` has no
+public job until the waitlist has an email provider.
+
+The accepted design is
+`docs/superpowers/specs/2026-12-06-strandcue-published-contacts-design.md`; the
+implementation plan is `docs/superpowers/plans/2026-12-06-strandcue-published-contacts.md`.
+
+## The placement
+
+| Where | Address | Why |
+|---|---|---|
+| The privacy notice's access/correction help, its POPIA and waitlist rights, and "Privacy requests and contact" | `privacy@` | A data-subject request is a privacy request, not a product question |
+| The delete-account instructions and the waitlist confirmation page | `privacy@` | The privacy notice already lists "account deletion help" as a privacy-request category, so the two documents must move together |
+| The support page's "Security or privacy concerns" section | `security@` for a security concern, `privacy@` for a privacy request | A vulnerability report and a privacy request are different jobs |
+| `/.well-known/security.txt` | `security@` | RFC 9116, so scanners and researchers find the channel machine-readably |
+| Every footer, the 404 page, the Worker's own footer, the support page's general sections, the terms page | `support@` | The operator contact, unchanged |
+
+Every page keeps `support@strandcue.co.za` in its footer, so the existing assertion that every
+route carries the operator contact still holds. The homepage's waitlist form label names no
+address and did not change.
+
+## The allowlist widened deliberately, from one address to exactly three
+
+`tests/website/allowed-links.ts` is now the single definition of the external-link allowlist.
+It permits exactly three mailto addresses — `support@`, `privacy@`, `security@` — and keeps the
+site-relative, fragment and `https://strandcue.co.za/…` entries it always had. Both former
+copies of the regex (`tests/website/site-security.test.ts` and
+`tests/website/waitlist-worker.test.ts`) now call it, so the two cannot drift apart. The five
+unpublished addresses on the same domain, a foreign domain, a lookalike domain and a
+non-mailto scheme are all still refused.
+
+## The copy, and what changed with it
+
+Every address change changed the **visible text and the `mailto:` href together**. A swapped
+display with a stale href clicks silently to the old address, so a site-wide assertion now
+compares every published address with the text shown for it.
+
+The changed files are `website/public/privacy/index.html`,
+`website/public/support/index.html`, `website/public/delete-account/index.html`,
+`website/src/waitlist-pages.ts` and the new
+`website/public/.well-known/security.txt`. The privacy notice keeps its 6 December 2026
+effective date and the support and delete-account pages keep 8 October 2026: only the address
+inside them changed, not their substantive statements, so no effective date moved.
+
+## Verification
+
+- `npm run lint` → exit 0, zero warnings.
+- `npm run test:website` → exit 0, 156/156 PASS (149 before, plus the seven new assertions).
+- `npm run typecheck` → exit 2 with the same 9 pre-existing errors in another writer's
+  untracked files, none of them naming a file this round touched.
+- `npm run check:website` against the live origin → exit 0, 11/11 PASS. The live site still
+  serves the old copy: this change is in source only.
+
+**Nothing was deployed.** The production release is T4 and needs the owner's explicit
+authorisation at the moment of the action; the controller performs it and then verifies the
+live result.
+
+**One thing cannot be verified from here:** whether the Workers asset router serves a path
+inside a dot-directory. `/.well-known/security.txt` is shipped, no `run_worker_first` entry was
+added to work around it, and the file was not removed. The controller must check
+`https://strandcue.co.za/.well-known/security.txt` after the deploy and decide the fallback if
+it answers 404.
+
+## Rollback
+
+The live deployment before this change is `da10c77a-06d8-4466-9c64-cf151cdfad66`; the rollback
+target for the whole waitlist workstream is `c50624b8-81fc-476f-886d-b558013f4017`. A rollback
+restores the previous copy and the previous Worker. The D1 database is not touched by this
+change, so no data rollback is required.
+

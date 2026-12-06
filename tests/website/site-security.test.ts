@@ -1,11 +1,14 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { normalizeLineEndings } from '../helpers/normalize-line-endings';
+import { ALLOWED_MAILTO_LOCAL_PARTS, isAllowedSiteUrl } from './allowed-links.ts';
+import { renderWaitlistPage, type WaitlistPage } from '../../website/src/waitlist-pages.ts';
 
 interface WebsiteConfiguration {
   readonly name: string;
@@ -180,9 +183,171 @@ describe('public website security', () => {
         expect(forms, `no form is allowed on ${route}`).toHaveLength(0);
       }
       const urls = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map(match => match[1]);
-      expect(urls.every(url => /^(?:\/(?!\/)|#|mailto:support@strandcue\.co\.za(?:\?|$)|https:\/\/strandcue\.co\.za(?:\/|$))/.test(url))).toBe(true);
+      expect(urls.every(url => isAllowedSiteUrl(url))).toBe(true);
     }
     expect(readFileSync('website/public/styles.css', 'utf8')).not.toMatch(/@import|url\(\s*["']?(?:https?:|\/\/|data:)/i);
+  });
+});
+
+/** Every page the Worker renders, so the whole site is covered by one check. */
+const workerPages: readonly WaitlistPage[] = [
+  'thanks', 'invalid_email', 'missing_consent', 'forbidden',
+  'method', 'content_type', 'too_large', 'server_error',
+];
+
+/** The body of one `<section id="…">`, so a placement assertion is scoped. */
+function sectionOf(html: string, id: string): string {
+  const match = html.match(new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`));
+  expect(match, `missing section: ${id}`).toBeTruthy();
+  return match?.[0] ?? '';
+}
+
+/** Every file under a directory, so the whole site source can be searched. */
+function siteFiles(directory: string): string[] {
+  return readdirSync(directory, { recursive: true, encoding: 'utf8' })
+    .filter(entry => statSync(join(directory, entry)).isFile())
+    .map(entry => join(directory, entry));
+}
+
+/**
+ * A mailto link's visible text must be the address it points at. A swapped
+ * display with a stale href clicks silently to the old address, so the two
+ * are asserted together.
+ */
+function expectVisibleTextMatchesHref(html: string): void {
+  for (const match of html.matchAll(/<a[^>]*href="(mailto:[^"?]+)"[^>]*>([^<]*)<\/a>/g)) {
+    expect(match[2], `the visible text of ${match[1]} must be the address itself`)
+      .toBe(match[1].replace('mailto:', ''));
+  }
+}
+
+describe('the published contact addresses', () => {
+  it('permits exactly the three published addresses and rejects everything else', () => {
+    expect(ALLOWED_MAILTO_LOCAL_PARTS).toEqual(['support', 'privacy', 'security']);
+    for (const allowed of [
+      'mailto:support@strandcue.co.za',
+      'mailto:privacy@strandcue.co.za',
+      'mailto:security@strandcue.co.za',
+      'mailto:support@strandcue.co.za?subject=StrandCue%20account%20deletion%20request',
+      'mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request',
+    ]) {
+      expect(isAllowedSiteUrl(allowed), allowed).toBe(true);
+    }
+    // The five unpublished addresses on the same domain, a foreign domain,
+    // a lookalike domain and a non-mailto scheme all stay refused.
+    for (const rejected of [
+      'mailto:alerts@strandcue.co.za',
+      'mailto:noreply@strandcue.co.za',
+      'mailto:hello@strandcue.co.za',
+      'mailto:accounts@strandcue.co.za',
+      'mailto:marketing@strandcue.co.za',
+      'mailto:someone@example.com',
+      'mailto:support@strandcue.co.za.evil.test',
+      'https://evil.test/x',
+      'javascript:alert(1)',
+    ]) {
+      expect(isAllowedSiteUrl(rejected), rejected).toBe(false);
+    }
+    // The site-relative and absolute forms the site already uses stay allowed.
+    for (const allowed of ['/privacy', '#waitlist', 'https://strandcue.co.za/privacy']) {
+      expect(isAllowedSiteUrl(allowed), allowed).toBe(true);
+    }
+  });
+
+  it('publishes exactly three addresses and no more', async () => {
+    const links: string[] = [];
+    const bodies: string[] = [];
+    for (const route of [...routes, '/not-found']) {
+      const html = pageFor(route);
+      bodies.push(html);
+      links.push(...[...html.matchAll(/href="(mailto:[^"]+)"/g)].map(match => match[1]));
+    }
+    for (const page of workerPages) {
+      const html = await renderWaitlistPage(page).text();
+      bodies.push(html);
+      links.push(...[...html.matchAll(/href="(mailto:[^"]+)"/g)].map(match => match[1]));
+    }
+    expect(links.length, 'the site must publish at least one contact address').toBeGreaterThan(0);
+    const published = new Set<string>();
+    for (const link of links) {
+      const localPart = /^mailto:([^@?]+)@/.exec(link)?.[1];
+      expect(localPart, `the site publishes an unexpected address: ${link}`).toBeTruthy();
+      expect(ALLOWED_MAILTO_LOCAL_PARTS, `the site publishes an unexpected address: ${link}`)
+        .toContain(localPart);
+      published.add(localPart ?? '');
+    }
+    // Exactly three, not one and not four.
+    expect([...published].sort()).toEqual([...ALLOWED_MAILTO_LOCAL_PARTS].sort());
+    // A swapped display with a stale href clicks silently to the old
+    // address, so every published address is checked against its own href.
+    for (const body of bodies) expectVisibleTextMatchesHref(body);
+    // No unpublished address appears anywhere in the site's source.
+    for (const file of [...siteFiles('website/public'), ...siteFiles('website/src')]) {
+      const text = readFileSync(file, 'utf8');
+      for (const localPart of ['hello', 'accounts', 'marketing', 'noreply', 'alerts']) {
+        expect(text, `${file} publishes ${localPart}@strandcue.co.za`)
+          .not.toContain(`${localPart}@strandcue.co.za`);
+      }
+    }
+  });
+
+  it('routes a data-subject request to the privacy address and everything else to support', () => {
+    const privacy = pageFor('/privacy');
+    // Export, access and correction help.
+    const choices = sectionOf(privacy, 'choices');
+    expect(choices).toContain('mailto:privacy@strandcue.co.za');
+    expect(choices).not.toContain('mailto:support@strandcue.co.za');
+    // The POPIA rights and the waitlist rights.
+    const waitlist = sectionOf(privacy, 'waitlist');
+    expect(waitlist).toContain('mailto:privacy@strandcue.co.za');
+    expect(waitlist).not.toContain('mailto:support@strandcue.co.za');
+    // Privacy requests and contact: privacy for a request, support for anything else.
+    const contact = sectionOf(privacy, 'contact');
+    expect(contact).toContain('mailto:privacy@strandcue.co.za');
+    expect(contact).toContain('mailto:support@strandcue.co.za');
+    // The operator contact stays in the footer of every page.
+    expect(privacy).toContain('<a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>');
+  });
+
+  it('sends a security concern to the security address and keeps support for everything else', () => {
+    const support = pageFor('/support');
+    const security = sectionOf(support, 'privacy');
+    expect(security).toContain('<h2 id="privacy-title">Security or privacy concerns</h2>');
+    expect(security).toContain('mailto:security@strandcue.co.za');
+    expect(security).toContain('mailto:privacy@strandcue.co.za');
+    expect(security).not.toContain('mailto:support@strandcue.co.za');
+    // The general support sections and the footer keep the operator contact.
+    expect(sectionOf(support, 'contact')).toContain('mailto:support@strandcue.co.za');
+    expect(support).toContain('<a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>');
+  });
+
+  it('sends a deletion request to the privacy address with the subject intact', () => {
+    const deletion = pageFor('/delete-account');
+    expect(deletion).toContain('href="mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request"');
+    expect(deletion).toContain('<strong>privacy@strandcue.co.za</strong>');
+    // The operator contact stays in the footer.
+    expect(deletion).toContain('<a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>');
+  });
+
+  it('publishes an RFC 9116 security contact file that is advertised nowhere', () => {
+    const path = resolve('website/public/.well-known/security.txt');
+    expect(existsSync(path), 'missing /.well-known/security.txt').toBe(true);
+    const content = normalizeLineEndings(readFileSync(path, 'utf8'));
+    expect(content).toContain('Contact: mailto:security@strandcue.co.za');
+    const expires = /^Expires:\s*(.+)$/m.exec(content)?.[1]?.trim();
+    expect(expires, 'security.txt must carry an Expires field').toBeTruthy();
+    const expiry = Date.parse(expires ?? '');
+    expect(Number.isNaN(expiry), 'the Expires field must parse as a date').toBe(false);
+    expect(expiry, 'the Expires field must be in the future').toBeGreaterThan(Date.now());
+    // It is not a route: the sitemap stays at exactly five, and robots.txt
+    // does not name it.
+    const sitemap = normalizeLineEndings(readFileSync('website/public/sitemap.xml', 'utf8'));
+    expect(sitemap).not.toContain('security.txt');
+    expect(sitemap).not.toContain('.well-known');
+    expect(sitemap.match(/<url>/g)).toHaveLength(5);
+    const robots = normalizeLineEndings(readFileSync('website/public/robots.txt', 'utf8'));
+    expect(robots).not.toContain('security.txt');
+    expect(robots).not.toContain('.well-known');
   });
 });
 
