@@ -48,9 +48,9 @@ node --version   # must print v24.22.3
 
 1. **No efficacy claims, no diagnosis, no treatment, no causal claims, no purchase pressure, no shame.**
 2. **No unfinished capability presented as available.** The waitlist itself is available once deployed; the app behind it is not, and the copy says so.
-3. **Short sentences.** Under 20 words, never over 30.
+3. **Short sentences.** Aim for under 20 words; never over 30.
 4. **No clichés** — no "brings it all together", "unlock", "elevate", "journey", "companion".
-5. **Never claim "POPIA compliant".** The privacy notice may reference POPIA and the Information Regulator; it may not claim compliance. `tests/website/site-content.test.ts:239` forbids the claim, and the same pattern forbids `guarantee`, `stored only in`, `end-to-end encrypt` and `delete…within <number>`.
+5. **Never claim "POPIA compliant".** The privacy notice may reference POPIA and the Information Regulator; it may not claim compliance. `tests/website/site-content.test.ts:276` forbids the claim, and the same pattern forbids `guarantee`, `stored only in`, `end-to-end encrypt` and `delete…within <number>`.
 6. **Metadata must match the visible page.**
 
 **Security posture — non-negotiable:**
@@ -1666,7 +1666,7 @@ The privacy notice changed, so its effective date moves. The other three pages d
 npm run test:website
 ```
 
-Expected: exits 0 with no failures. The forbidden-claims pattern at `tests/website/site-content.test.ts:239` still passes: the new section contains no "POPIA compliant", no "guarantee", no "stored only in", no "end-to-end encrypt" and no "delete … within <number>".
+Expected: exits 0 with no failures. The forbidden-claims pattern at `tests/website/site-content.test.ts:276` still passes: the new section contains no "POPIA compliant", no "guarantee", no "stored only in", no "end-to-end encrypt" and no "delete … within <number>".
 
 - [ ] **Step 6: Run the gates**
 

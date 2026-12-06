@@ -398,11 +398,13 @@ The no-analytics, no-advertising and no-cookies claims stay, because they are st
 
 **The website section** at `website/public/privacy/index.html:114` changes from:
 
-> This website has no analytics, advertising, cookies, or contact forms. It uses no third-party scripts and does not collect your hair record. Email links open your own email application.
+> This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. Email links open your own email application.
 
 to:
 
 > This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. The waitlist form is the one place this site asks for your details. Email links open your own email application.
+
+(The paragraph originally read "no analytics, advertising, cookies, or contact forms". The false "or contact forms" clause was already removed when the homepage form shipped, because the site then had a contact form and the notice would otherwise have been lying. The paragraph above is that corrected text, and this step adds the waitlist sentence to it.)
 
 **The Cloudflare paragraph** in "Service providers and access" changes from:
 
@@ -414,12 +416,12 @@ to:
 
 ### 8.3 Copy rules this text holds to
 
-- **"POPIA compliant" is never claimed.** `tests/website/site-content.test.ts:239` forbids `POPIA.compliant` and the pattern also catches the hyphenated form. The notice states what the Act gives a person, and does not claim compliance.
+- **"POPIA compliant" is never claimed.** `tests/website/site-content.test.ts:276` forbids `POPIA.compliant` and the pattern also catches the hyphenated form. The notice states what the Act gives a person, and does not claim compliance.
 - **"Guarantee" never appears** in the notice — the same forbidden pattern.
 - **No deletion deadline is promised** near the word "delete". The same pattern forbids `delete…within <number>`.
 - **No "stored only in"** claim. The notice says the entries are stored in a Cloudflare D1 database, which is what happens.
 - **No end-to-end encryption claim.** The same pattern forbids it, and the site does not make one.
-- **Short sentences.** Every sentence in the new copy is under 20 words.
+- **Short sentences.** The register's aim is under 20 words and its ceiling is 30. Every sentence in the new copy is under 25 words; three land just above the aim, at 21, 21 and 24 words. None reaches the ceiling.
 - **No efficacy claim, no diagnosis, no purchase pressure, no shame.** The section asks for an email and says when it will be used. It does not tell the visitor their hair needs anything.
 
 ### 8.4 The confirmation page
