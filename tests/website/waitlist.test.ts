@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  INSERT_SIGNUP,
+  storeSignup,
+  validateSignup,
+  type SignupFields,
+  type WaitlistDatabase,
+} from '../../website/src/waitlist.ts';
+
+function fields(overrides: Partial<SignupFields> = {}): SignupFields {
+  return {
+    email: 'person@example.com',
+    source: null,
+    consentEmail: 'yes',
+    company: null,
+    ...overrides,
+  };
+}
+
+type Recorded = { readonly query: string; readonly values: readonly unknown[] };
+
+function fakeDatabase(rows: readonly unknown[] = [{ id: 1 }]) {
+  const recorded: Recorded[] = [];
+  const database: WaitlistDatabase = {
+    prepare(query: string) {
+      let bound: unknown[] = [];
+      return {
+        bind(...values: unknown[]) {
+          bound = [...values];
+          return {
+            async all() {
+              recorded.push({ query, values: bound });
+              return rows;
+            },
+          };
+        },
+      };
+    },
+  };
+  return { database, recorded };
+}
+
+describe('waitlist signup validation', () => {
+  it('accepts a valid signup', () => {
+    expect(validateSignup(fields())).toEqual({
+      ok: true,
+      email: 'person@example.com',
+      source: null,
+    });
+  });
+
+  it('trims and lowercases the email address', () => {
+    expect(validateSignup(fields({ email: '  Person@Example.COM  ' }))).toEqual({
+      ok: true,
+      email: 'person@example.com',
+      source: null,
+    });
+  });
+
+  it.each([
+    null,
+    '',
+    'not-an-address',
+    'person@example',
+    'person @example.com',
+    'person@ example.com',
+    'a@b',
+    '@example.com',
+    'person@.com',
+    'person@@example.com',
+  ])('rejects an invalid email address: %s', email => {
+    expect(validateSignup(fields({ email }))).toEqual({ ok: false, failure: 'invalid_email' });
+  });
+
+  it('rejects an email address longer than 254 characters', () => {
+    const email = `${'a'.repeat(250)}@example.com`;
+    expect(email.length).toBeGreaterThan(254);
+    expect(validateSignup(fields({ email }))).toEqual({ ok: false, failure: 'invalid_email' });
+  });
+
+  it.each([null, '', 'no', 'YES', 'true', '1'])(
+    'rejects a consent value that is not exactly "yes": %s',
+    consentEmail => {
+      expect(validateSignup(fields({ consentEmail }))).toEqual({ ok: false, failure: 'missing_consent' });
+    },
+  );
+
+  it('keeps an allowed source value', () => {
+    expect(validateSignup(fields({ source: 'instagram' }))).toEqual({
+      ok: true,
+      email: 'person@example.com',
+      source: 'instagram',
+    });
+  });
+
+  it.each([null, '', 'other-site', 'Instagram', 'instagram2'])(
+    'stores an unknown source as absent: %s',
+    source => {
+      expect(validateSignup(fields({ source }))).toEqual({
+        ok: true,
+        email: 'person@example.com',
+        source: null,
+      });
+    },
+  );
+
+  it('normalises a padded source value to the known option', () => {
+    expect(validateSignup(fields({ source: 'instagram ' }))).toEqual({
+      ok: true,
+      email: 'person@example.com',
+      source: 'instagram',
+    });
+  });
+});
+
+describe('waitlist signup storage', () => {
+  it('inserts the row with the consent flag fixed to one', async () => {
+    const { database, recorded } = fakeDatabase();
+    const outcome = await storeSignup(database, {
+      email: 'person@example.com',
+      source: 'instagram',
+      consentedAt: '2026-12-06T10:00:00.000Z',
+      createdAt: '2026-12-06T10:00:00.000Z',
+    });
+    expect(outcome).toBe('stored');
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.query).toBe(INSERT_SIGNUP);
+    expect(recorded[0]?.query).toContain('VALUES (?, ?, 1, ?, ?)');
+    expect(recorded[0]?.query).toContain('ON CONFLICT(email) DO NOTHING');
+    expect(recorded[0]?.values).toEqual([
+      'person@example.com',
+      'instagram',
+      '2026-12-06T10:00:00.000Z',
+      '2026-12-06T10:00:00.000Z',
+    ]);
+  });
+
+  it('reports a duplicate when the insert returns no row', async () => {
+    const { database, recorded } = fakeDatabase([]);
+    const outcome = await storeSignup(database, {
+      email: 'person@example.com',
+      source: null,
+      consentedAt: '2026-12-06T10:00:00.000Z',
+      createdAt: '2026-12-06T10:00:00.000Z',
+    });
+    expect(outcome).toBe('duplicate');
+    expect(recorded).toHaveLength(1);
+  });
+});
