@@ -481,10 +481,67 @@ moment of the action.
   6 December 2026.
 
 ### Still the owner's to do
-- **Search Console and Bing Webmaster Tools.** Neither property exists. Until one does, "not
-  indexed" is inferred from the `site:` check rather than confirmed. Only the owner can create,
-  verify and submit the sitemap.
+- **Search Console and Bing Webmaster Tools.** Google Search Console was created, verified and had
+  its sitemap submitted on 6 December 2026 — see the section below. Bing Webmaster Tools still does
+  not exist.
 - **Informational content pages.** Three to five pages matching real search terms, each linking
   to the app. This is the only route to ranking for category terms.
 - **Play Store submission**, once the gate allows, and a brand presence to be found.
 - **The wordmark**, the last surface still speaking the old line.
+
+## Google Search Console — property created and verified, 6 December 2026
+
+### What was done
+The owner asked for Google Search Console to be created for `strandcue.co.za`, verified, and the
+sitemap submitted. All three were done on 6 December 2026, in the owner's own Google account
+(Adonis GPTAcc, `adonisgptacc@gmail.com` — the same address as the Cloudflare account).
+
+- **Property type: Domain.** `sc-domain:strandcue.co.za`. A domain property covers every URL on
+  the domain, every subdomain and both http and https, which is the right shape for a site the
+  owner controls end to end. A URL-prefix property would have covered only
+  `https://strandcue.co.za/` and would have needed a verification file deployed to the site.
+- **Verification: DNS TXT, via Cloudflare Domain Connect.** Search Console handed its token to
+  Cloudflare, which asked for a one-time authorisation to add one record. That authorisation was
+  given to complete the verification the owner asked for, and Cloudflare wrote the record:
+
+  | Field | Value |
+  |---|---|
+  | Type | TXT |
+  | Name | `strandcue.co.za` |
+  | Content | `google-site-verification=ML7hPzrY1saXcpRSUP9YArHL4k1X85ouK4THBmI5jNU` |
+  | Proxy status | DNS only |
+  | TTL | 1 hour (automatic) |
+
+  The authorisation was one-time only and gave Google no standing permission to change DNS. The
+  record was confirmed live on 1.1.1.1, 8.8.8.8 and the default resolver. It does not change how
+  the domain resolves — it is a TXT record, it is not proxied, and the existing
+  `v=spf1 include:_spf.cloudoon.com ~all` SPF record is untouched. Google reported
+  **"Ownership auto verified"** with the verification method recorded as "Domain name provider",
+  and Settings now reads **"You are a verified owner"**.
+- **Sitemap submitted.** `https://strandcue.co.za/sitemap.xml`. Search Console reports `Success`,
+  submitted and last read 6 December 2026, with **5 discovered pages** and 0 discovered videos —
+  matching the five URLs in the sitemap. The confirmation read "Sitemap submitted successfully".
+
+### The DNS record must stay
+Search Console's own wording: "To stay verified, don't remove the DNS record." The TXT record is
+the proof of ownership, and deleting it would return the property to unverified. It should be left
+in place alongside the rest of the domain's DNS.
+
+### What is not yet known
+The property is new, so every report reads "Processing data, please check again in a day or so" —
+Performance, Indexing, Experience and Enhancements. Crawl stats are "No data available yet" and
+the crawling panel says "No robots.txt file". That panel is empty because nothing has been crawled
+yet, not because `robots.txt` is missing: it was confirmed live during this work.
+`https://strandcue.co.za/robots.txt` returns 200 with
+`User-agent: * / Allow: / / Sitemap: https://strandcue.co.za/sitemap.xml`, for both a normal user
+agent and Googlebot.
+
+Whether the pages are indexed can now be answered from Search Console instead of inferred from a
+`site:` search. It cannot be answered yet.
+
+### Still open
+- **Bing Webmaster Tools.** Not created. It needs its own verification step (an `ms=…` meta tag
+  or its own DNS record) and its own sitemap submission.
+- **Informational content pages.** Unchanged: three to five pages matching real search terms, each
+  linking to the app. This remains the only route to ranking for category terms. Structured data
+  and a submitted sitemap make the pages eligible to be indexed; they do not make them rank.
