@@ -1,7 +1,15 @@
 import { randomUUID } from 'node:crypto';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 
 const canonicalOrigin = 'https://strandcue.co.za';
 const routes = ['/', '/privacy', '/delete-account', '/support', '/terms'] as const;
+/**
+ * The path the waitlist form submits to, and the label the gate prints for
+ * the browser-navigation check that guards it.
+ */
+const waitlistNavigationPath = '/waitlist';
+const waitlistNavigationLabel = '/waitlist (browser navigation)';
 const requiredDirectives = [
   "default-src 'self'", "script-src 'none'", "style-src 'self'", "img-src 'self'",
   "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
@@ -96,8 +104,86 @@ export async function checkWebsite(origin: string): Promise<readonly WebsiteChec
   return Object.freeze(await Promise.all(checks.map((route, index) => checkRoute(url, route, index < routes.length))));
 }
 
+interface NavigationResponse {
+  readonly status: number;
+  readonly hasLocation: boolean;
+}
+
+/**
+ * A single GET that carries exactly the headers given and never follows a
+ * redirect. The body is drained and only the status and the presence of a
+ * Location header are kept, so no redirect destination is ever echoed.
+ */
+function requestNavigation(url: URL, headers: Record<string, string>): Promise<NavigationResponse> {
+  return new Promise((resolve, reject) => {
+    const onResponse = (response: IncomingMessage) => {
+      const status = response.statusCode ?? 0;
+      const hasLocation = response.headers.location !== undefined;
+      response.resume();
+      response.on('end', () => { resolve({ status, hasLocation }); });
+      response.on('error', reject);
+    };
+    const options = { method: 'GET', headers, timeout: 10_000 };
+    const request = url.protocol === 'https:'
+      ? httpsRequest(url, options, onResponse)
+      : httpRequest(url, options, onResponse);
+    request.on('timeout', () => { request.destroy(new Error('timeout')); });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+/**
+ * A browser form submission is a navigation request, not a fetch. Cloudflare's
+ * asset router answers navigation requests itself unless the path is sent to
+ * the Worker first, so with the asset router in front of the Worker a real
+ * visitor got a bare 404 for the form page and a bare 405 for the submission.
+ * This check sends the navigation header and requires the Worker's own 303
+ * redirect, so a regression that hides the form behind the asset router fails
+ * the gate instead of passing a curl-only proof.
+ *
+ * A GET is used deliberately: it proves the browser route reaches the Worker
+ * without writing anything to the waitlist database.
+ *
+ * The request is made with the raw Node request API rather than `fetch`,
+ * because `fetch` cannot express a browser navigation: `Sec-` is a forbidden
+ * header name in the fetch specification, and undici replaces
+ * `Sec-Fetch-Mode` with its own value, so the header never reaches the
+ * origin. The raw request also never follows a redirect, so the Worker's own
+ * 303 is observed as it was sent.
+ */
+export async function checkWaitlistNavigation(origin: string): Promise<WebsiteCheckResult> {
+  const url = validateOrigin(origin);
+  let response: NavigationResponse;
+  try {
+    response = await requestNavigation(new URL(waitlistNavigationPath, url), { 'Sec-Fetch-Mode': 'navigate' });
+  } catch {
+    // Request errors may contain redirect destinations or query strings. Never echo them.
+    return result(waitlistNavigationLabel, null, ['Request failed (network, redirect, or timeout).']);
+  }
+  // 404 and 405 are the two answers the asset router gives, so they get a
+  // diagnosis of their own rather than only the expectation.
+  const assetRouterAnswer = response.status === 404 || response.status === 405;
+  const errors = [
+    ...(response.status === 404
+      ? ['The asset router answered a browser navigation for /waitlist (HTTP 404). The waitlist form is unreachable in a browser.']
+      : []),
+    ...(response.status === 405
+      ? ['The asset router answered a browser navigation for /waitlist (HTTP 405). The waitlist form is unreachable in a browser.']
+      : []),
+    ...(!assetRouterAnswer && response.status !== 303
+      ? [`Expected HTTP 303 from the Worker for a browser navigation to /waitlist; received ${response.status}.`]
+      : []),
+    ...(response.status === 303 && !response.hasLocation
+      ? ['The 303 response for a browser navigation to /waitlist carried no Location header.']
+      : []),
+  ];
+  return result(waitlistNavigationLabel, response.status, errors);
+}
+
 async function main(): Promise<void> {
-  const results = await checkWebsite(process.env.STRANDCUE_WEBSITE_ORIGIN ?? canonicalOrigin);
+  const origin = process.env.STRANDCUE_WEBSITE_ORIGIN ?? canonicalOrigin;
+  const results = [...await checkWebsite(origin), await checkWaitlistNavigation(origin)];
   for (const check of results) {
     console.log(`WEBSITE-${check.ok ? 'PASS' : 'HOLD'} ${check.route}: ${check.ok ? `HTTP ${check.status}` : check.errors.join(' ')}`);
   }

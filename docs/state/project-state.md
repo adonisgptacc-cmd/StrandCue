@@ -716,6 +716,10 @@ unreadable. The honeypot field stores nothing.
 - `npm run check:website` → 6/6 PASS. `npm run check:website-transport` → 3/3 PASS.
   Before the deploy, `check:website` failed on all six routes because the live site still ran
   the old CSP with `form-action 'none'`; the deploy is what made it green.
+  **Corrected 6 December 2026:** `check:website` now runs a seventh check — the browser
+  navigation to `/waitlist` — and that check was RED against the live origin until the
+  routing fix recorded below was deployed. The "6/6 PASS" above is what the gate read on
+  the day of the deploy.
 - Served-body checks against the live origin: the homepage carries `action="/waitlist"`, the
   `consent_email` checkbox and the honeypot; the hero lead "Your hair. Your products. Your next
   best step." is unchanged; the JSON-LD still parses; the sitemap still has 5 routes and does
@@ -729,7 +733,15 @@ A live signup was submitted to `https://strandcue.co.za/waitlist` with
 test address is left in the live list. The row was id 1, `source` other, `consent_email` 1,
 with both timestamps written. The live list is empty.
 
-The live behaviour of every gate, measured after the deploy:
+**This was a curl proof, and it did not cover the browser.** Curl sends no navigation
+header, so it exercised the Worker directly. A real browser submits the form as a
+navigation request, and that request never reached the Worker: the waitlist form was
+broken for every real visitor from the first deploy of the waitlist until the routing fix
+recorded below was deployed. The table that follows is true of requests that carry no
+navigation header, and false of a real browser form submission.
+
+The live behaviour of every gate, measured after the deploy, with requests that carry no
+navigation header (curl):
 
 | Request | Result |
 |---|---|
@@ -794,4 +806,139 @@ exists to send it.
 - `.gitignore` gained `.wrangler/`. The local runtime writes `website/.wrangler/state/v3/d1`, a
   local SQLite copy that holds a local test signup; without the rule it was one `git add -A`
   away from being committed.
+
+## The browser-path defect, and the routing fix (6 December 2026)
+
+**The headline fact: the waitlist form was broken for every real visitor from the first
+deploy of the waitlist until the routing fix in this section was deployed.** The Worker
+logic was correct the whole time — it was simply never reached. The site had exactly one
+conversion path and that path did not work in a browser.
+
+### How it was found
+
+By sending the request a browser actually sends, instead of the request curl sends. A
+bisect over the browser headers showed that **`Sec-Fetch-Mode: navigate` is the single
+trigger**: every other browser header (`Sec-Fetch-Dest`, `Sec-Fetch-Site`,
+`Sec-Fetch-User`, `Upgrade-Insecure-Requests`, `Accept`, `User-Agent`, `Referer`) is
+harmless. Every earlier end-to-end proof of this feature used curl, which sends no
+navigation header, so the whole waitlist workstream passed its own proof while the real
+browser path was broken. The asset configuration had not changed since the first deploy,
+so no configuration change could have caused it later.
+
+### The measured evidence
+
+Measured against the live origin on 6 December 2026, before the fix:
+
+| Request | Result | What it means |
+|---|---|---|
+| `GET /waitlist` **with** `Sec-Fetch-Mode: navigate` | `404` | the asset router answered, not the Worker (the Worker answers `303` → `/#waitlist`) |
+| `GET /waitlist` **without** that header | `303` → `/#waitlist` | the Worker answered |
+| `POST /waitlist` **with** `Sec-Fetch-Mode: navigate` | `405`, `text/plain` | the asset router answered; the Worker never saw it |
+| `POST /waitlist` **without** that header | `303`, row stored | the Worker answered |
+| `GET /` **with** `Sec-Fetch-Mode: navigate` | `200` | the asset router serves the homepage — correct |
+| `POST /privacy` **with** `Sec-Fetch-Mode: navigate` | `405` | the asset router answered |
+
+So a visitor who filled in the form and pressed "Join the waitlist" got a bare 405 error
+page and nothing was stored. `GET /waitlist` in a browser gave a 404 instead of the
+redirect to the form, and `/waitlist/thanks` was unreachable from a browser.
+
+The same defect reproduced exactly against the local runtime, which is how the fix below
+was measured before and after.
+
+### The cause
+
+Cloudflare's documented default behaviour for a Worker that also serves static assets is:
+*"if you configure static assets and a Worker script, Cloudflare checks for a matching
+asset first… If no asset matches, Cloudflare invokes that version's `fetch()` handler."*
+With `not_found_handling: "404-page"` the asset router matches the `404.html` asset for
+`/waitlist`, so an asset **does** match and the Worker is never invoked. A navigation
+POST cannot be served by the asset router at all, so it answers `405`.
+
+### The fix
+
+`website/wrangler.jsonc` now carries one more key in the `assets` block:
+
+```json
+"run_worker_first": ["/waitlist*"]
+```
+
+`run_worker_first` accepts an array of route patterns as well as a boolean. A rule that
+starts with `/` goes to the user Worker, a rule that starts with `!/` goes to the asset
+Worker, and a rule that ends in `*` is a prefix pattern. `["/waitlist*"]` therefore sends
+`/waitlist` and `/waitlist/thanks` to the Worker and leaves every other path served
+directly by the asset router.
+
+**The array form, not `true`.** `run_worker_first: true` would put *every* request through
+the Worker, including all five public pages and every asset. That is a larger change than
+this defect needs, and it would move the whole site off the asset router's serving path.
+
+### What the fix changes, and what it does not
+
+Measured locally against `wrangler dev`, before and after the config change:
+
+| Request | Before | After |
+|---|---|---|
+| `GET /waitlist` with `Sec-Fetch-Mode: navigate` | `404` (asset router) | `303` → `/#waitlist` (the Worker's redirect) |
+| `POST /waitlist` with `Sec-Fetch-Mode: navigate` | `405`, `text/plain` (asset router) | the Worker answers: `303` → `/waitlist/thanks` for a valid body, and `403` for a same-origin local POST — the known `wrangler dev` origin-rewrite artefact recorded above, not a defect |
+| `GET /waitlist` without a navigation header | `303` | `303` — unchanged |
+| `GET /`, `GET /privacy`, `GET /styles.css` | `200` from the asset router | `200` from the asset router — unchanged |
+| `POST /privacy` with `Sec-Fetch-Mode: navigate` | `405` from the asset router | `405` from the asset router — unchanged, and correct: there is no form on that page |
+
+### The guard against the same regression
+
+`scripts/check-website.ts` now runs a **seventh** check against the live origin: it
+requests `/waitlist` with `Sec-Fetch-Mode: navigate` and requires a `303`, failing
+explicitly on `404` and on `405` — the two answers the asset router gives. It uses a GET
+on purpose, so it proves the browser route without writing anything to the waitlist
+database.
+
+**This check failed against the live origin until the routing fix was deployed, and that
+was the correct behaviour: it was the check catching the live defect. It reads
+`WEBSITE-PASS /waitlist (browser navigation): HTTP 303` against the live origin now that
+the fix is deployed.**
+
+Two things are worth knowing about how that probe is built. First, `fetch` cannot express
+a browser navigation: `Sec-` is a forbidden header name in the fetch specification, and
+undici replaces `Sec-Fetch-Mode` with its own value, so the header never reaches the
+origin — the probe uses the raw Node request API instead, which also never follows a
+redirect. Second, the probe records only the status and the presence of a `Location`
+header and never echoes a redirect destination, so it keeps the redaction posture the rest
+of the checker has.
+
+`tests/website/site-security.test.ts` also asserts the new `assets` configuration and adds
+a guard that a Worker-first rule covers both `/waitlist` and `/waitlist/thanks` and is not
+a negative rule, so the routing cannot silently regress in source either.
+
+### The deploy of the routing fix
+
+- The routing fix was deployed to Worker `strandcue-website` on 6 December 2026 at
+  **14:13:29Z**, replacing version `1b52b986-9c43-4b2b-9bd5-c2c9be2c4662` with
+  **`7833b2e0-c92d-4f8c-b0c7-085bdeff403c`** at 100% of traffic. Read from
+  `npx wrangler deployments list --config website/wrangler.jsonc`.
+- The deployment was performed by the controller, **not** by this workstream: this
+  round wrote and verified the change and ran no command that mutates a Cloudflare
+  resource.
+- The live behaviour after the deploy, measured with the navigation header:
+  `GET /waitlist` answers `303` → `/#waitlist` carrying the Worker's own security
+  headers, `GET /waitlist/thanks` answers `200` from the Worker, and `GET /` and
+  `/privacy` still answer `200` from the asset router.
+
+### Gate status for this round
+
+- `npm run test:website` → exit 0, 136/136 PASS.
+- `npm run lint` → exit 0, zero warnings.
+- `npm run check:website` against the live origin → **exit 1 before the deploy, with the
+  new seventh check RED**: `WEBSITE-HOLD /waitlist (browser navigation): The asset router
+  answered a browser navigation for /waitlist (HTTP 404). The waitlist form is
+  unreachable in a browser.` The other six checks stayed green. That RED run is the
+  evidence that the check catches the defect.
+- `npm run check:website` against the live origin **after the deploy** → exit 0, 7/7
+  PASS: `WEBSITE-PASS /waitlist (browser navigation): HTTP 303`.
+- `npm run check:website-transport` → exit 0, 3/3 PASS, unchanged by the deploy.
+- `npm run typecheck` → exit 2 with the same 9 pre-existing `tsc` errors, all in another
+  writer's untracked `scripts/verify-android-candidate.ts` and
+  `tests/tooling/verify-android-candidate.test.ts`. None of them name a file this round
+  touched.
+- This round deployed nothing and mutated no Cloudflare resource; the deployment above
+  was the controller's.
 

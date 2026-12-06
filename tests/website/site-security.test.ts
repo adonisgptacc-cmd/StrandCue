@@ -17,6 +17,7 @@ interface WebsiteConfiguration {
     readonly binding?: string;
     readonly html_handling: string;
     readonly not_found_handling: string;
+    readonly run_worker_first?: readonly string[] | boolean;
   };
   readonly routes?: readonly Readonly<{ pattern: string; zone_name: string }>[];
   readonly route?: unknown;
@@ -26,6 +27,17 @@ interface WebsiteConfiguration {
 
 function readConfiguration(): WebsiteConfiguration {
   return JSON.parse(readFileSync('website/wrangler.jsonc', 'utf8')) as WebsiteConfiguration;
+}
+
+/**
+ * Whether a `run_worker_first` rule matches a path. A rule that ends in `*`
+ * is a prefix pattern; a rule that starts with `!/` is a negative rule that
+ * sends the path to the asset router instead of the Worker.
+ */
+function ruleMatchesPath(rule: string, path: string): boolean {
+  const pattern = rule.startsWith('!/') ? rule.slice(1) : rule;
+  if (pattern.endsWith('*')) return path.startsWith(pattern.slice(0, -1));
+  return pattern === path;
 }
 
 describe('public website Worker boundary', () => {
@@ -47,7 +59,28 @@ describe('public website Worker boundary', () => {
       binding: 'ASSETS',
       html_handling: 'drop-trailing-slash',
       not_found_handling: '404-page',
+      run_worker_first: ['/waitlist*'],
     });
+  });
+
+  it('routes the waitlist paths to the Worker before the asset router', () => {
+    // A browser submits the waitlist form as a navigation request, and
+    // Cloudflare's asset router answers navigation requests itself unless the
+    // path is sent to the Worker first. Without this rule the asset router
+    // answers a navigation GET of /waitlist with 404 and a navigation POST
+    // with 405, the Worker never runs, and the form is dead for every real
+    // visitor — so the rule must cover both waitlist paths and must not be
+    // a negative rule, which would send the path back to the asset router.
+    const rules = readConfiguration().assets.run_worker_first;
+    expect(Array.isArray(rules), 'the waitlist paths must be listed as Worker-first rules').toBe(true);
+    const list = rules as readonly string[];
+    const covering = list.filter(rule => ruleMatchesPath(rule, '/waitlist') || ruleMatchesPath(rule, '/waitlist/thanks'));
+    expect(covering.length, 'a Worker-first rule must cover /waitlist and /waitlist/thanks').toBeGreaterThan(0);
+    for (const rule of covering) {
+      expect(rule.startsWith('!/'), 'a negative rule sends the path to the asset router, so the form stays dead')
+        .toBe(false);
+    }
+    expect(list, 'the expected form is the prefix rule /waitlist*').toContain('/waitlist*');
   });
 
   it('does not claim the existing worker host', () => {
@@ -247,18 +280,55 @@ describe('website HTTP checker', () => {
     expect(JSON.stringify(results)).not.toMatch(/private|token/);
   });
 
+  it('requires the Worker to answer a browser navigation to /waitlist', async () => {
+    const { checkWaitlistNavigation } = await loadChecker();
+    // The probe is driven against a real local server because `fetch` cannot
+    // send the navigation header: `Sec-` is a forbidden header name in the
+    // fetch specification and undici replaces `Sec-Fetch-Mode` with its own
+    // value, so the header would never reach the origin.
+    const probe = async (status: number) => {
+      const received: string[] = [];
+      const outcomes: { ok: boolean; status: number | null; errors: readonly string[] }[] = [];
+      await withServer((request, response) => {
+        received.push(String(request.headers['sec-fetch-mode']));
+        response.writeHead(status, status === 303 ? { location: '/#waitlist' } : {});
+        response.end();
+      }, async origin => {
+        outcomes.push(await checkWaitlistNavigation(origin));
+      });
+      expect(received, 'the navigation header must actually reach the origin').toEqual(['navigate']);
+      return outcomes[0];
+    };
+    const answered = await probe(303);
+    expect(answered.ok).toBe(true);
+    expect(answered.status).toBe(303);
+    const assetRouter404 = await probe(404);
+    expect(assetRouter404.ok).toBe(false);
+    expect(assetRouter404.errors.join(' ')).toContain('404');
+    const assetRouter405 = await probe(405);
+    expect(assetRouter405.ok).toBe(false);
+    expect(assetRouter405.errors.join(' ')).toContain('405');
+  });
+
   it('runs the CLI against a local site and safely rejects unsafe CLI input', async () => {
     await loadChecker();
     const run = promisify(execFile);
     await withServer((request, response) => {
       const route = request.url!;
+      if (route === '/waitlist' && request.headers['sec-fetch-mode'] === 'navigate') {
+        // The Worker answers a browser navigation to /waitlist with a 303.
+        response.writeHead(303, { location: '/#waitlist' });
+        response.end();
+        return;
+      }
       response.writeHead(routes.includes(route as typeof routes[number]) ? 200 : 404, { 'content-type': 'text/html' });
       response.end(pageFor(route));
     }, async origin => {
       const { stdout, stderr } = await run(process.execPath, ['scripts/check-website.ts'], {
         env: { ...process.env, STRANDCUE_WEBSITE_ORIGIN: origin },
       });
-      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(6);
+      expect(stdout.match(/WEBSITE-PASS/g)).toHaveLength(7);
+      expect(stdout).toContain('WEBSITE-PASS /waitlist (browser navigation): HTTP 303');
       expect(stderr).toBe('');
     });
     const failure = await run(process.execPath, ['scripts/check-website.ts'], {
