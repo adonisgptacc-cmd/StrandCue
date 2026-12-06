@@ -805,7 +805,7 @@ CAPTCHA, and the honeypot stops naive bots only. Nothing in the Worker stops it:
   only trims to empty, so the row is written. The final review proved it live with
   `company=%20%20`: the request answered `303` and wrote a row, and the reviewer deleted that
   row afterwards and confirmed the table was back to one. **The rule is deliberately kept.**
-  It is a variant of the honeypot-autofill finding above, and changing it would trade the risk
+  It is a variant of the honeypot-autofill finding below, and changing it would trade the risk
   of silently dropping a real person's signup for the risk of a junk row — so both sides are on
   the record.
 - **Bumping the pinned wrangler** — the project's wrangler 4.166.0 cannot start the local
@@ -1149,7 +1149,7 @@ round was being prepared — the brief for this round expected the gate to be RE
 not, because the deploy had already happened. Nothing was deployed by this round and no
 Cloudflare resource was mutated by it.
 
-## The final whole-branch review, and the third fix round (6 December 2026)
+## The first whole-branch review of the waitlist workstream, and the third fix round (6 December 2026)
 
 The whole waitlist workstream was reviewed as one branch: `4bbe98d..99fc98a`, 23 commits,
 **0 Critical, 2 Important, 5 Minor**. Both Critical production defects were confirmed
@@ -1254,7 +1254,7 @@ about the list's contents is corrected in this round.
 - `npm run check:website` against the live origin → exit 0, 11/11 PASS.
 - Nothing was deployed, no D1 write was run, and no deployed file changed.
 
-## The final whole-branch review, and this records round (6 December 2026)
+## The final whole-branch review of the waitlist workstream, and this records round (6 December 2026)
 
 The final review of the whole waitlist workstream covered `4bbe98d..6f852b2` — 29 commits — and
 returned **PASS — 0 Critical, 2 Important (both non-blocking), 6 Minor**. It independently
