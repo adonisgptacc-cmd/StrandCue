@@ -14,6 +14,30 @@ const pages = [
   { route: '/terms', file: 'terms/index.html' },
 ] as const;
 
+/** Every static page the site serves, the branded 404 included. */
+const sweepPages: readonly { route: string; file: string }[] = [
+  ...pages,
+  { route: '/404', file: '404.html' },
+];
+
+/**
+ * The one non-claim use of a forbidden word, per route.
+ *
+ * The privacy notice and the delete-account page both describe a **data**
+ * restore: a restricted deletion record that stops deleted records from coming
+ * back. The sweep matches the word, not the sense, so it reads "restore" in
+ * those two sentences as a promise to restore hair. The exemption is narrow:
+ * the term `restore`, inside a clause that says "records from returning after a
+ * restore", on those two routes only. Any other term, and any other use of
+ * `restore`, still fails the sweep — and if that copy is ever reworded so the
+ * exemption no longer applies, the sweep fails loudly instead of quietly
+ * keeping a hole.
+ */
+const nonClaimUses: Readonly<Record<string, readonly RegExp[]>> = {
+  '/privacy': [/records from returning after a restore/],
+  '/delete-account': [/records from returning after a restore/],
+};
+
 function readPage(file: string): string {
   return normalizeLineEndings(readFileSync(resolve(publicDirectory, file), 'utf8'));
 }
@@ -87,13 +111,17 @@ describe('public website content', () => {
     }
   });
 
-  it('keeps the whole homepage free of efficacy, diagnosis and purchase claims', () => {
-    const home = readPage('index.html');
-    const claims = findForbiddenClaims(home);
-    expect(claims.map(hit => `${hit.term} in "${hit.clause.trim()}"`),
-      'forbidden claim on the homepage').toEqual([]);
-    const banned = findOutrightBannedPhrases(home);
-    expect(banned.map(hit => hit.phrase), 'banned vocabulary on the homepage').toEqual([]);
+  it('keeps every page free of efficacy, diagnosis and purchase claims', () => {
+    for (const page of sweepPages) {
+      const html = readPage(page.file);
+      const exemptions = nonClaimUses[page.route] ?? [];
+      const claims = findForbiddenClaims(html).filter(hit =>
+        hit.term !== 'restore' || !exemptions.some(pattern => pattern.test(hit.clause)));
+      expect(claims.map(hit => `${hit.term} in "${hit.clause.trim()}"`),
+        `forbidden claim on ${page.route}`).toEqual([]);
+      const banned = findOutrightBannedPhrases(html);
+      expect(banned.map(hit => hit.phrase), `banned vocabulary on ${page.route}`).toEqual([]);
+    }
   });
 
   it('separates available, in-development and planned capabilities', () => {

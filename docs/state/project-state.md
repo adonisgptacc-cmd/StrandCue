@@ -770,17 +770,44 @@ database. There is also no email provider, so nothing has been sent to anyone: t
 records a consent for a future email, and that email has not been sent because no channel
 exists to send it.
 
+**The live table is writable by any client that sets one header. This is the one live abuse
+vector.** The final review proved it: a non-browser client that sends
+`Origin: https://strandcue.co.za` with an empty honeypot writes a row — no rate limit, no
+CAPTCHA, and the honeypot stops naive bots only. Nothing in the Worker stops it:
+`website/src/index.ts` already acknowledges it. The trigger is the first junk signup.
+
 ## Deferred, with the trigger for each
 
 - **Rate limiting** — deferred to YAGNI. The trigger is the first junk signup. The honeypot
   and `UNIQUE(email)` are the only abuse controls today, and there is no CAPTCHA.
+  **This is the live abuse vector**: a non-browser client that sends
+  `Origin: https://strandcue.co.za` with an empty honeypot writes a row, because there is no
+  rate limiting, no CAPTCHA and no email verification, and the honeypot stops naive bots only.
 - **An email provider** — not started. The trigger is the owner deciding to send. The waitlist
-  is collecting consent for an email that no channel can deliver yet.
+  is collecting consent for an email that no channel can deliver yet. **M16**: the homepage
+  promises an email when StrandCue is ready to test and no provider exists, so that promise
+  cannot be kept today; the trigger is the owner's decision to add a provider, or to change the
+  promise.
 - **A second consent channel** — never, unless a channel exists. One channel means one
   checkbox, one column and one constraint.
 - **Retention enforcement** — the rule is a policy commitment, not an automated process.
   Withdrawal is a manual `wrangler d1 execute` deletion, and "12 months after the technical
-  alpha closes" has no trigger date and no named owner yet.
+  alpha closes" has no trigger date and no named owner yet (**M6**, an owner decision for
+  before the alpha closes).
+- **The Worker pages carry no favicon link** — `website/src/waitlist-pages.ts:119-129` renders
+  the Worker's own pages, the waitlist confirmation page among them, with no `rel="icon"` link,
+  while every static page has one. Chromium therefore requests `/favicon.ico`, is answered with
+  the branded 404 page and logs an error, and the confirmation tab shows a default icon. The
+  trigger is the next deploy of the Worker, where the link is added to `renderHtml`; it needs a
+  Worker deploy, not an asset upload.
+- **A honeypot filled with whitespace only is stored as a genuine signup** — the Worker tests
+  `(fields.company ?? '').trim() !== ''` (`website/src/index.ts:144`), and a value of spaces
+  only trims to empty, so the row is written. The final review proved it live with
+  `company=%20%20`: the request answered `303` and wrote a row, and the reviewer deleted that
+  row afterwards and confirmed the table was back to one. **The rule is deliberately kept.**
+  It is a variant of the honeypot-autofill finding above, and changing it would trade the risk
+  of silently dropping a real person's signup for the risk of a junk row — so both sides are on
+  the record.
 - **Bumping the pinned wrangler** — the project's wrangler 4.166.0 cannot start the local
   runtime on this Windows machine (workerd aborts with `CreateDirectory: #5 Access is denied;
   path = miniflare-email-store`). 4.171.0 works and was used for the local smoke test via
@@ -1227,6 +1254,91 @@ about the list's contents is corrected in this round.
 - `npm run check:website` against the live origin → exit 0, 11/11 PASS.
 - Nothing was deployed, no D1 write was run, and no deployed file changed.
 
+## The final whole-branch review, and this records round (6 December 2026)
+
+The final review of the whole waitlist workstream covered `4bbe98d..6f852b2` — 29 commits — and
+returned **PASS — 0 Critical, 2 Important (both non-blocking), 6 Minor**. It independently
+reproduced both earlier Critical fixes in a real Chromium, confirmed the live site is
+byte-identical to the repo, and triaged the 22 deferred Minor findings in the workstream
+ledger.
+
+**The triage outcome: none of the 22 deferred Minor findings must be fixed before this branch is
+merged or pushed.** Two of them were named as already fixed and live — the `Allow` header on the
+405 and the localhost-origin rule — two are owner decisions for before the alpha closes (M5, the
+privacy notice's "Common Sense Inc. is the only party that reads them", and M6, retention
+enforcement with no named owner and no date) — and M16, the site's promise of an email no
+provider can send, is the one the reviewer would put in front of the owner before the waitlist
+widens. **M16's trigger is the owner's decision to add an email provider, or to change the
+promise the homepage makes.** Until one of those happens, the homepage says "Leave your email
+and we will tell you when it is ready to test" and nothing can be sent.
+
+### The two false statements this round corrected
+
+- **The audit's Deployment bullet claimed the day had two deployments. It had seven.** The
+  bullet now names all seven with their version ids and times, read back from
+  `wrangler deployments list`; the `1b52b986` waitlist-era deploy — the fix wave that carried
+  the tests, the `Allow` header and the localhost-origin rule — was missing from it.
+- **The audit's Branch bullet named the earlier review's range.** The final review covered
+  `4bbe98d..6f852b2` — 29 commits — and the bullet now carries that range, the verdict and the
+  triage outcome above.
+
+### The live abuse vector, named as such
+
+**The waitlist table is writable by any client that sets one header, and this is the one live
+abuse vector.** A non-browser client that sends `Origin: https://strandcue.co.za` with an empty
+honeypot writes a row: there is no rate limiting, no CAPTCHA and no email verification, and the
+honeypot stops naive bots only. `website/src/index.ts` already acknowledges it. The trigger is
+the first junk signup. The mitigations that are not in place are named in "The honest
+limitation" above and in the deferred list.
+
+### Two more Minors, recorded with their triggers
+
+- **The Worker pages carry no favicon link** — `website/src/waitlist-pages.ts:119-129` renders
+  the Worker's own pages, the waitlist confirmation page among them, with no `rel="icon"` link.
+  The trigger is the next deploy of the Worker, where the link is added to `renderHtml`; it
+  needs a Worker deploy, not an asset upload. The reviewer triaged it as not blocking merge or
+  push, so it is recorded rather than fixed.
+- **A honeypot filled with whitespace only is stored as a genuine signup** — the Worker trims
+  `company` before it tests it (`website/src/index.ts:144`), so a value of spaces only trims to
+  empty and the row is written. The reviewer proved it live with `company=%20%20` — the request
+  answered `303` and wrote a row — and deleted that row afterwards, confirming the table was
+  back to one. The trigger is a junk row in the live table. The rule is deliberately kept: it
+  is a variant of the honeypot-autofill finding, and changing it would trade the risk of
+  silently dropping a real person's signup for the risk of a junk row, so both sides are on the
+  record.
+
+### The forbidden-claims sweep now covers every static page
+
+The reviewer's Minor here was a coverage gap, not a copy defect: the sweep in
+`tests/website/site-content.test.ts` ran over the homepage only. It now runs over all five
+public pages and the branded 404 — the privacy notice, the delete-account page and the support
+page included. The reviewer swept all five pages by hand and found **no real hits**: the only
+match was the word "restore" inside "after a restore", which is a data restore, not a claim, and
+that one sense is exempted exactly. Every other term on every page still fails the sweep, and
+the widened sweep was proved to have teeth before this was recorded.
+
+**One gap remains: the Worker-rendered pages are not a fixture in that file**, so the sweep still
+does not cover the waitlist confirmation page. The reviewer swept those by hand and found no
+hits, and no fixture was invented for them.
+
+### The address is nowhere on disk inside the repository either
+
+**The purge's own working files, which held the address as a literal, were deleted once the
+purge was verified**, so the address is in no tracked file, in no commit in this branch's
+history, in no surviving blob in the object store, and in no file on disk inside the repository
+directory — see "The history purge" below.
+
+### Gate status for this round
+
+- `npm run lint` → exit 0, zero warnings.
+- `npm run test:website` → exit 0, 157/157 PASS (unchanged: the sweep was widened inside one
+  test, so no test was added).
+- `npm run check:website` against the live origin → exit 0, 11/11 PASS.
+- `npm run typecheck` → exit 2 with the same 9 pre-existing errors in another writer's untracked
+  files, none of them naming a file this round touched.
+- Nothing was deployed, no `wrangler d1` command was run, and no Cloudflare resource was
+  mutated. The only Cloudflare command run was a read-only `wrangler deployments list`.
+
 # Published contact addresses — IMPLEMENTED and LIVE, 6 December 2026
 
 ## The decision, and the condition attached to it
@@ -1390,6 +1502,12 @@ machine and nothing was ever published to GitHub.** The final tree is byte-ident
 pre-purge tree; `git fsck` is clean; the old commit objects no longer exist in the object store
 (`git cat-file -e` on an old hash exits 1); no surviving blob contains the address; the
 temporary backup ref was deleted and the reflogs were expired with `git gc --prune=now`.
+
+**The purge's own working files, which held the address as a literal, were deleted once the
+purge was verified.** The address is therefore in no tracked file, in no commit in this branch's
+history, in no surviving blob in the object store, and in no file on disk inside the repository
+directory either — a scan of `.superpowers`, `docs`, `.assistant`, `website`, `tests` and
+`scripts` reports it nowhere on disk.
 
 **Consequence for the records:** every commit hash named before the purge is stale. The audit
 and the published-contacts plan now carry the new hashes, and each commit is also named by what
