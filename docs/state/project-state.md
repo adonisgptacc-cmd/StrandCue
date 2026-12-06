@@ -459,6 +459,27 @@ five dates and refuses a date in the future.
   unknown to git and already failed on the baseline before this round. The two extra passes are
   the two new website tests.
 
+### Deploy
+The SEO round was deployed to production on 6 December 2026, after the owner approved it at the
+moment of the action.
+
+- Wrangler version id `c50624b8-81fc-476f-886d-b558013f4017`. 19 files read from `website/public`,
+  6 new or modified assets uploaded (the five pages and the sitemap), 7 already uploaded.
+- `npm run check:website` → 6/6 PASS. `npm run check:website-transport` → 3/3 PASS.
+- Served-body check: all five routes serve the structured data block and it parses as JSON on the
+  live origin — `Organization, WebSite, WebPage` on the four secondary routes and
+  `Organization, WebSite, WebPage, SoftwareApplication` on the home page. The sitemap serves five
+  `<lastmod>` entries, `robots.txt` is unchanged, and the canonical h1 on every route is unchanged,
+  so no visible copy moved.
+- The Content-Security-Policy on the live origin is unchanged at `script-src 'none'`.
+- Browser check on the live page: the console reports zero errors and zero warnings, so the
+  JSON-LD data block raises no CSP violation. `document.scripts.length` is 1 — the data block is
+  the only script on the page, and nothing executable is loaded.
+- Googlebot still receives 200 with the full content, no Cloudflare challenge, and the structured
+  data present in its response.
+- Rollback target: the previous deployment `148047b4-7345-4a5a-93bb-33cd39b45d26`, created
+  6 December 2026.
+
 ### Still the owner's to do
 - **Search Console and Bing Webmaster Tools.** Neither property exists. Until one does, "not
   indexed" is inferred from the `site:` check rather than confirmed. Only the owner can create,
