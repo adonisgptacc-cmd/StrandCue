@@ -58,7 +58,7 @@ export function validateSignup(fields: SignupFields): ValidationResult {
 }
 
 export type WaitlistStatement = {
-  bind(...values: unknown[]): { all(): Promise<readonly unknown[]> };
+  bind(...values: unknown[]): { run(): Promise<{ meta: { changes: number } }> };
 };
 
 export type WaitlistDatabase = {
@@ -77,24 +77,23 @@ export type SignupRow = {
  * carries a CHECK constraint on it. A row without a recorded consent is
  * therefore unrepresentable rather than merely forbidden by convention.
  *
- * `ON CONFLICT(email) DO NOTHING` makes a repeat signup a no-op that returns
- * no row, so the caller can tell "already on the list" from "added" without
- * matching on a provider error message.
+ * `ON CONFLICT(email) DO NOTHING` makes a repeat signup a no-op that changes
+ * nothing, so `meta.changes` tells the caller "already on the list" from
+ * "added" without matching on a provider error message.
  */
 export const INSERT_SIGNUP = `
   INSERT INTO waitlist_signups (email, source, consent_email, consented_at, created_at)
   VALUES (?, ?, 1, ?, ?)
   ON CONFLICT(email) DO NOTHING
-  RETURNING id
 `;
 
 export async function storeSignup(
   database: WaitlistDatabase,
   row: SignupRow,
 ): Promise<'stored' | 'duplicate'> {
-  const results = await database
+  const result = await database
     .prepare(INSERT_SIGNUP)
     .bind(row.email, row.source, row.consentedAt, row.createdAt)
-    .all();
-  return results.length > 0 ? 'stored' : 'duplicate';
+    .run();
+  return result.meta.changes > 0 ? 'stored' : 'duplicate';
 }

@@ -29,9 +29,9 @@ function fakeDatabase(rows: readonly unknown[] = [{ id: 1 }]) {
         bind(...values: unknown[]) {
           bound = [...values];
           return {
-            async all() {
+            async run() {
               recorded.push({ query, values: bound });
-              return rows;
+              return { meta: { changes: rows.length > 0 ? 1 : 0 } };
             },
           };
         },
@@ -71,6 +71,20 @@ describe('waitlist signup validation', () => {
     'person@@example.com',
   ])('rejects an invalid email address: %s', email => {
     expect(validateSignup(fields({ email }))).toEqual({ ok: false, failure: 'invalid_email' });
+  });
+
+  it('accepts an email address of exactly 254 characters and rejects 255', () => {
+    const local = 'a'.repeat(254 - '@example.com'.length);
+    const atLimit = `${local}@example.com`;
+    expect(atLimit).toHaveLength(254);
+    expect(validateSignup(fields({ email: atLimit }))).toEqual({
+      ok: true,
+      email: atLimit,
+      source: null,
+    });
+    const overLimit = `a${atLimit}`;
+    expect(overLimit).toHaveLength(255);
+    expect(validateSignup(fields({ email: overLimit }))).toEqual({ ok: false, failure: 'invalid_email' });
   });
 
   it('rejects an email address longer than 254 characters', () => {
@@ -136,7 +150,7 @@ describe('waitlist signup storage', () => {
     ]);
   });
 
-  it('reports a duplicate when the insert returns no row', async () => {
+  it('reports a duplicate when the insert changes nothing', async () => {
     const { database, recorded } = fakeDatabase([]);
     const outcome = await storeSignup(database, {
       email: 'person@example.com',
@@ -146,5 +160,23 @@ describe('waitlist signup storage', () => {
     });
     expect(outcome).toBe('duplicate');
     expect(recorded).toHaveLength(1);
+  });
+
+  it('lets a storage failure propagate instead of reporting a duplicate', async () => {
+    const failing: WaitlistDatabase = {
+      prepare() {
+        return {
+          bind() {
+            return { run: async () => { throw new Error('D1 unavailable'); } };
+          },
+        };
+      },
+    };
+    await expect(storeSignup(failing, {
+      email: 'person@example.com',
+      source: null,
+      consentedAt: '2026-12-06T10:00:00.000Z',
+      createdAt: '2026-12-06T10:00:00.000Z',
+    })).rejects.toThrow('D1 unavailable');
   });
 });
