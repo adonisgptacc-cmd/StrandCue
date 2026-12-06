@@ -4,7 +4,7 @@ const canonicalOrigin = 'https://strandcue.co.za';
 const routes = ['/', '/privacy', '/delete-account', '/support', '/terms'] as const;
 const requiredDirectives = [
   "default-src 'self'", "script-src 'none'", "style-src 'self'", "img-src 'self'",
-  "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'none'",
+  "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
 ] as const;
 const requiredHeaders = {
   'x-content-type-options': 'nosniff',

@@ -1,0 +1,270 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import worker, { handleRequest, type WorkerEnv } from '../../website/src/index.ts';
+import { CONTENT_SECURITY_POLICY, securityHeaders } from '../../website/src/security-headers.ts';
+import type { WaitlistDatabase } from '../../website/src/waitlist.ts';
+
+const ORIGIN = 'https://strandcue.co.za';
+
+function assetsStub(status = 200) {
+  const fetch = vi.fn(async () => new Response('asset', {
+    status,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  }));
+  return { fetch };
+}
+
+function databaseStub(rows: readonly unknown[] = [{ id: 1 }]) {
+  const calls: { query: string; values: unknown[] }[] = [];
+  const database: WaitlistDatabase = {
+    prepare(query: string) {
+      let bound: unknown[] = [];
+      return {
+        bind(...values: unknown[]) {
+          bound = [...values];
+          return {
+            async run() {
+              calls.push({ query, values: bound });
+              return { meta: { changes: rows.length > 0 ? 1 : 0 } };
+            },
+          };
+        },
+      };
+    },
+  };
+  return { database, calls };
+}
+
+function environment(overrides: Partial<WorkerEnv> = {}): WorkerEnv {
+  return { ASSETS: assetsStub(), WAITLIST: databaseStub().database, ...overrides };
+}
+
+function dependencies() {
+  return { now: () => Date.parse('2026-12-06T10:00:00.000Z'), log: vi.fn() };
+}
+
+function postRequest(body: string, options: {
+  origin?: string | null;
+  contentType?: string;
+  contentLength?: string;
+} = {}) {
+  const headers = new Headers();
+  const origin = options.origin === undefined ? ORIGIN : options.origin;
+  if (origin !== null) headers.set('Origin', origin);
+  headers.set('Content-Type', options.contentType ?? 'application/x-www-form-urlencoded');
+  if (options.contentLength) headers.set('Content-Length', options.contentLength);
+  return new Request('https://strandcue.co.za/waitlist', { method: 'POST', headers, body });
+}
+
+const VALID_BODY = 'email=person%40example.com&source=instagram&consent_email=yes&company=';
+
+describe('website Worker routing', () => {
+  it('passes every other path to the assets binding', async () => {
+    const env = environment();
+    const response = await handleRequest(new Request('https://strandcue.co.za/privacy'), env);
+    expect(env.ASSETS.fetch).toHaveBeenCalledTimes(1);
+    expect(response.status).toBe(200);
+  });
+
+  it('sends a visit to the waitlist path back to the form', async () => {
+    const response = await handleRequest(new Request('https://strandcue.co.za/waitlist'), environment());
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/#waitlist');
+    const trailing = await handleRequest(new Request('https://strandcue.co.za/waitlist/'), environment());
+    expect(trailing.status).toBe(303);
+    expect(trailing.headers.get('location')).toBe('/#waitlist');
+  });
+
+  it('exposes a default export that serves the site', async () => {
+    const env = environment();
+    const response = await worker.fetch(new Request('https://strandcue.co.za/'), env);
+    expect(response.status).toBe(200);
+    expect(env.ASSETS.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects a method it does not serve', async () => {
+    const response = await handleRequest(
+      new Request('https://strandcue.co.za/waitlist', { method: 'PUT' }),
+      environment(),
+    );
+    expect(response.status).toBe(405);
+  });
+
+  it('serves the confirmation page and refuses a post to it', async () => {
+    const thanks = await handleRequest(new Request('https://strandcue.co.za/waitlist/thanks'), environment());
+    expect(thanks.status).toBe(200);
+    expect(thanks.headers.get('x-robots-tag')).toBe('noindex');
+    expect(await thanks.text()).toContain('You are on the waitlist.');
+    const refused = await handleRequest(
+      new Request('https://strandcue.co.za/waitlist/thanks', { method: 'POST' }),
+      environment(),
+    );
+    expect(refused.status).toBe(405);
+  });
+});
+
+describe('website Worker signup gates', () => {
+  it('refuses a request from another origin and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: 'https://evil.test' }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a request with no origin and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { origin: null }),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(403);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a content type it does not accept', async () => {
+    const response = await handleRequest(
+      postRequest(VALID_BODY, { contentType: 'application/json' }),
+      environment(),
+    );
+    expect(response.status).toBe(415);
+  });
+
+  it('refuses an oversized body', async () => {
+    const declared = await handleRequest(
+      postRequest(VALID_BODY, { contentLength: '9000' }),
+      environment(),
+    );
+    expect(declared.status).toBe(413);
+    const actual = await handleRequest(postRequest(`email=${'a'.repeat(5000)}`), environment());
+    expect(actual.status).toBe(413);
+  });
+
+  it('stores a valid signup and sends the visitor to the confirmation page', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(postRequest(VALID_BODY), environment({ WAITLIST: database }));
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.values[0]).toBe('person@example.com');
+    expect(calls[0]?.values[1]).toBe('instagram');
+  });
+
+  it('gives a duplicate signup the same answer as a new one and stores no second row', async () => {
+    const { database, calls } = databaseStub([]);
+    const response = await handleRequest(postRequest(VALID_BODY), environment({ WAITLIST: database }));
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('stores nothing when the honeypot is filled and still answers as a success', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest('email=person%40example.com&consent_email=yes&company=acme'),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe('/waitlist/thanks');
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses an invalid email address and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest('email=not-an-address&consent_email=yes'),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('refuses a signup without consent and stores nothing', async () => {
+    const { database, calls } = databaseStub();
+    const response = await handleRequest(
+      postRequest('email=person%40example.com'),
+      environment({ WAITLIST: database }),
+    );
+    expect(response.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('answers a storage failure with a plain error and no internal detail', async () => {
+    const failing: WaitlistDatabase = {
+      prepare() {
+        return {
+          bind() {
+            return { run: async () => { throw new Error('D1 secret internal detail'); } };
+          },
+        };
+      },
+    };
+    const deps = dependencies();
+    const response = await handleRequest(
+      postRequest(VALID_BODY),
+      environment({ WAITLIST: failing }),
+      deps,
+    );
+    expect(response.status).toBe(500);
+    const body = await response.text();
+    expect(body).not.toContain('D1 secret internal detail');
+    expect(deps.log).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('website Worker responses', () => {
+  const pages = [
+    { request: () => new Request('https://strandcue.co.za/waitlist/thanks'), status: 200 },
+    { request: () => postRequest('email=bad'), status: 400 },
+    { request: () => postRequest(VALID_BODY, { origin: 'https://evil.test' }), status: 403 },
+    { request: () => postRequest(VALID_BODY, { contentType: 'application/json' }), status: 415 },
+  ];
+
+  it('carries the full security-header set on every response it builds', async () => {
+    for (const page of pages) {
+      const response = await handleRequest(page.request(), environment());
+      expect(response.status).toBe(page.status);
+      expect(response.headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+      expect(response.headers.get('permissions-policy')).toBe('camera=(), microphone=(), geolocation=(), payment=()');
+      expect(response.headers.get('x-frame-options')).toBe('DENY');
+      expect(response.headers.get('strict-transport-security')).toBe('max-age=86400');
+    }
+  });
+
+  it('never reflects submitted input back to the browser', async () => {
+    const response = await handleRequest(
+      postRequest('email=person%40example.com&source=instagram&consent_email=yes'),
+      environment(),
+    );
+    const body = await response.text();
+    expect(body).not.toContain('person@example.com');
+    expect(body).not.toContain('instagram');
+  });
+
+  it('links only to what the site is allowed to link to', async () => {
+    for (const page of pages) {
+      const response = await handleRequest(page.request(), environment());
+      const body = await response.text();
+      const urls = [...body.matchAll(/\b(?:src|href)="([^"]+)"/g)].map(match => match[1]);
+      expect(urls.every(url => /^(?:\/(?!\/)|#|mailto:support@strandcue\.co\.za(?:\?|$))/.test(url))).toBe(true);
+    }
+  });
+
+  it('uses the same content security policy as the static site', () => {
+    const headers = readFileSync('website/public/_headers', 'utf8');
+    expect(headers).toContain(CONTENT_SECURITY_POLICY);
+  });
+
+  it('applies the base header set on its own when no extra header is given', () => {
+    const headers = securityHeaders();
+    expect(headers.get('content-security-policy')).toBe(CONTENT_SECURITY_POLICY);
+    expect(headers.get('x-content-type-options')).toBe('nosniff');
+    expect(headers.get('strict-transport-security')).toBe('max-age=86400');
+  });
+});

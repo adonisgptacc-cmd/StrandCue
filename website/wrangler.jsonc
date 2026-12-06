@@ -1,6 +1,7 @@
 {
   "name": "strandcue-website",
   "compatibility_date": "2026-10-08",
+  "main": "src/index.ts",
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
@@ -8,6 +9,7 @@
   ],
   "assets": {
     "directory": "./public",
+    "binding": "ASSETS",
     "html_handling": "drop-trailing-slash",
     "not_found_handling": "404-page"
   }

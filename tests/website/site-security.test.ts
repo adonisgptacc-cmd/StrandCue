@@ -14,6 +14,7 @@ interface WebsiteConfiguration {
   readonly preview_urls: boolean;
   readonly assets: {
     readonly directory: string;
+    readonly binding?: string;
     readonly html_handling: string;
     readonly not_found_handling: string;
   };
@@ -28,19 +29,22 @@ function readConfiguration(): WebsiteConfiguration {
 }
 
 describe('public website Worker boundary', () => {
-  it('keeps the website on a separate worker', () => {
+  it('keeps the website on a separate worker that serves the site and the waitlist', () => {
     const configuration = readConfiguration();
     expect(configuration.name).toBe('strandcue-website');
     expect(configuration.compatibility_date).toBe('2026-10-08');
     expect(configuration.workers_dev).toBe(false);
     expect(configuration.preview_urls).toBe(false);
-    expect(configuration.main, 'static site must not execute the existing Worker').toBeUndefined();
+    expect(configuration.main, 'the website Worker serves the waitlist endpoint').toBe('src/index.ts');
+    expect(configuration.main, 'the website Worker must not be the account-deletion worker')
+      .not.toContain('account-deletion');
     expect(configuration.triggers, 'static site must not schedule deletion jobs').toBeUndefined();
   });
 
-  it('uses extensionless static HTML routing', () => {
+  it('uses extensionless static HTML routing behind the assets binding', () => {
     expect(readConfiguration().assets).toEqual({
       directory: './public',
+      binding: 'ASSETS',
       html_handling: 'drop-trailing-slash',
       not_found_handling: '404-page',
     });
@@ -63,7 +67,7 @@ describe('public website Worker boundary', () => {
 });
 
 const routes = ['/', '/privacy', '/delete-account', '/support', '/terms'] as const;
-const csp = "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const csp = "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const secureHeaders = {
   'content-type': 'text/html; charset=utf-8',
   'content-security-policy': csp,
