@@ -285,3 +285,9 @@ Evidence for the exclusion list, from `docs/product/full-product-capability-matr
 three stay excluded because no user-facing surface exists.
 
 **Outcome: pending owner approval.** `AGENTS.md` was not modified by this work.
+
+`AGENTS.md` is excluded from git by `.git/info/exclude` (`/AGENTS.md`), so "unmodified" cannot
+be proven by a diff. It is proven by the file itself: SHA-256
+`3D900DA40DEB5A685C6670151EFDA6E4EB630E5E4A52CD16A5748D7950302AB1`, last written
+2 December 2026 18:51:28 — three days before this work began. Re-check it with
+`(Get-FileHash AGENTS.md -Algorithm SHA256).Hash`.
