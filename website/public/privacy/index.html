@@ -61,7 +61,7 @@
       <p class="eyebrow">StrandCue · Common Sense Inc.</p>
       <h1>Privacy notice</h1>
       <p>Your record contains the information you choose to enter. This notice explains how StrandCue uses it and how to contact us.</p>
-      <p>Effective date: <time datetime="2026-10-08">8 October 2026</time></p>
+      <p>Effective date: <time datetime="2026-12-06">6 December 2026</time></p>
     </div>
     <div class="policy-layout">
       <nav class="section-nav" aria-label="On this page">
@@ -71,6 +71,7 @@
           <li><a href="#providers">Service providers and access</a></li>
           <li><a href="#choices">Access, correction, and export</a></li>
           <li><a href="#retention">Retention and account deletion</a></li>
+          <li><a href="#waitlist">The waitlist</a></li>
           <li><a href="#website">This website and privacy choices</a></li>
           <li><a href="#contact">Privacy requests and contact</a></li>
         </ul>
@@ -93,7 +94,7 @@
         <section id="providers" aria-labelledby="providers-title">
           <h2 id="providers-title">Service providers and access</h2>
           <p><strong>Supabase</strong> provides authentication and database services for the app. It processes account information and stores the app records needed to run StrandCue.</p>
-          <p><strong>Cloudflare</strong> hosts this public website, the Android app-link and recovery pages, and the scheduled account deletion worker. That worker communicates with Supabase to complete deletion. This website does not display or accept your hair record.</p>
+          <p><strong>Cloudflare</strong> hosts this public website, the Android app-link and recovery pages, the scheduled account deletion worker, and the waitlist database. That worker communicates with Supabase to complete deletion. The waitlist holds an email address and a consent record. This website does not display or accept your hair record.</p>
           <p>App access controls restrict private records to the account that owns them. Export and deletion requests require recent authentication. Restricted server operations complete deletion.</p>
         </section>
         <section id="choices" aria-labelledby="choices-title">
@@ -109,9 +110,18 @@
           <p>Account deletion removes your Hair Passport, services, activities, shelf, tools, history, profile, stored exports, and Auth identity. Non-personal catalogue facts remain. See <a href="/delete-account">how to delete your account</a>.</p>
           <p>A restricted deletion record remains to support retries and prevent deleted records from returning after a restore. It includes the account identifier, username, any optional deletion reason you supplied, and deletion status and timestamps. Deletion does not automatically remove support emails or copies of exports you saved elsewhere. Contact us about information in support correspondence.</p>
         </section>
+        <section id="waitlist" aria-labelledby="waitlist-title">
+          <h2 id="waitlist-title">The waitlist</h2>
+          <p>The waitlist form on the home page asks for your email address and, if you choose, where you heard about us. It also records that you asked us to email you and the time you did it.</p>
+          <p>We do not collect your name, your IP address, or any device information with a waitlist entry. The waitlist does not receive your hair record.</p>
+          <p>We use a waitlist entry to email you when StrandCue is ready to test, and to count where signups come from. We do not sell it, and we do not share it with anyone else.</p>
+          <p>Waitlist entries are stored in a Cloudflare D1 database. Common Sense Inc. is the only party that reads them.</p>
+          <p>A waitlist entry is kept until you ask us to delete it, or until 12 months after the technical alpha closes — whichever comes first. When it is deleted, the entry and its consent record are deleted together.</p>
+          <p>To see what we hold, ask us to correct it, or ask us to delete it, email <a href="mailto:support@strandcue.co.za">support@strandcue.co.za</a>. The Protection of Personal Information Act (POPIA) gives you these rights. You can also complain to the Information Regulator.</p>
+        </section>
         <section id="website" aria-labelledby="website-title">
           <h2 id="website-title">This website and privacy choices</h2>
-          <p>This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. Email links open your own email application.</p>
+          <p>This website has no analytics, advertising, or cookies. It uses no third-party scripts and does not collect your hair record. The waitlist form is the one place this site asks for your details. Email links open your own email application.</p>
           <p>The app has privacy controls for consent preferences. The current app does not send product analytics or crash reports to an external analytics or crash-reporting provider.</p>
         </section>
         <section id="contact" aria-labelledby="contact-title">

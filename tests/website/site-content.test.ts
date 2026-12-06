@@ -232,12 +232,18 @@ describe('public website content', () => {
   });
 
   it('identifies the operator and contact consistently', () => {
+    const effectiveDates: Readonly<Record<string, string>> = {
+      '/privacy': '6 December 2026',
+      '/delete-account': '8 October 2026',
+      '/support': '8 October 2026',
+      '/terms': '8 October 2026',
+    };
     for (const page of pages) {
       const html = readPage(page.file);
       expect(html, `missing operator on ${page.route}`).toContain('Common Sense Inc.');
       expect(html, `missing support contact on ${page.route}`).toContain('support@strandcue.co.za');
       if (page.route !== '/') {
-        expect(html).toContain('8 October 2026');
+        expect(html, `missing effective date on ${page.route}`).toContain(effectiveDates[page.route] ?? '');
         expect(html).toContain(`href="${page.route}" aria-current="page"`);
         expect(html).toContain('aria-label="On this page"');
         expect(html).toContain('href="#main-content"');
@@ -274,6 +280,18 @@ describe('public website content', () => {
     expect(privacy).toContain('no analytics, advertising, or cookies');
     expect(privacy).not.toContain('contact forms');
     expect(privacy).not.toMatch(/GDPR.compliant|POPIA.compliant|end.to.end encrypt|stored only in|delete.{0,20}within \d+|guarantee/i);
+  });
+
+  it('describes the waitlist truthfully', () => {
+    const privacy = readPage('privacy/index.html');
+    expect(privacy).toContain('id="waitlist"');
+    expect(privacy).toContain('href="#waitlist"');
+    expect(privacy).toContain('your email address');
+    expect(privacy).toContain('We do not collect your name, your IP address, or any device information');
+    expect(privacy).toContain('Cloudflare D1 database');
+    expect(privacy).toContain('until 12 months after the technical alpha closes');
+    expect(privacy).toContain('Information Regulator');
+    expect(privacy).not.toMatch(/POPIA.compliant|POPIA compliant/i);
   });
 
   it('covers the support journeys', () => {
