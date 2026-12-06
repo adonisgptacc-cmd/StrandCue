@@ -4,8 +4,10 @@
 
 > **Supersession note — 5 December 2026.** The Phase 1 boundary described in section 1
 > ("It does not recommend what to do with them yet") describes a foundation that the
-> delivered product has overtaken: the app now ships the Today check-in, an explainable plan
-> preview, confirmed execution and Cue Checks. The canonical product specification remains
+> delivered product has overtaken: the app now contains the mechanisms for the Today
+> check-in, an explainable plan preview, confirmed execution and Cue Checks. Confirmed
+> execution ships; the check-in, the plan preview and Cue Checks are mechanisms whose
+> production reviewed content is still draft. The canonical product specification remains
 > the approved product authority. The approved voice and positioning for the public site,
 > the Play Store listing and the app is
 > `docs/superpowers/specs/2026-12-05-strandcue-voice-and-positioning-design.md`.

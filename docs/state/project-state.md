@@ -6,7 +6,7 @@ Continue the uncommitted dependency repair. Per instructions, commit ONLY scoped
 ## Environment (confirmed)
 - HEAD (dependency-repair task): aab1eb1d97331ceaf1cde8c03c2b2cdef5b3b2d2 (clean commit)
 - Current branch: `claude/voice-and-positioning-2026-12-05`, created from the detached HEAD `aab1eb1`; the commits made on it are listed in the voice-and-positioning section below.
-- Git status (working tree): modified protected `.assistant/tooling/instruction-map.md` (preserve); untracked `archive/`, `docs/product/...`, `docs/superpowers/plans/`, `docs/verification/...`, `scripts/verify-android-candidate.ts`, `tests/tooling/verify-android-candidate.test.ts` (preserve unrelated work). `docs/state/` was untracked at `aab1eb1`; `docs/state/project-state.md` is now tracked.
+- Git status (working tree): modified protected `.assistant/tooling/instruction-map.md` (preserve), `package.json` and protected `package-lock.json` (preserve — not this work); untracked `archive/`, `docs/product/...`, `docs/superpowers/plans/...`, `docs/verification/...`, `scripts/verify-android-candidate.ts`, `tests/tooling/verify-android-candidate.test.ts` (preserve unrelated work). `docs/state/` was untracked at `aab1eb1`; `docs/state/project-state.md` is now tracked, as are `docs/product/play-store-listing.md` and `docs/superpowers/plans/2026-12-05-strandcue-voice-and-positioning.md`.
 - System Node: v25.1.0 (fails engines >=24 <25). Obtained Node 24.22.3 at `$env:TEMP\node24\node-v24.22.3-win-x64\node.exe` (verified v24.22.3; npm 11.19.1). `check:runtime` → NODE-RUNTIME-PASS v24.22.3, exit 0.
 - All commands below run with Node 24.22.3 first on PATH.
 
@@ -191,9 +191,10 @@ and a six-step rollout with approval gates.
 
 ### The decision
 The canonical positioning ("Your hair. Your products. Your next best step.") is now the
-lead on every surface in source, with one deliberate variant: the Play Store short
-description reads "Your hair's story. Your products. Your next best step."
-(owner-confirmed, 54/80 characters). The live site still serves the pre-deploy copy until the
+lead on every customer-facing surface in source, with two deliberate variants: the Play
+Store short description reads "Your hair’s story. Your products. Your next best step."
+(owner-confirmed, 54/80 characters) and the no-backend development placeholder keeps its
+own "DEVELOPMENT BUILD" kicker. The live site still serves the pre-deploy copy until the
 deploy below runs. The homepage leads with "Your hair has a story — the colour, the salon
 visits, the heat, the products, the changes." and carries a new "For hair that has been
 through it" section; the Play Store listing exists as a gated draft artefact; the app's
@@ -245,6 +246,30 @@ The spec recorded that no app test pins the changed framing strings. Four do:
 `tests/mobile/navigation.test.tsx:238` and `:276`. All four were updated.
 `tests/tooling/eas-config.test.ts:29` needed no change — `docs/verification/device-evidence.md`
 is a dated historical record and keeps its original text.
+
+### Verification not performed
+The on-device visual check of the sign-in screen (plan Task 5 Step 10) did not run: this
+machine has no `adb`, no emulator and no attached device. The kicker
+"YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP." is 45 characters in the uppercase kicker
+style (`fontSize` 11, `letterSpacing` 2), so it wraps to two lines on a narrow phone. It
+wraps rather than clips — there is no fixed `lineHeight` and no `numberOfLines` — but how it
+reads on a real device is unverified. The substitute evidence is the ordering assertion at
+`tests/mobile/auth-screen.test.tsx:230-231`. Whether to keep the full canonical line as the
+kicker or shorten it and let the title carry it is the owner's call.
+
+### Scope carried forward for the owner
+These are open questions, not defects of this work. Nothing was changed for them.
+- `apps/mobile/src/guidance/guidance-copy.ts:40,99,100,262` — "your chemical services",
+  "Review your chemical services", "Review your chemical services in My Hair" and "Worried
+  about chemical services" name the My Hair destination in words, and
+  `apps/mobile/src/screens/ExportScreen.tsx:98` says "chemical services" in the export
+  description. After this work the screen is titled "Your colour & treatments" while these
+  surfaces still say "chemical services". The approved spec fenced the guidance copy off.
+- `apps/mobile/src/programme-errors.ts:120-121` — "Your treatment programmes" /
+  "Treatment programmes" sit in a documented error-copy policy, and the wider programme
+  feature keeps the noun "programmes".
+- `apps/mobile/src/records.tsx:373` — the Journey sub-tab still reads "Programmes" while the
+  section header reads "Your treatment plans". Navigation IA is explicitly out of scope.
 
 ### Deploys
 The production deploy has not run yet. The plan's two deployment records (Task 1 Step 8
