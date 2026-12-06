@@ -122,9 +122,28 @@ describe('public website content', () => {
     expect(home).toContain('does not prescribe');
     expect(home).toMatch(/photos[^.]*private progress[^.]*not[^.]*diagnosis/i);
     expect(home).toMatch(/Cue Checks[^.]*observations[^.]*do not prove/i);
-    expect(home).toContain('no analytics, advertising, cookies, or contact forms');
+    expect(home).toContain('no analytics, advertising, or cookies');
+    expect(home).toContain('The waitlist form collects your email address');
+    expect(home).not.toContain('contact forms');
     expect(home).toContain('Request an export in the app');
     expect(home).toContain('href="/support#export"');
+  });
+
+  it('carries the waitlist form on the homepage', () => {
+    const home = readPage('index.html');
+    expect(home).toContain('id="waitlist"');
+    expect(home).toMatch(/<form\b[^>]*method="post"[^>]*action="\/waitlist"/);
+    expect(home).toMatch(/<input\b[^>]*name="email"[^>]*type="email"[^>]*required/);
+    expect(home).toMatch(/<input\b[^>]*name="consent_email"[^>]*type="checkbox"[^>]*value="yes"[^>]*required/);
+    expect(home).not.toMatch(/<input\b[^>]*name="consent_email"[^>]*checked/i);
+    expect(home).toMatch(/<select\b[^>]*name="source"/);
+    expect(home).toMatch(/<input\b[^>]*name="company"[^>]*tabindex="-1"/);
+    expect(home).toContain('href="/privacy#waitlist"');
+    expect(home).toContain('Email me when StrandCue is ready to test');
+    expect(home).not.toMatch(/<input\b[^>]*name="name"/i);
+    for (const option of ['instagram', 'tiktok', 'facebook', 'whatsapp', 'google', 'friend', 'other']) {
+      expect(home, `missing waitlist source option: ${option}`).toContain(`value="${option}"`);
+    }
   });
 
   it('uses the app visual tokens', () => {
@@ -167,7 +186,9 @@ describe('public website content', () => {
     expect(home).toContain('Google Play');
     expect(home).toMatch(/not yet available/i);
     expect(home).not.toMatch(/href="[^"\s]*play\.google\.com/i);
-    expect(home).not.toMatch(/<button\b/i);
+    // The only button on the page is the waitlist submit. No button may imply
+    // that the app is available to download.
+    expect(home).not.toMatch(/<button\b[^>]*>[^<]*(?:Play|Download|Install|Get it)[^<]*<\/button>/i);
   });
 
   it('supports keyboard and reduced-motion users', () => {
@@ -235,7 +256,8 @@ describe('public website content', () => {
       'JSON', 'CSV', '24 hours', '7 days', 'correction', 'username', 'deletion reason']) {
       expect(privacy, `missing privacy fact: ${fact}`).toContain(fact);
     }
-    expect(privacy).toContain('no analytics, advertising, cookies, or contact forms');
+    expect(privacy).toContain('no analytics, advertising, or cookies');
+    expect(privacy).not.toContain('contact forms');
     expect(privacy).not.toMatch(/GDPR.compliant|POPIA.compliant|end.to.end encrypt|stored only in|delete.{0,20}within \d+|guarantee/i);
   });
 

@@ -89,6 +89,7 @@
         <div class="actions">
           <a class="button" href="#how-it-works">See how StrandCue works</a>
           <a class="text-link" href="#status">View development status</a>
+          <a class="text-link" href="#waitlist">Join the waitlist</a>
         </div>
         <p class="availability"><strong>Google Play — not yet available.</strong><br>An authorised testing or store link will appear here when it is ready.</p>
       </div>
@@ -103,6 +104,45 @@
         </div>
         <p>Built to keep the facts, the plan and your own observations separate and understandable.</p>
       </aside>
+    </section>
+
+    <section id="waitlist" class="section" aria-labelledby="waitlist-title">
+      <div class="section-heading section-heading-wide">
+        <p class="eyebrow">Technical alpha</p>
+        <h2 id="waitlist-title">Join the waitlist.</h2>
+        <p>StrandCue is in technical alpha and is not on Google Play yet. Leave your email and we will tell you when it is ready to test.</p>
+      </div>
+      <form class="waitlist-form" method="post" action="/waitlist">
+        <div class="field">
+          <label for="waitlist-email">Email address</label>
+          <input id="waitlist-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        </div>
+        <div class="field">
+          <label for="waitlist-source">Where did you hear about us? <span class="field-hint">Optional</span></label>
+          <select id="waitlist-source" name="source">
+            <option value="">I would rather not say</option>
+            <option value="instagram">Instagram</option>
+            <option value="tiktok">TikTok</option>
+            <option value="facebook">Facebook</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="google">Google search</option>
+            <option value="friend">A friend or family member</option>
+            <option value="other">Another source</option>
+          </select>
+        </div>
+        <div class="consent-row">
+          <input id="waitlist-consent" name="consent_email" type="checkbox" value="yes" required>
+          <label for="waitlist-consent">Email me when StrandCue is ready to test. You can ask us to delete your address at any time.</label>
+        </div>
+        <div class="honeypot" aria-hidden="true">
+          <label for="waitlist-company">Company</label>
+          <input id="waitlist-company" name="company" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="actions">
+          <button class="button" type="submit">Join the waitlist</button>
+        </div>
+      </form>
+      <p class="waitlist-note">We email you about StrandCue only. <a href="/privacy#waitlist">Read the privacy notice</a>.</p>
     </section>
 
     <section id="how-it-works" class="section" aria-labelledby="how-title">
@@ -204,7 +244,7 @@
         <p>Planned photos support a private progress record and comparison, not diagnosis, automatic growth measurement or proof of product effectiveness.</p>
         <p>Cue Checks are your observations and can show counts and context, but they do not prove that a product caused an outcome.</p>
         <p>Privacy controls, export, and account deletion are part of StrandCue. Request an export in the app; if you cannot retrieve it, <a href="/support#export">contact support</a>.</p>
-        <p>This website has no analytics, advertising, cookies, or contact forms. It does not collect your hair record.</p>
+        <p>This website has no analytics, advertising, or cookies. The waitlist form collects your email address, your consent, and an optional answer about where you heard about us. It does not collect your hair record.</p>
         <div class="actions"><a class="text-link" href="/privacy">Read the privacy notice</a><a class="text-link" href="/delete-account">How to delete your account</a><a class="button button-secondary" href="/support">Visit Support</a></div>
       </div>
     </section>

@@ -149,9 +149,28 @@ li + li { margin-top: .55rem; }
 .policy-content h2 { font-size: 1.8rem; margin-top: 1.5rem; }
 .policy-content h3 { margin-top: 1.5rem; }
 .policy-content .card { margin-block: 1.5rem; }
-.error-page { min-height: 50vh; padding-block: clamp(3rem, 8vw, 7rem); max-width: 48rem; }
-.error-page h1 { font-size: clamp(2.8rem, 5vw, 4.5rem); }
+.error-page, .result-page { min-height: 50vh; padding-block: clamp(3rem, 8vw, 7rem); max-width: 48rem; }
+.error-page h1, .result-page h1 { font-size: clamp(2.8rem, 5vw, 4.5rem); }
 .error-label { color: var(--error); }
+
+.waitlist-form { display: grid; gap: 1.25rem; max-width: 34rem; margin-bottom: 1.25rem; }
+.waitlist-form .field { display: grid; gap: .4rem; }
+.waitlist-form label { font-weight: 600; }
+.waitlist-form .field-hint { font-weight: 400; color: var(--quiet); }
+.waitlist-form input[type="email"], .waitlist-form select {
+  min-height: 44px;
+  padding: .6rem .8rem;
+  border: 1px solid var(--quiet);
+  border-radius: .6rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+.consent-row { display: grid; grid-template-columns: auto 1fr; gap: .75rem; align-items: start; }
+.consent-row input { min-height: 44px; min-width: 44px; margin: 0; }
+.consent-row label { font-weight: 400; }
+.honeypot { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.waitlist-note { font-size: .875rem; color: var(--quiet); }
 
 @media (max-width: 900px) {
   .site-header { align-items: start; }

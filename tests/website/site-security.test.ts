@@ -137,7 +137,15 @@ describe('public website security', () => {
         expect(block[2] ?? '').not.toMatch(/javascript:|document\.cookie|\bon\w+\s*=/i);
       }
       const withoutDataBlocks = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
-      expect(withoutDataBlocks).not.toMatch(/<(script|form|iframe|object|embed|base)\b|\bon\w+\s*=|javascript:|document\.cookie|(?:google-analytics|googletagmanager|gtag\s*\(|fbq\s*\(|tracking.?pixel)/i);
+      expect(withoutDataBlocks).not.toMatch(/<(script|iframe|object|embed|base)\b|\bon\w+\s*=|javascript:|document\.cookie|(?:google-analytics|googletagmanager|gtag\s*\(|fbq\s*\(|tracking.?pixel)/i);
+      const forms = [...withoutDataBlocks.matchAll(/<form\b([^>]*)>/gi)];
+      if (route === '/') {
+        expect(forms, 'the homepage carries exactly one form').toHaveLength(1);
+        expect(forms[0]?.[1]).toMatch(/method="post"/i);
+        expect(forms[0]?.[1]).toMatch(/action="\/waitlist"/i);
+      } else {
+        expect(forms, `no form is allowed on ${route}`).toHaveLength(0);
+      }
       const urls = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)].map(match => match[1]);
       expect(urls.every(url => /^(?:\/(?!\/)|#|mailto:support@strandcue\.co\.za(?:\?|$)|https:\/\/strandcue\.co\.za(?:\/|$))/.test(url))).toBe(true);
     }
