@@ -1,19 +1,23 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   auditDependencyPolicy as auditDependencyPolicyImplementation,
   scopeExceptionRegistryToReport,
 } from '../../scripts/dependency-policy';
+import { auditRunnerDependencyPolicy } from '../../scripts/runner-dependency-policy';
 
 const TODAY = '2026-10-17';
-// Tracks the date of the reviewed exception/runner artifacts the CLI tests read
-// from disk; a stale clock would reject genuine review dates as future-dated.
-const CLI_TODAY = '2026-11-26';
+// Fixed test clock for the CLI policy tests. It is intentionally NOT moved to
+// chase live review dates; live runner reviews must stay current relative to it
+// (reviewedOn <= CLI_TODAY). Runner-review date policy is exercised with
+// self-contained synthetic fixtures, so these tests do not depend on live review dates.
+const CLI_TODAY = '2026-12-03';
 const ADVISORY_ID = 'GHSA-vcc3-ghjq-m6fr';
 const ADVISORY_URL = `https://github.com/advisories/${ADVISORY_ID}`;
 const UUID_ADVISORY_ID = 'GHSA-w5hq-g745-h8pq';
@@ -31,6 +35,50 @@ type AdvisoryFixture = {
   cvss: { score: number; vectorString: string };
   range: string;
 };
+
+// Mirrors a complete root exception-registry entry as the production CLI
+// validates it (scripts/dependency-policy.ts): the fixture writes this exact
+// shape into docs/verification/dependency-advisory-exceptions.json.
+type RegistryEntry = {
+  advisoryId: string;
+  severity: 'moderate' | 'high';
+  packages: { path: string[]; surfaces?: string[] }[];
+  reachable: 'yes' | 'no' | 'uncertain';
+  assessment: string;
+  mitigation: string;
+  owner: string;
+  approvedOn: string;
+  reviewOn: string;
+  expiresOn: string;
+  upgradePath: string;
+};
+
+const CLI_EXCEPTION_REGISTRY: RegistryEntry[] = [{
+  advisoryId: 'GHSA-g3hv-75wg-m249',
+  packages: [
+    {
+      path: ['@expo/fingerprint', 'minimatch'],
+      surfaces: ['android', 'production', 'web'],
+    },
+    {
+      path: ['expo', '@expo/fingerprint', 'minimatch'],
+      surfaces: ['android', 'production', 'web'],
+    },
+    {
+      path: ['minimatch'],
+      surfaces: ['android', 'production', 'web'],
+    },
+  ],
+  severity: 'moderate' as const,
+  reachable: 'uncertain',
+  assessment: 'Synthetic fixture assessment for the reviewed minimatch paths.',
+  mitigation: 'Synthetic fixture controls bound to the fixed clock and audit report.',
+  owner: 'Synthetic fixture owner',
+  approvedOn: '2026-11-20',
+  reviewOn: CLI_TODAY,
+  expiresOn: '2026-12-17',
+  upgradePath: 'Synthetic fixture upgrade path.',
+}];
 
 function approvedBranch(
   path: string[],
@@ -1008,25 +1056,21 @@ describe('dependency advisory policy', () => {
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const CLEAN_AUDIT_REPORT = JSON.stringify({ auditReportVersion: 2, vulnerabilities: {} });
 let fakeNpmDirectory = '';
+let cliFixtureRoot = '';
 let fakeNpmPath = '';
 let fixedClockPath = '';
 
-function cliAuditReport() {
-  type RegistryEntry = {
-    advisoryId: string;
-    severity: 'moderate' | 'high';
-    packages: { path: string[] }[];
-  };
+// Only the advisory identity and dependency paths are needed to synthesize an
+// audit report; the full exception registry entry adds the review fields.
+function cliAuditReport(
+  registry: Pick<RegistryEntry, 'advisoryId' | 'severity' | 'packages'>[] = CLI_EXCEPTION_REGISTRY,
+) {
   type Vulnerability = {
     name: string;
     severity: 'moderate' | 'high';
     via: (string | { name: string; severity: 'moderate' | 'high'; url: string })[];
     effects: string[];
   };
-  const registry = JSON.parse(readFileSync(
-    resolve(repositoryRoot, 'docs/verification/dependency-advisory-exceptions.json'),
-    'utf8',
-  )) as RegistryEntry[];
   const vulnerabilities: Record<string, Vulnerability> = {};
   const ensureVulnerability = (name: string, severity: 'moderate' | 'high') => {
     vulnerabilities[name] ??= { name, severity, via: [], effects: [] };
@@ -1040,11 +1084,12 @@ function cliAuditReport() {
       leafToRootPath.forEach((packageName, index) => {
         const vulnerability = ensureVulnerability(packageName, exception.severity);
         if (index === 0) {
-          if (!vulnerability.via.some(via => typeof via !== 'string')) {
+          const advisoryUrl = `https://github.com/advisories/${exception.advisoryId}`;
+          if (!vulnerability.via.some(via => typeof via !== 'string' && via.url === advisoryUrl)) {
             vulnerability.via.push({
               name: packageName,
               severity: exception.severity,
-              url: `https://github.com/advisories/${exception.advisoryId}`,
+              url: advisoryUrl,
             });
           }
           return;
@@ -1069,9 +1114,12 @@ function runAuditCli(options: {
   npmExecPath?: string;
   credentialCanary?: string;
   auditLog?: string;
+  runnerReviewsOverride?: string;
 }) {
   const inheritedEnvironment = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => name.toLowerCase() !== 'npm_execpath'),
+    Object.entries(process.env).filter(([name]) => (
+      name.toLowerCase() !== 'npm_execpath' && name !== 'STRANDCUE_TEST_RUNNER_REVIEWS'
+    )),
   );
 
   return new Promise<{ exitCode: number; stdout: string; stderr: string }>(resolveResult => {
@@ -1079,7 +1127,7 @@ function runAuditCli(options: {
       process.execPath,
       ['--import', pathToFileURL(fixedClockPath).href, 'scripts/audit-dependencies-cli.ts'],
       {
-        cwd: repositoryRoot,
+        cwd: cliFixtureRoot,
         encoding: 'utf8',
         env: {
           ...inheritedEnvironment,
@@ -1090,6 +1138,7 @@ function runAuditCli(options: {
           FAKE_AUDIT_WORKER_STDOUT: options.workerStdout ?? CLEAN_AUDIT_REPORT,
           FAKE_AUDIT_WORKER_EXIT_CODE: String(options.workerAuditExitCode ?? 0),
           FAKE_AUDIT_LOG: options.auditLog,
+          STRANDCUE_TEST_RUNNER_REVIEWS: options.runnerReviewsOverride,
           NPM_TOKEN: options.credentialCanary,
         },
       },
@@ -1109,11 +1158,232 @@ function auditedDirectories(auditLog: string): string[] {
     .filter(line => line.length > 0);
 }
 
+// Fully synthetic, fixed runner-review fixtures. These never read the live
+// `docs/verification/*-runner-advisory-review.json` files or the live runner
+// `package-lock.json` files, so a later legitimate runner review (new dates,
+// new advisories, a new lock) cannot break these tests.
+//
+// The lock source, review, and audit report are mutually consistent:
+//   lockSha256 = sha256(lockSource)
+//   review.advisories mirror the advisory identities in review.audit
+//   dates are current relative to CLI_TODAY (reviewedOn == today,
+//   recheckOn 2026-12-10, expiresOn 2026-12-17 — a 14-day span, the policy
+//   maximum)
+function syntheticLockSource(name: string): string {
+  return JSON.stringify({
+    lockfileVersion: 3,
+    requires: true,
+    packages: {
+      '': { name, version: '1.0.0' },
+      'node_modules/minimatch': { version: '10.2.6' },
+    },
+  }, null, 2);
+}
+
+function lockSha256(lockSource: string): string {
+  return createHash('sha256').update(lockSource.replaceAll('\r\n', '\n')).digest('hex');
+}
+
+const SYNTHETIC_EAS_LOCK_SOURCE = syntheticLockSource('synthetic-eas-runner');
+const SYNTHETIC_EAS_LOCK_SHA256 = lockSha256(SYNTHETIC_EAS_LOCK_SOURCE);
+
+const SYNTHETIC_EAS_AUDIT_REPORT = {
+  auditReportVersion: 2,
+  vulnerabilities: {
+    minimatch: {
+      name: 'minimatch',
+      severity: 'moderate',
+      via: [{
+        name: 'minimatch',
+        severity: 'moderate',
+        url: 'https://github.com/advisories/GHSA-c859-jr93-m5j4',
+      }],
+      effects: [],
+      nodes: ['node_modules/minimatch'],
+      range: '>=7.4.0 <=11.0.7',
+    },
+  },
+};
+
+function syntheticEasRunnerReview(overrides: Record<string, unknown> = {}) {
+  return {
+    tree: 'tools/eas-runner/package.json',
+    lockSha256: SYNTHETIC_EAS_LOCK_SHA256,
+    reviewedOn: CLI_TODAY,
+    recheckOn: '2026-12-10',
+    expiresOn: '2026-12-17',
+    owner: 'StrandCue maintainer',
+    audit: SYNTHETIC_EAS_AUDIT_REPORT,
+    advisories: [{
+      advisoryId: 'GHSA-c859-jr93-m5j4',
+      package: 'minimatch',
+      severity: 'moderate',
+      versions: ['node_modules/minimatch@10.2.6'],
+      paths: ['runner > eas-cli > minimatch@10.2.6'],
+      reachability: 'uncertain',
+      exposure: 'isolated CI executable',
+      upstream: 'minimatch 11.0.8',
+      compatibility: 'outside ^10.2.x contract',
+      controls: 'manual workflow_dispatch',
+    }],
+    ...overrides,
+  };
+}
+
+const SYNTHETIC_MUTATION_LOCK_SOURCE = syntheticLockSource('synthetic-mutation-runner');
+const SYNTHETIC_MUTATION_LOCK_SHA256 = lockSha256(SYNTHETIC_MUTATION_LOCK_SOURCE);
+
+function syntheticMutationRunnerReview() {
+  return {
+    tree: 'tools/mutation-runner/package.json',
+    lockSha256: SYNTHETIC_MUTATION_LOCK_SHA256,
+    reviewedOn: CLI_TODAY,
+    recheckOn: '2026-12-10',
+    expiresOn: '2026-12-17',
+    owner: 'Synthetic fixture owner',
+    audit: { auditReportVersion: 2, vulnerabilities: {} },
+    advisories: [],
+  };
+}
+
+function syntheticRunnerBaseline(): {
+  review: { tree: string; lockSha256: string; advisories: unknown; audit: unknown; [key: string]: unknown };
+  lockSource: string;
+  tree: string;
+  report: unknown;
+} {
+  return {
+    review: syntheticEasRunnerReview(),
+    lockSource: SYNTHETIC_EAS_LOCK_SOURCE,
+    tree: 'tools/eas-runner/package.json',
+    report: SYNTHETIC_EAS_AUDIT_REPORT,
+  };
+}
+
+// Windows deletions of a just-copied tree can race with the filesystem
+// (ENOTEMPTY/EBUSY/EPERM). Retry briefly so fixture teardown never fails the
+// suite for a reason unrelated to the policy under test.
+async function removeFixtureDirectory(directory: string): Promise<void> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rm(directory, { recursive: true, force: true });
+      return;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      const retryable = code === 'ENOTEMPTY' || code === 'EBUSY' || code === 'EPERM';
+      if (!retryable || attempt >= 10) throw error;
+      await new Promise(resolve => setTimeout(resolve, 250));
+    }
+  }
+}
+
 describe('dependency audit CLI', () => {
+  // The fixture copies a real dependency tree (zod) before writing its
+  // manifests, so it gets an explicit budget well above the default hook
+  // timeout: under full-suite parallelism the copy has taken longer than 30s.
   beforeAll(async () => {
     fakeNpmDirectory = await mkdtemp(join(tmpdir(), 'strandcue-audit-cli-'));
+    cliFixtureRoot = join(fakeNpmDirectory, 'repository');
     fakeNpmPath = join(fakeNpmDirectory, 'fake-npm.mjs');
     fixedClockPath = join(fakeNpmDirectory, 'fixed-clock.mjs');
+
+    const writeFixtureFile = async (relativePath: string, contents: string) => {
+      const destination = join(cliFixtureRoot, relativePath);
+      await mkdir(dirname(destination), { recursive: true });
+      await writeFile(destination, contents, 'utf8');
+    };
+    const writeFixtureJson = async (relativePath: string, value: unknown) => {
+      await writeFixtureFile(relativePath, `${JSON.stringify(value, null, 2)}\n`);
+    };
+
+    await mkdir(join(cliFixtureRoot, 'scripts'), { recursive: true });
+    await Promise.all([
+      'audit-dependencies-cli.ts',
+      'dependency-policy.ts',
+      'runner-dependency-policy.ts',
+      'workspace-manifests.ts',
+    ].map(async source => {
+      await cp(
+        resolve(repositoryRoot, 'scripts', source),
+        join(cliFixtureRoot, 'scripts', source),
+      );
+    }));
+    await mkdir(join(cliFixtureRoot, 'node_modules'), { recursive: true });
+    await cp(
+      resolve(repositoryRoot, 'node_modules/zod'),
+      join(cliFixtureRoot, 'node_modules/zod'),
+      { recursive: true },
+    );
+    // Both declared workspace roots (apps/*, packages/*) must have at least one
+    // member: the CLI's fail-closed inventory check requires the discovered
+    // roots to match the declared roots exactly. An empty packages/ directory
+    // throws WORKSPACE-INVENTORY before any policy output is produced.
+    await Promise.all([
+      writeFixtureJson('packages/domain/package.json', {
+        name: '@synthetic/domain',
+        dependencies: {},
+        devDependencies: {},
+      }),
+    ]);
+
+    await Promise.all([
+      writeFixtureJson('package.json', {
+        name: 'synthetic-root',
+        private: true,
+        type: 'module',
+        workspaces: ['apps/*', 'packages/*'],
+        dependencies: {},
+        devDependencies: {},
+      }),
+      writeFixtureFile('package-lock.json', syntheticLockSource('synthetic-root')),
+      writeFixtureJson('apps/mobile/package.json', {
+        name: '@synthetic/mobile',
+        dependencies: {
+          '@expo/fingerprint': '1.0.0',
+          expo: '1.0.0',
+          minimatch: '1.0.0',
+        },
+        devDependencies: {},
+      }),
+      writeFixtureJson('apps/mobile/app.json', {
+        expo: { platforms: ['android', 'web'] },
+      }),
+      writeFixtureJson('workers/account-deletion/package.json', {
+        name: '@synthetic/account-deletion-worker',
+        dependencies: { '@supabase/supabase-js': '1.0.0' },
+        devDependencies: { wrangler: '1.0.0' },
+      }),
+      writeFixtureFile(
+        'workers/account-deletion/package-lock.json',
+        syntheticLockSource('synthetic-account-deletion-worker'),
+      ),
+      writeFixtureJson('tools/eas-runner/package.json', {
+        name: 'synthetic-eas-runner',
+        dependencies: { 'eas-cli': '1.0.0' },
+      }),
+      writeFixtureFile('tools/eas-runner/package-lock.json', SYNTHETIC_EAS_LOCK_SOURCE),
+      writeFixtureJson(
+        'docs/verification/eas-runner-advisory-review.json',
+        syntheticEasRunnerReview(),
+      ),
+      writeFixtureJson('tools/mutation-runner/package.json', {
+        name: 'synthetic-mutation-runner',
+        dependencies: { vitest: '1.0.0' },
+      }),
+      writeFixtureFile(
+        'tools/mutation-runner/package-lock.json',
+        SYNTHETIC_MUTATION_LOCK_SOURCE,
+      ),
+      writeFixtureJson(
+        'docs/verification/mutation-runner-advisory-review.json',
+        syntheticMutationRunnerReview(),
+      ),
+      writeFixtureJson(
+        'docs/verification/dependency-advisory-exceptions.json',
+        CLI_EXCEPTION_REGISTRY,
+      ),
+    ]);
+
     // Freeze only the fixture subprocess. The real CLI must keep its live expiry gate.
     await writeFile(
       fixedClockPath,
@@ -1131,7 +1401,7 @@ describe('dependency audit CLI', () => {
       fakeNpmPath,
       [
         "import { appendFileSync } from 'node:fs';",
-        `const runnerReviews = ${JSON.stringify(['eas', 'mutation'].map(name => JSON.parse(readFileSync(resolve(repositoryRoot, `docs/verification/${name}-runner-advisory-review.json`), 'utf8'))))};`,
+        `const runnerReviews = ${JSON.stringify([syntheticEasRunnerReview(), syntheticMutationRunnerReview()])};`,
         'const runner = runnerReviews.find(review => process.cwd().replaceAll(String.fromCharCode(92), "/").endsWith(review.tree.replace("/package.json", "")));',
         'if (runner) { if (process.env.FAKE_AUDIT_LOG) appendFileSync(process.env.FAKE_AUDIT_LOG, `${process.cwd()}\\n`); process.stdout.write(JSON.stringify(runner.audit)); process.exit(0); }',
         "if (!process.argv.includes('--include=dev') || process.argv.includes('--omit=dev')) { process.stderr.write('Development dependencies must be audited'); process.exit(2); }",
@@ -1146,11 +1416,11 @@ describe('dependency audit CLI', () => {
       ].join('\n'),
       'utf8',
     );
-  });
+  }, 120_000);
 
   afterAll(async () => {
-    await rm(fakeNpmDirectory, { recursive: true, force: true });
-  });
+    await removeFixtureDirectory(fakeNpmDirectory);
+  }, 120_000);
 
   it('accepts npm exit 1 when current exceptions cover all findings', async () => {
     const result = await runAuditCli({
@@ -1160,6 +1430,65 @@ describe('dependency audit CLI', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('DEPENDENCY-POLICY-PASS');
+  }, 30_000);
+
+  it('keeps a passing CLI fixture independent of normal fixture review renewal', async () => {
+    // The subprocess fixture owns its runner reviews, so renewal means
+    // rewriting the fixture's own review file — never the live one. A
+    // re-review that stays current relative to the frozen fixture clock
+    // (reviewedOn <= today <= recheckOn <= expiresOn, span <= 14 days) must
+    // leave a passing fixture passing.
+    const fixtureReviewPath = join(cliFixtureRoot, 'docs/verification/eas-runner-advisory-review.json');
+    const originalReview = await readFile(fixtureReviewPath, 'utf8');
+    const renewedReview = {
+      ...JSON.parse(originalReview) as Record<string, unknown>,
+      reviewedOn: '2026-12-02',
+      recheckOn: '2026-12-09',
+      expiresOn: '2026-12-16',
+    };
+
+    try {
+      await writeFile(fixtureReviewPath, `${JSON.stringify(renewedReview, null, 2)}\n`, 'utf8');
+      const result = await runAuditCli({
+        stdout: JSON.stringify(cliAuditReport()),
+        auditExitCode: 1,
+      });
+
+      expect(result.stderr).toBe('');
+      expect(result.stdout).toContain('DEPENDENCY-POLICY-PASS');
+      expect(result.exitCode).toBe(0);
+    } finally {
+      await writeFile(fixtureReviewPath, originalReview, 'utf8');
+    }
+  }, 30_000);
+
+  it('reads the on-disk fixture review: a renewal past the fixture clock holds', async () => {
+    // Negative counterpart: the trusted on-disk review is the evidence. A
+    // renewal dated after the frozen fixture clock must HOLD the runner tree,
+    // proving the CLI evaluates the fixture file it actually read (not the
+    // fake audit copy, and not STRANDCUE_TEST_RUNNER_REVIEWS).
+    const fixtureReviewPath = join(cliFixtureRoot, 'docs/verification/eas-runner-advisory-review.json');
+    const originalReview = await readFile(fixtureReviewPath, 'utf8');
+    const futureRenewal = {
+      ...JSON.parse(originalReview) as Record<string, unknown>,
+      reviewedOn: '2026-12-04',
+      recheckOn: '2026-12-11',
+      expiresOn: '2026-12-18',
+    };
+
+    try {
+      await writeFile(fixtureReviewPath, `${JSON.stringify(futureRenewal, null, 2)}\n`, 'utf8');
+      const result = await runAuditCli({
+        stdout: JSON.stringify(cliAuditReport()),
+        auditExitCode: 1,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(result.stdout).toContain('DEPENDENCY-POLICY-HOLD');
+      expect(result.stdout).toContain('RUNNER-REVIEW-DATE');
+    } finally {
+      await writeFile(fixtureReviewPath, originalReview, 'utf8');
+    }
   }, 30_000);
 
   it('rejects npm exit 1 when the registry retains a path absent from the audit report', async () => {
@@ -1243,6 +1572,118 @@ describe('dependency audit CLI', () => {
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toContain('ADVISORY-SEVERITY');
     expect(result.stdout).not.toContain(untrustedPackageName);
+  });
+
+  it('represents both minimatch advisories (g3hv and c859) for one package in the synthetic audit', () => {
+    const dualRegistry = [
+      {
+        advisoryId: 'GHSA-g3hv-75wg-m249',
+        severity: 'moderate' as const,
+        packages: [{ path: ['minimatch'] }],
+      },
+      {
+        advisoryId: 'GHSA-c859-jr93-m5j4',
+        severity: 'moderate' as const,
+        packages: [{ path: ['minimatch'] }],
+      },
+    ];
+    const report = cliAuditReport(dualRegistry);
+    const minimatch = report.vulnerabilities['minimatch'];
+    expect(minimatch).toBeDefined();
+    const advisoryUrls = minimatch.via
+      .filter((via): via is { name: string; severity: 'moderate' | 'high'; url: string } => typeof via !== 'string')
+      .map(v => v.url);
+    expect(advisoryUrls).toContain('https://github.com/advisories/GHSA-g3hv-75wg-m249');
+    expect(advisoryUrls).toContain('https://github.com/advisories/GHSA-c859-jr93-m5j4');
+    expect(advisoryUrls).toHaveLength(2);
+  });
+
+  function c859Exception(overrides: Record<string, unknown> = {}) {
+    return {
+      advisoryId: 'GHSA-c859-jr93-m5j4',
+      severity: 'moderate' as const,
+      reachable: 'uncertain' as const,
+      assessment: 'Test assessment for c859.',
+      mitigation: 'Test mitigation for c859.',
+      owner: 'Test owner',
+      approvedOn: '2026-10-01',
+      reviewOn: '2026-10-17',
+      expiresOn: '2026-10-17',
+      upgradePath: 'Test upgrade path.',
+      packages: [{ path: ['minimatch'], surfaces: ['android', 'production', 'web'] }],
+      ...overrides,
+    };
+  }
+
+  it('detects stale c859 exception when minimatch is absent from the live audit', () => {
+    const registry = [c859Exception()];
+    const cleanReport = { auditReportVersion: 2, vulnerabilities: {} };
+    const result = auditDependencyPolicy(cleanReport, registry, TODAY);
+    expect(result).toContainEqual(expect.objectContaining({ code: 'EXCEPTION-STALE' }));
+  });
+
+  it('detects unapproved c859 advisory when live audit reports minimatch but registry lacks c859', () => {
+    const g3hvException = {
+      advisoryId: 'GHSA-g3hv-75wg-m249',
+      severity: 'moderate' as const,
+      reachable: 'uncertain' as const,
+      assessment: 'Test assessment for g3hv.',
+      mitigation: 'Test mitigation for g3hv.',
+      owner: 'Test owner',
+      approvedOn: '2026-10-01',
+      reviewOn: '2026-10-17',
+      expiresOn: '2026-10-17',
+      upgradePath: 'Test upgrade path.',
+      packages: [{ path: ['minimatch'], surfaces: ['android', 'production', 'web'] }],
+    };
+    const registry = [g3hvException];
+    const report = {
+      auditReportVersion: 2,
+      vulnerabilities: {
+        minimatch: {
+          name: 'minimatch',
+          severity: 'moderate',
+          via: [{
+            name: 'minimatch',
+            severity: 'moderate',
+            url: 'https://github.com/advisories/GHSA-c859-jr93-m5j4',
+          }],
+          effects: [],
+        },
+      },
+    };
+    const result = auditDependencyPolicy(report, registry, TODAY);
+    expect(result).toContainEqual(expect.objectContaining({ code: 'ADVISORY-UNEXCEPTED' }));
+  });
+
+  it('detects wrongly scoped c859 exception when approved surfaces do not match observed surfaces', () => {
+    const registry = [c859Exception({
+      packages: [{ path: ['minimatch'], surfaces: ['development'] }],
+    })];
+    const report = {
+      auditReportVersion: 2,
+      vulnerabilities: {
+        minimatch: {
+          name: 'minimatch',
+          severity: 'moderate',
+          via: [{
+            name: 'minimatch',
+            severity: 'moderate',
+            url: 'https://github.com/advisories/GHSA-c859-jr93-m5j4',
+          }],
+          effects: [],
+        },
+      },
+    };
+    const result = auditDependencyPolicy(
+      report,
+      registry,
+      TODAY,
+      manifestContext({ rootDependencies: ['minimatch'] }),
+    );
+    expect(result).toContainEqual(
+      expect.objectContaining({ code: 'ADVISORY-SURFACE-UNREVIEWED' }),
+    );
   });
 
   it('reports a severity contradiction with a fixed code and no untrusted details', async () => {
@@ -1353,84 +1794,26 @@ describe('dependency audit CLI', () => {
     expect(result.stderr).toContain('DEPENDENCY-POLICY-ERROR');
   }, 30_000);
 
-  async function runGateInProcess(options: {
-    stdout: string;
-    workerStdout?: string;
-    workerAuditExitCode?: number;
-  }): Promise<{ exitCode: number; stdout: string; stderr: string; audited: string[] }> {
-    const auditLog = join(
-      fakeNpmDirectory,
-      `audit-log-in-process-${Math.random().toString(36).slice(2)}.txt`,
-    );
-    const previousEnvironment = {
-      npmExecPath: process.env.npm_execpath,
-      auditStdout: process.env.FAKE_AUDIT_STDOUT,
-      workerStdout: process.env.FAKE_AUDIT_WORKER_STDOUT,
-      workerExitCode: process.env.FAKE_AUDIT_WORKER_EXIT_CODE,
-      auditLog: process.env.FAKE_AUDIT_LOG,
-    };
-    const previousExitCode = process.exitCode ?? undefined;
-    const stdoutWrites: string[] = [];
-    const stderrWrites: string[] = [];
-    const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-    const originalStderrWrite = process.stderr.write.bind(process.stderr);
-    const setEnvironment = (name: string, value: string | undefined) => {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    };
-
-    setEnvironment('npm_execpath', fakeNpmPath);
-    setEnvironment('FAKE_AUDIT_STDOUT', options.stdout);
-    setEnvironment('FAKE_AUDIT_WORKER_STDOUT', options.workerStdout ?? CLEAN_AUDIT_REPORT);
-    setEnvironment('FAKE_AUDIT_WORKER_EXIT_CODE', String(options.workerAuditExitCode ?? 0));
-    setEnvironment('FAKE_AUDIT_LOG', auditLog);
-    process.stdout.write = ((chunk: string | Uint8Array) => {
-      stdoutWrites.push(String(chunk));
-      return true;
-    }) as unknown as typeof process.stdout.write;
-    process.stderr.write = ((chunk: string | Uint8Array) => {
-      stderrWrites.push(String(chunk));
-      return true;
-    }) as unknown as typeof process.stderr.write;
-
-    let exitCodeDuringRun: number | string | undefined;
-    try {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(`${CLI_TODAY}T12:00:00Z`));
-      vi.resetModules();
-      await import('../../scripts/audit-dependencies-cli.ts');
-      exitCodeDuringRun = process.exitCode ?? undefined;
-    } finally {
-      vi.useRealTimers();
-      process.stdout.write = originalStdoutWrite;
-      process.stderr.write = originalStderrWrite;
-      process.exitCode = previousExitCode;
-      setEnvironment('npm_execpath', previousEnvironment.npmExecPath);
-      setEnvironment('FAKE_AUDIT_STDOUT', previousEnvironment.auditStdout);
-      setEnvironment('FAKE_AUDIT_WORKER_STDOUT', previousEnvironment.workerStdout);
-      setEnvironment('FAKE_AUDIT_WORKER_EXIT_CODE', previousEnvironment.workerExitCode);
-      setEnvironment('FAKE_AUDIT_LOG', previousEnvironment.auditLog);
-    }
-
-    return {
-      exitCode: Number(exitCodeDuringRun ?? 0),
-      stdout: stdoutWrites.join(''),
-      stderr: stderrWrites.join(''),
-      audited: auditedDirectories(auditLog),
-    };
-  }
-
-  it('runs the gate in-process and audits both trees', async () => {
-    const result = await runGateInProcess({ stdout: JSON.stringify(cliAuditReport()) });
+  it('runs the real CLI entry point and audits all four synthetic trees', async () => {
+    const auditLog = join(fakeNpmDirectory, 'audit-log-real-cli.txt');
+    const result = await runAuditCli({
+      stdout: JSON.stringify(cliAuditReport()),
+      auditLog,
+    });
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain('DEPENDENCY-POLICY-PASS');
-    expect(result.audited).toHaveLength(4);
-    expect(result.audited.some(dir => dir.endsWith('/workers/account-deletion'))).toBe(true);
+    const audited = auditedDirectories(auditLog);
+    const fixtureRoot = cliFixtureRoot.replaceAll('\\', '/');
+    expect(audited).toHaveLength(4);
+    expect(audited.every(
+      directory => directory === fixtureRoot || directory.startsWith(`${fixtureRoot}/`),
+    )).toBe(true);
+    expect(audited.some(directory => directory.endsWith('/workers/account-deletion'))).toBe(true);
   }, 30_000);
 
-  it('runs the in-process gate to HOLD and name the worker tree that failed', async () => {
-    const result = await runGateInProcess({
+  it('runs the real CLI to HOLD and names the worker tree that failed', async () => {
+    const result = await runAuditCli({
       stdout: JSON.stringify(cliAuditReport()),
       workerStdout: JSON.stringify(workerAdvisoryReport()),
       workerAuditExitCode: 1,
@@ -1441,8 +1824,8 @@ describe('dependency audit CLI', () => {
     expect(result.stdout).toContain('workers/account-deletion/package.json');
   }, 30_000);
 
-  it('runs the in-process gate to ERROR when a tree cannot be audited', async () => {
-    const result = await runGateInProcess({
+  it('runs the real CLI to ERROR when a tree cannot be audited', async () => {
+    const result = await runAuditCli({
       stdout: JSON.stringify(cliAuditReport()),
       workerAuditExitCode: 2,
     });
@@ -1451,6 +1834,79 @@ describe('dependency audit CLI', () => {
     expect(result.stdout).not.toContain('DEPENDENCY-POLICY-PASS');
     expect(result.stderr).toContain('DEPENDENCY-POLICY-ERROR');
   }, 30_000);
+
+  it('ignores STRANDCUE_TEST_RUNNER_REVIEWS and uses on-disk fixture reviews', async () => {
+    const { tree, review } = syntheticRunnerBaseline();
+    const future = { ...review, reviewedOn: '2026-12-04' };
+    const result = await runAuditCli({
+      stdout: JSON.stringify(cliAuditReport()),
+      runnerReviewsOverride: JSON.stringify({ [tree]: future }),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('DEPENDENCY-POLICY-PASS');
+    expect(result.stdout).not.toContain('RUNNER-REVIEW-DATE');
+  }, 30_000);
+
+  function runnerReviewFinding(review: unknown): { code: string; message: string }[] {
+    return auditRunnerDependencyPolicy(
+      syntheticRunnerBaseline().report,
+      review,
+      syntheticRunnerBaseline().tree,
+      syntheticRunnerBaseline().lockSource,
+      CLI_TODAY,
+    );
+  }
+
+  it('passes a valid current synthetic runner review', () => {
+    expect(runnerReviewFinding(syntheticRunnerBaseline().review)).toEqual([]);
+  });
+
+  it('rejects a future-dated runner review (reviewedOn after today)', () => {
+    const review = structuredClone(syntheticRunnerBaseline().review);
+    review.reviewedOn = '2026-12-04';
+    const findings = runnerReviewFinding(review);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.some((f) => f.code === 'RUNNER-REVIEW-DATE')).toBe(true);
+  });
+
+  it('rejects an expired runner review (expiresOn before today)', () => {
+    const review = structuredClone(syntheticRunnerBaseline().review);
+    review.expiresOn = '2026-12-02';
+    const findings = runnerReviewFinding(review);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.some((f) => f.code === 'RUNNER-REVIEW-DATE')).toBe(true);
+  });
+
+  it('rejects a stale/overdue runner review (recheckOn before today)', () => {
+    const review = structuredClone(syntheticRunnerBaseline().review);
+    review.recheckOn = '2026-12-02';
+    const findings = runnerReviewFinding(review);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.some((f) => f.code === 'RUNNER-REVIEW-DATE')).toBe(true);
+  });
+
+  it('rejects an unapproved runner review (advisory identities do not match)', () => {
+    const review = structuredClone(syntheticRunnerBaseline().review);
+    review.advisories = (review.advisories as { package: string; [key: string]: unknown }[]).map(
+      (a) => ({ ...a, package: 'zzz-nonexistent-package' }),
+    );
+    const findings = runnerReviewFinding(review);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.some((f) => f.code === 'RUNNER-REVIEW-ADVISORIES')).toBe(true);
+  });
+
+  it('rejects a wrongly-scoped runner review (lock drift)', () => {
+    const findings = auditRunnerDependencyPolicy(
+      syntheticRunnerBaseline().report,
+      syntheticRunnerBaseline().review,
+      syntheticRunnerBaseline().tree,
+      'garbage-lock-source-not-a-real-hash',
+      CLI_TODAY,
+    );
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.some((f) => f.code === 'RUNNER-REVIEW-LOCK')).toBe(true);
+  });
 });
 
 const workerManifestPath = 'workers/account-deletion/package.json';

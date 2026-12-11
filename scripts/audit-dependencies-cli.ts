@@ -259,6 +259,8 @@ async function main(): Promise<void> {
       const lockUrl = new URL(`../tools/${name}-runner/package-lock.json`, import.meta.url);
       await readRegularJson(lockUrl);
       const lockSource = await readFile(lockUrl, 'utf8');
+      // Production always reads the trusted on-disk runner review file. No
+      // environment variable or test fixture can substitute it here.
       const review = await readRegularJson(new URL(
         `../docs/verification/${name}-runner-advisory-review.json`, import.meta.url,
       ));
@@ -299,6 +301,8 @@ async function main(): Promise<void> {
     process.stdout.write('DEPENDENCY-POLICY-PASS\n');
     process.exitCode = 0;
   } catch {
+    // Fail closed with a fixed, redactable line: internal error details
+    // (paths, targets, untrusted audit content) never reach the output.
     process.stderr.write('DEPENDENCY-POLICY-ERROR Dependency audit could not be executed or parsed.\n');
     process.exitCode = 1;
   }

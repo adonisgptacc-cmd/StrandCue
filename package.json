@@ -64,5 +64,10 @@
   },
   "dependencies": {
     "zod": "4.6.7"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.1",
+    "ws": "8.23.1",
+    "terser": "5.51.4"
   }
 }
