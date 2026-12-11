@@ -2,14 +2,14 @@
   {
     "id": "expo-compatible-sdk",
     "source": "node_modules/expo/bundledNativeModules.json",
-    "checked_at": "2026-11-26",
-    "review_after": "2026-12-10",
-    "claim": "Installed mobile dependencies agree with the locked versions and installed Expo 58 SDK mapping. Expo install --check and web export passed; no device or native compatibility claim.",
+    "checked_at": "2026-12-11",
+    "review_after": "2026-12-18",
+    "claim": "Installed mobile dependencies agree with the locked versions and installed Expo 58 SDK mapping. Web export passed. Expo install --check reports one live-mapping update (react-native 0.88.2 expected) against the installed expo@58.0.26 bundled map, which pins 0.88.1; the manifest, lockfile and installed tree agree on 0.88.1. This is the open mismatch recorded in the 2026-12-10 drift audit; aligning requires the expo 58.1.2 bundled-map set and is not part of this change. No device or native compatibility claim.",
     "evidence": {
       "kind": "installed-expo-sdk",
       "expoVersion": "58.0.26",
       "manifestSha256": "de06f347e796105fca7b931ba8df4e55fb99237aa919867f291aeb8dbdf5b428",
-      "lockSha256": "235e30476ee3f5444e6549096a986e8047aa2cee32a4e75574180b4e2f077c6a",
+      "lockSha256": "081841f29193b251bdd143503aefed90b3910619e7209ba0604ae0f037de339a",
       "bundledSha256": "d59e10fa356b16f3fcc740e8f21b0fba7f6783bc8e6297f490ea40a740c07f86",
       "installedSha256": "5ac0cc5b7464d8088e2ac7ca34932dd539103057f664ef5d097d884cf5e21fa4"
     }
