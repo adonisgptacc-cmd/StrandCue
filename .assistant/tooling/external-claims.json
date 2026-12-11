@@ -4,14 +4,14 @@
     "source": "node_modules/expo/bundledNativeModules.json",
     "checked_at": "2026-12-11",
     "review_after": "2026-12-18",
-    "claim": "Installed mobile dependencies agree with the locked versions and installed Expo 58 SDK mapping. Web export passed. Expo install --check reports one live-mapping update (react-native 0.88.2 expected) against the installed expo@58.0.26 bundled map, which pins 0.88.1; the manifest, lockfile and installed tree agree on 0.88.1. This is the open mismatch recorded in the 2026-12-10 drift audit; aligning requires the expo 58.1.2 bundled-map set and is not part of this change. No device or native compatibility claim.",
+    "claim": "Installed mobile dependencies agree with the locked versions and the installed Expo 58.1.2 SDK mapping: the installed bundled module map, the live expo install --check, the manifest, the regenerated lockfile and a fresh Node 24 npm ci install all agree on react-native 0.88.2 and the bundled 58.1.2 module set. Expo config and @expo/fingerprint 0.22.0 smoke checks passed and the web export passed. The expo > @expo/fingerprint > minimatch@10.2.6 path remains inside the affected ranges of GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4; the dependency gate records those separately. No device or native compatibility claim.",
     "evidence": {
       "kind": "installed-expo-sdk",
-      "expoVersion": "58.0.26",
-      "manifestSha256": "de06f347e796105fca7b931ba8df4e55fb99237aa919867f291aeb8dbdf5b428",
-      "lockSha256": "081841f29193b251bdd143503aefed90b3910619e7209ba0604ae0f037de339a",
-      "bundledSha256": "d59e10fa356b16f3fcc740e8f21b0fba7f6783bc8e6297f490ea40a740c07f86",
-      "installedSha256": "5ac0cc5b7464d8088e2ac7ca34932dd539103057f664ef5d097d884cf5e21fa4"
+      "expoVersion": "58.1.2",
+      "manifestSha256": "c5380b5b965478f6ed7db7cb753746d4d8e4fd62cd00ad69bc9a81c30521fd4f",
+      "lockSha256": "27d334c455ca776ee368016ae51411bf83e912260db9e33f48218627efa4b4aa",
+      "bundledSha256": "90a13c662909cc7a2d5ec1cecd4e8dfdff7ff59ebaee4b9bc7473b65e288f263",
+      "installedSha256": "8d2073bc7272604aa9b2f42eecb4095b2ba0239513ddb434003b23de29289a71"
     }
   },
   {

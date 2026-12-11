@@ -1522,3 +1522,27 @@ the whole waitlist workstream is `c50624b8-81fc-476f-886d-b558013f4017`. A rollb
 the previous copy and the previous Worker. The D1 database is not touched by this change, so no
 data rollback is required.
 
+## Expo 58.1.2 alignment on the integration baseline (11 December 2026)
+
+Executed in the isolated worktree `C:\Users\ABADO\.codex\worktrees\expo-sdk-alignment\StrandCue`
+on branch `codex/expo-sdk-alignment-2026-12-11`, cut from the clean integration baseline
+`aa9a2cc4ff2cd3f06504c5297291ad2d5004da30`. Full receipt:
+`docs/verification/2026-12-11-expo-5812-alignment.md`.
+
+- **Decided:** the mobile graph moves to the Expo 58.1.2 bundled-module set — expo 58.1.2,
+  react-native 0.88.2 (mobile + root devDep), expo-crypto 58.0.9, expo-file-system ~58.0.17,
+  expo-notifications ~58.1.11, expo-router 58.0.35, expo-secure-store 58.0.4, expo-sharing
+  58.0.24, expo-status-bar 58.0.6, react-native-screens 4.31.0. Root lockfile regenerated
+  (npm 11.19.1) and verified from a wiped, fresh `npm ci` Node 24 install. The 58.0.26 live-map
+  mismatch that held `check:expo` at the baseline is closed: `check:expo` exits 0, the
+  control-plane audit is METADATA-PASS after the claim-evidence refresh, and the full verify
+  run is green until its final step.
+- **Still open (maintainer decisions, unchanged):** root minimatch GHSA-g3hv-75wg-m249
+  (exception expired 2026-12-10 → `EXCEPTION-DATE`) and GHSA-c859-jr93-m5j4 (no exception →
+  `ADVISORY-UNEXCEPTED`), both on `expo@58.1.2 > @expo/fingerprint@0.22.0 > minimatch@10.2.6`.
+  `@expo/fingerprint@0.22.0` (latest) still requires `minimatch ^10.2.6`, so no compatible
+  upstream fix exists; the registry was not touched.
+- **Next session should start with:** either a maintainer decision on those two advisories
+  (renew/except with truthful dates, or continue HOLD) or the next slice from the integration
+  baseline. Release stays HOLD; nothing was pushed, deployed or dispatched to EAS.
+
