@@ -1583,3 +1583,7 @@ v24.22.3 (fnm) + npm 11.19.1; one Vitest worker; heavy jobs serial.
   further review of the candidate. Release stays HOLD; nothing pushed, deployed or
   dispatched to EAS.
 
+
+## Approved fingerprint dependency cleanup, 12 December 2026
+
+The local candidate at 17ad950 cleared the full serial verification chain on Node 24.22.3, including one-worker coverage (5,718 passed, 59 skipped), Expo compatibility, control-plane metadata and all four dependency-policy trees. The obsolete g3hv exception was retired. The nested low-severity TypeScript ESLint finding remains. See [the T3 audit](../../.assistant/audits/2026-12-12-fingerprint-minimatch-cleanup.md). Release remains HOLD pending signed-device and release acceptance.
