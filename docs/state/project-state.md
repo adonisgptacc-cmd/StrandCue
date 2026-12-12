@@ -1546,3 +1546,40 @@ on branch `codex/expo-sdk-alignment-2026-12-11`, cut from the clean integration 
   (renew/except with truthful dates, or continue HOLD) or the next slice from the integration
   baseline. Release stays HOLD; nothing was pushed, deployed or dispatched to EAS.
 
+## Fingerprint minimatch 11.0.12 override — minimal adoption candidate (12 December 2026)
+
+Executed in a new isolated worktree `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-fingerprint-adoption`
+(branch `claude/fingerprint-minimatch-adoption-2026-12-12`) cut from the clean Expo baseline
+`04b595cf2e1b83874e0ec2c2c976cbccdbfa9a9e`; the earlier trial worktree
+(`%TEMP%\opencode\strandcue-fingerprint-trial`) was preserved untouched. Full receipt:
+`docs/verification/2026-12-12-fingerprint-minimatch-override-adoption.md`. Toolchain Node
+v24.22.3 (fnm) + npm 11.19.1; one Vitest worker; heavy jobs serial.
+
+- **Decided (candidate, uncommitted-then-committed locally in this worktree only):** scoped
+  root override `"@expo/fingerprint": { "minimatch": "11.0.12" }` plus the lockfile updated in
+  place via `npm update minimatch` — a 12-line lockfile diff (minimatch 10.2.6 → 11.0.12;
+  `@isaacs/nonrecursive-glob-match` loses `dev: true` because it now serves the production
+  path). Zero unrelated version changes. The trial's delete-and-regenerate path (194 changed /
+  60 added / 38 removed, incl. @react-native 0.88.2→0.86.3 downgrades and the
+  typescript-estree minimatch dedupe) was rejected as churn. Key npm fact: plain
+  `npm install` does NOT apply a changed override to an in-sync lockfile (lockfile v3 records
+  no root `overrides`); `npm update <pkg>` applies it minimally.
+- **Verified:** fingerprint source inventory byte-identical to baseline (tree `b74736ab…`);
+  fingerprint CLI hash stable `02c376f0…` before/after; `npm ci` exit 0 with lockfile
+  byte-identical; `check:expo` exit 0; `export:web` exit 0; Android prebuild exit 0 with
+  disposable output; focused tooling suites 271/271; root audit summary now `moderate: 0` —
+  **both root advisories cleared from the graph**.
+- **Still open (both pending explicit authorization — protected metadata):**
+  1. Retire the single expired `GHSA-g3hv-75wg-m249` entry from
+     `docs/verification/dependency-advisory-exceptions.json` (gate flags it `EXCEPTION-DATE` +
+     `EXCEPTION-STALE`; deleting it → `DEPENDENCY-POLICY-PASS`). No c859 entry exists and none
+     is needed; no exception is justified for either cleared advisory.
+  2. Refresh `.assistant/tooling/external-claims.json` `expo-compatible-sdk`: new
+     `lockSha256 0f1301b0…` (manifest/bundled/installed hashes verified unchanged) + updated
+     claim sentence + `checked_at`; the gate currently reports `CLAIM-EVIDENCE`
+     (`audit:control-plane` exit 1).
+- **Next session should start with:** maintainer authorization for those two edits (then
+  re-run `npm run audit:dependencies` + `npm run audit:control-plane` expecting PASS), or
+  further review of the candidate. Release stays HOLD; nothing pushed, deployed or
+  dispatched to EAS.
+
