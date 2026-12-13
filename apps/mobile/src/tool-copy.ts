@@ -360,7 +360,7 @@ export function toolSaveFailure(error: unknown): ToolSaveFailure {
   if (text.includes('operation-conflict') || text.includes('not-found') || text.includes('invalid-')) {
     return { kind: 'refused', message: 'The change was not accepted. Nothing was saved. Check the details and try again.' };
   }
-  return { kind: 'retry', message: 'The tool could not be saved. Nothing was saved yet. You can retry the same save; it will not be recorded twice.' };
+  return { kind: 'retry', message: 'The tool save was not confirmed. Your attempt is kept on this device; retrying sends the same save and will not record it twice.' };
 }
 
 /** A failed match about a tool. A stale tool is never retried blind, a refusal is final for this choice, anything else keeps the command. */

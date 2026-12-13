@@ -229,7 +229,8 @@ describe('saving honestly', () => {
     expect(labelsOf(renderer)).not.toContain('Cancel without saving');
     await act(async () => { release({ data: null, error: new Error('Network request failed') }); });
     await flush(6);
-    expect(renderedText(renderer)).toContain('The tool could not be saved. Nothing was saved yet.');
+    expect(renderedText(renderer)).toContain('The tool save was not confirmed.');
+    expect(renderedText(renderer)).not.toContain('Nothing was saved yet');
     expect(labelsOf(renderer)).toContain('Try saving the tool again');
     // The failure is said once, by the message that takes the focus: not also announced.
     expect(spoken.filter(text => text.startsWith('The tool could not be saved'))).toEqual([]);
@@ -299,6 +300,16 @@ describe('saving honestly', () => {
     await flush(6);
     expect((calls('tool_add')[0][1] as { p_operation_id: string }).p_operation_id).toBe(command.operationId);
     expect(h.onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows which tool a resumed add command will save', async () => {
+    const command = { operationId: 'e0000000-0000-4000-8000-000000000001', userToolId: toolId, effectiveDate: { precision: 'day', value: '2026-03-01' }, versionId: null, manualBrand: 'QA brand', manualModel: 'Saved dryer', toolType: null, availability: 'available' };
+    const { renderer } = await open('add', { resume: { mode: 'add', command } });
+    // The pending attempt on this device is named, so the owner can tell which
+    // tool a retry will save before pressing it. Nothing is sent yet.
+    expect(renderedText(renderer)).toContain('Saved dryer');
+    expect(renderedText(renderer)).toContain('QA brand');
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
 
@@ -435,7 +446,7 @@ describe('archiving', () => {
     choose(renderer, 'I confirm I want to archive this tool', 'Yes, archive it');
     press(renderer, 'Archive tool');
     await flush(6);
-    expect(renderedText(renderer)).toContain('The tool could not be saved.');
+    expect(renderedText(renderer)).toContain('The tool save was not confirmed.');
     rpc.mockImplementation(() => answer({ ...receipt, revision: 2 }));
     press(renderer, 'Try saving the tool again');
     await flush(6);

@@ -143,7 +143,7 @@ describe('tool drafts', () => {
     expect(toolDraftIndexKey(ownerA)).toBe(`strandcue-tool-drafts-${ownerA}`);
     await saveToolDraft(storage, ownerA, createDraft());
     await saveToolDraft(storage, ownerB, createDraft());
-    await clearToolDrafts(storage, ownerA);
+    await expect(clearToolDrafts(storage, ownerA)).resolves.toEqual({ unreadableIndexRemoved: false });
     expect(await readToolDrafts(storage, ownerA)).toEqual([]);
     expect(await readToolDrafts(storage, ownerB)).toEqual([createDraft()]);
   });
@@ -224,8 +224,38 @@ describe('tool drafts', () => {
     const storage = memoryStorage();
     await storage.setItem(toolDraftIndexKey(ownerA), '{not json');
     await expect(readToolDrafts(storage, ownerA)).rejects.toThrow();
-    await clearToolDrafts(storage, ownerA);
+    // Only the removal of the unreadable index is claimed: the payloads it would have listed were never enumerated.
+    await expect(clearToolDrafts(storage, ownerA)).resolves.toEqual({ unreadableIndexRemoved: true });
     expect(await readToolDrafts(storage, ownerA)).toEqual([]);
+  });
+
+  it('deletes nothing when the storage read rejects, even if its message claims index damage', async () => {
+    const storage = memoryStorage();
+    await saveToolDraft(storage, ownerA, createDraft());
+    for (const message of ['Damaged draft index', 'Invalid draft index']) {
+      // A storage fault that merely calls itself damage is still a fault: the
+      // dedicated tag only exists for a value storage actually returned.
+      const lying = { ...storage, getItem: async () => { throw new Error(message); } };
+      await expect(clearToolDrafts(lying, ownerA)).rejects.toThrow(message);
+      expect(await readToolDrafts(storage, ownerA)).toEqual([createDraft()]);
+    }
+  });
+
+  it('keeps the draft reviewable when the index read fails while clearing', async () => {
+    const storage = memoryStorage();
+    await saveToolDraft(storage, ownerA, createDraft());
+    let failures = 0;
+    const flaky = {
+      ...storage,
+      getItem: async (key: string) => {
+        if (failures++ === 0 && key === toolDraftIndexKey(ownerA)) throw new Error('Transient storage failure');
+        return storage.getItem(key);
+      },
+    };
+    // A read that merely failed this once must not delete anything: the clear
+    // refuses, the index survives, and the retained save stays reviewable.
+    await expect(clearToolDrafts(flaky, ownerA)).rejects.toThrow('Transient storage failure');
+    expect(await readToolDrafts(storage, ownerA)).toEqual([createDraft()]);
   });
 
   it('retains other indexed drafts on explicit discard', async () => {

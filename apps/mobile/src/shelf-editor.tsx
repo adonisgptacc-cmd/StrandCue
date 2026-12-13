@@ -670,20 +670,28 @@ export function ShelfEditor({ owner, mode, userProductId, detail, resume, onSave
   const starting = correctionIdentity(target, current);
   const resumed = resume?.mode === 'correct' ? resume.command : null;
   /**
+   * The identity a retained command already holds. An add command carries the
+   * identity the owner entered, so reviewing its pending save shows that
+   * product (in locked fields) instead of blanks that hide which item a
+   * retry will send. A correction carries its identity the same way.
+   */
+  const resumedIdentity = resume && (resume.mode === 'add' || resume.mode === 'correct') ? resume.command : null;
+  /**
    * The entry as the form found it. A correction is a difference against
    * this state, so the answer the owner did not touch is preserved and
    * never sent again.
    */
   const [startIdentity] = useState(() => ({
-    brand: resumed ? resumed.manualBrand ?? ''
+    brand: resumedIdentity ? resumedIdentity.manualBrand ?? ''
       : mode === 'correct' ? starting.brand
         : detail?.manualBrand ?? '',
-    name: resumed ? resumed.manualName ?? ''
+    name: resumedIdentity ? resumedIdentity.manualName ?? ''
       : mode === 'correct' ? starting.name
         : detail?.manualName ?? '',
     // A category the owner took back is an answer of its own, so the form
-    // opens on the way back rather than on an empty answer.
-    category: resumed ? (resumed.manualCategory === null ? clearedSentinel : resumed.manualCategory ?? '')
+    // opens on the way back rather than on an empty answer. On an add, a null
+    // category means the owner never answered, never a taking-back.
+    category: resumedIdentity ? (resume?.mode === 'correct' && resumedIdentity.manualCategory === null ? clearedSentinel : resumedIdentity.manualCategory ?? '')
       : mode === 'correct' ? (starting.cleared.category ? clearedSentinel : starting.category)
         : detail?.manualCategory ?? '',
   }));

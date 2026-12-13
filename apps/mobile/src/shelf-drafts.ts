@@ -29,11 +29,24 @@ const uuid = z.string().uuid();
 export const shelfDraftKey = (owner: string, userProductId: string) => `strandcue-shelf-draft-${uuid.parse(owner)}-${uuid.parse(userProductId)}`;
 export const shelfDraftIndexKey = (owner: string) => `strandcue-shelf-drafts-${uuid.parse(owner)}`;
 
+/**
+ * The stored index cannot be followed for good. Created only after storage
+ * returned a value that failed interpretation, never for a read that
+ * rejected: a storage fault keeps the index and payloads intact whatever
+ * its message says.
+ */
+class DraftIndexDamageError extends Error {}
+
 async function draftIndex(storage: ShelfDraftStorage, owner: string): Promise<string[]> {
   const raw = await storage.getItem(shelfDraftIndexKey(owner));
-  const keys = z.array(z.string()).max(20).parse(raw ? JSON.parse(raw) : []);
+  let keys: string[];
+  try {
+    keys = z.array(z.string()).max(20).parse(raw ? JSON.parse(raw) : []);
+  } catch {
+    throw new DraftIndexDamageError('Damaged draft index');
+  }
   const prefix = `strandcue-shelf-draft-${owner}-`;
-  if (keys.some(key => !key.startsWith(prefix) || !uuid.safeParse(key.slice(prefix.length)).success)) throw new Error('Invalid draft index');
+  if (keys.some(key => !key.startsWith(prefix) || !uuid.safeParse(key.slice(prefix.length)).success)) throw new DraftIndexDamageError('Invalid draft index');
   return [...new Set(keys)];
 }
 
@@ -70,10 +83,25 @@ export async function removeShelfDraft(storage: ShelfDraftStorage, owner: string
   else await storage.removeItem(shelfDraftIndexKey(owner));
 }
 
-export async function clearShelfDrafts(storage: ShelfDraftStorage, owner: string): Promise<void> {
-  const keys = await draftIndex(storage, owner);
-  for (const key of keys) await storage.removeItem(key);
+/** What a clear actually did: an unreadable index can be removed, but the payloads it would have listed were never enumerated. */
+export type ClearedShelfDrafts = { unreadableIndexRemoved: boolean };
+
+export async function clearShelfDrafts(storage: ShelfDraftStorage, owner: string): Promise<ClearedShelfDrafts> {
+  let keys: string[] | null;
+  try {
+    keys = await draftIndex(storage, owner);
+  } catch (error) {
+    // Two different failures reach this point. A transient storage fault
+    // must delete nothing: the drafts stay indexed and reviewable once
+    // storage recovers. A damaged index is permanent — its drafts are
+    // already unreachable, so clearing it is the recovery, and only the
+    // removal of the unreadable index can be claimed.
+    if (!(error instanceof DraftIndexDamageError)) throw error;
+    keys = null;
+  }
+  for (const key of keys ?? []) await storage.removeItem(key);
   await storage.removeItem(shelfDraftIndexKey(owner));
+  return { unreadableIndexRemoved: keys === null };
 }
 
 export async function submitShelfDraft(
@@ -85,5 +113,7 @@ export async function submitShelfDraft(
   await saveShelfDraft(storage, owner, draft);
   if (!isActive()) throw new Error('Editor is no longer active');
   await dispatch(draft);
-  await removeShelfDraft(storage, owner, draft.command.userProductId);
+  // The change has landed. Tidying the device copy must not turn that into a reported failure: a copy left behind is
+  // the same command, so a later retry is a replay and records nothing twice.
+  try { await removeShelfDraft(storage, owner, draft.command.userProductId); } catch { /* the saved copy stays and can be discarded */ }
 }

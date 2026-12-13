@@ -12,7 +12,7 @@ import {
 import { secureStorage } from './client';
 import { archiveUserTool, changeUserTool, correctUserTool, recordUserTool, todayEffectiveDate, type ToolDetail } from './tool-api';
 import {
-  attachmentOptions, conditionChoices, conditionOptions, heatMethodChoices, heatMethodOptions, recordedToolIdentityWording, toolSaveFailure, toolTypeChoices, toolTypeOptions,
+  attachmentOptions, conditionChoices, conditionOptions, heatMethodChoices, heatMethodOptions, recordedToolIdentityWording, toolDisplayName, toolSaveFailure, toolTypeChoices, toolTypeOptions,
 } from './tool-copy';
 import { removeToolDraft, submitToolDraft, type ToolFormDraft } from './tool-drafts';
 import {
@@ -215,6 +215,9 @@ export function ToolEditor({ owner, mode, userToolId, detail, resume, onSaved, o
       archive: 'Archiving removes this tool from the active list. Its history stays in your record.',
     }[mode]}</Text>
     {pending && <Text style={styles.body}>A save is waiting. The fields are locked so a retry sends the same command.</Text>}
+    {resume && <View style={styles.notice}>
+      <Text style={styles.body}>{`Pending save on this device: ${resume.mode === 'add' ? toolDisplayName(resume.command) : detail ? toolDisplayName(detail) : copy.title}. It is not confirmed in your account yet; retrying sends the same save.`}</Text>
+    </View>}
     {target && <Text style={styles.body}>{`You are correcting the entry that recorded ${recordedToolIdentityWording(target.patch)}.`}</Text>}
     {!resume && (mode === 'add' || mode === 'correct') && <>
       <Field label="Brand (as printed)" value={form.brand} editable={!locked} maxLength={200} onChangeText={value => set('brand', value)} />

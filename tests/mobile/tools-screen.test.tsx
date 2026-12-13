@@ -3,7 +3,8 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Tools } from '../../apps/mobile/src/tools';
-import { saveToolDraft } from '../../apps/mobile/src/tool-drafts';
+import { secureStorage } from '../../apps/mobile/src/client';
+import { saveToolDraft, toolDraftIndexKey } from '../../apps/mobile/src/tool-drafts';
 import { announcedTexts, flush, hasPressable, labelsOf, press, renderedText } from '../helpers/native-render';
 
 vi.mock('react-native', () => {
@@ -121,6 +122,67 @@ describe('the list', () => {
     route({ tool_list: () => answer(page(item())) });
     await open(renderer, 'Reload tools');
     expect(renderedText(renderer)).toContain('Salon brand Pro dryer');
+    expect(renderedText(renderer)).not.toContain('could not be loaded');
+  });
+
+  it('keeps pending drafts reachable when reading them fails once', async () => {
+    await saveToolDraft({ getItem: async k => deviceStorage.get(k) ?? null, setItem: async (k, v) => { deviceStorage.set(k, v); }, removeItem: async k => { deviceStorage.delete(k); } }, ownerA,
+      { mode: 'archive', command: { operationId: 'e0000000-0000-4000-8000-000000000001', userToolId: toolId, expectedRevision: 1 } });
+    route({ tool_list: () => answer(page()) });
+    const original = secureStorage.getItem;
+    let failures = 0;
+    secureStorage.getItem = async (key: string) => {
+      if (failures === 0 && key === toolDraftIndexKey(ownerA)) { failures += 1; throw new Error('Transient storage failure'); }
+      return original(key);
+    };
+    try {
+      const renderer = await mount();
+      // The read failure is surfaced, and the follow-up read still brings the
+      // retained drafts up: the pending save stays reviewable and retryable.
+      expect(renderedText(renderer)).toContain('Tools or device drafts could not be loaded. Please try again.');
+      expect(renderedText(renderer)).toContain('Pending save 1: Archive this tool.');
+      await open(renderer, 'Reload tools');
+      expect(renderedText(renderer)).not.toContain('could not be loaded');
+      expect(renderedText(renderer)).toContain('Pending save 1: Archive this tool.');
+    } finally { secureStorage.getItem = original; }
+  });
+
+  it('says so and keeps the drafts when the index read fails while clearing', async () => {
+    await saveToolDraft({ getItem: async k => deviceStorage.get(k) ?? null, setItem: async (k, v) => { deviceStorage.set(k, v); }, removeItem: async k => { deviceStorage.delete(k); } }, ownerA,
+      { mode: 'archive', command: { operationId: 'e0000000-0000-4000-8000-000000000001', userToolId: toolId, expectedRevision: 1 } });
+    route({ tool_list: () => answer(page()) });
+    const renderer = await mount();
+    const original = secureStorage.getItem;
+    try {
+      secureStorage.getItem = async (key: string) => {
+        if (key === toolDraftIndexKey(ownerA)) throw new Error('Transient storage failure');
+        return original(key);
+      };
+      press(renderer, 'Delete unsent saves on this device');
+      await flush(8);
+      // The clear can fail part-way through, so the message allows for partial completion.
+      expect(renderedText(renderer)).toContain('Some unsent saves could not be cleared. Please try again.');
+      // Nothing was deleted: the retained save is still offered for review.
+      expect(renderedText(renderer)).toContain('Pending save 1: Archive this tool.');
+    } finally { secureStorage.getItem = original; }
+    // Storage restored: the retained save is still reviewable.
+    await open(renderer, 'Reload tools');
+    expect(renderedText(renderer)).toContain('Pending save 1: Archive this tool.');
+  });
+
+  it('says what clearing an unreadable index actually did', async () => {
+    deviceStorage.set(toolDraftIndexKey(ownerA), '{not json');
+    route({ tool_list: () => answer(page()) });
+    const renderer = await mount();
+    // The unreadable index makes the pending saves unlistable, and the load says so.
+    expect(renderedText(renderer)).toContain('Tools or device drafts could not be loaded. Please try again.');
+    press(renderer, 'Delete unsent saves on this device');
+    await flush(8);
+    // The recovery names what happened: the unreadable list was removed, and
+    // the saves it would have listed were never enumerated, so some may remain.
+    expect(renderedText(renderer)).toContain('The list of unsent saves could not be read, so it was removed.');
+    expect(renderedText(renderer)).toContain('Some unsent saves may remain on this device');
+    await open(renderer, 'Reload tools');
     expect(renderedText(renderer)).not.toContain('could not be loaded');
   });
 

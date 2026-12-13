@@ -13,6 +13,7 @@ import {
   recordUserProduct,
   type ShelfRevisionRecord,
 } from '../../apps/mobile/src/shelf-api';
+import { secureStorage } from '../../apps/mobile/src/client';
 import {
   shelfDraftIndexKey,
   shelfDraftKey,
@@ -268,7 +269,7 @@ describe('shelf drafts', () => {
     expect(shelfDraftIndexKey(ownerA)).toBe(`strandcue-shelf-drafts-${ownerA}`);
     await saveShelfDraft(storage, ownerA, createDraft());
     await saveShelfDraft(storage, ownerB, createDraft());
-    await clearShelfDrafts(storage, ownerA);
+    await expect(clearShelfDrafts(storage, ownerA)).resolves.toEqual({ unreadableIndexRemoved: false });
     expect(await readShelfDrafts(storage, ownerA)).toEqual([]);
     expect(await readShelfDrafts(storage, ownerB)).toEqual([createDraft()]);
   });
@@ -306,6 +307,56 @@ describe('shelf drafts', () => {
     await saveShelfDraft(storage, ownerA, second);
     await removeShelfDraft(storage, ownerA, userProductId);
     expect(await readShelfDrafts(storage, ownerA)).toEqual([second]);
+  });
+
+  it('reports a save that landed even when tidying the device draft fails afterwards', async () => {
+    const storage = memoryStorage();
+    let removals = 0;
+    const flaky = { ...storage, removeItem: async (key: string) => { removals++; throw new Error('storage failed ' + key); } };
+    let sent = 0;
+    await expect(submitShelfDraft(flaky, ownerA, createDraft(), async () => { sent++; }, () => true)).resolves.toBeUndefined();
+    expect(sent).toBe(1);
+    expect(removals).toBeGreaterThan(0);
+    // The kept copy is the same command, so a later retry cannot record a second change.
+    expect(await readShelfDrafts(storage, ownerA)).toEqual([createDraft()]);
+  });
+
+  it('can clear a damaged device index, which would otherwise make the drafts unreadable for good', async () => {
+    const storage = memoryStorage();
+    await storage.setItem(shelfDraftIndexKey(ownerA), '{not json');
+    await expect(readShelfDrafts(storage, ownerA)).rejects.toThrow();
+    // Only the removal of the unreadable index is claimed: the payloads it would have listed were never enumerated.
+    await expect(clearShelfDrafts(storage, ownerA)).resolves.toEqual({ unreadableIndexRemoved: true });
+    expect(await readShelfDrafts(storage, ownerA)).toEqual([]);
+  });
+
+  it('deletes nothing when the storage read rejects, even if its message claims index damage', async () => {
+    const storage = memoryStorage();
+    await saveShelfDraft(storage, ownerA, createDraft());
+    for (const message of ['Damaged draft index', 'Invalid draft index']) {
+      // A storage fault that merely calls itself damage is still a fault: the
+      // dedicated tag only exists for a value storage actually returned.
+      const lying = { ...storage, getItem: async () => { throw new Error(message); } };
+      await expect(clearShelfDrafts(lying, ownerA)).rejects.toThrow(message);
+      expect(await readShelfDrafts(storage, ownerA)).toEqual([createDraft()]);
+    }
+  });
+
+  it('keeps the draft reviewable when the index read fails while clearing', async () => {
+    const storage = memoryStorage();
+    await saveShelfDraft(storage, ownerA, createDraft());
+    let failures = 0;
+    const flaky = {
+      ...storage,
+      getItem: async (key: string) => {
+        if (failures++ === 0 && key === shelfDraftIndexKey(ownerA)) throw new Error('Transient storage failure');
+        return storage.getItem(key);
+      },
+    };
+    // A read that merely failed this once must not delete anything: the clear
+    // refuses, the index survives, and the retained save stays reviewable.
+    await expect(clearShelfDrafts(flaky, ownerA)).rejects.toThrow('Transient storage failure');
+    expect(await readShelfDrafts(storage, ownerA)).toEqual([createDraft()]);
   });
 });
 
@@ -1484,6 +1535,93 @@ describe('the shelf entry journeys', () => {
     expect(renderedText(renderer)).toContain('Reloaded shampoo');
   });
 
+  it('keeps pending drafts reachable when reading them fails once', async () => {
+    rpc.mockImplementation((name: string) => {
+      if (name === 'shelf_list') return Promise.resolve({ data: { items: [], nextCursor: null }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    });
+    await saveShelfDraft(deviceDraftStorage, ownerA, createDraft());
+    const original = secureStorage.getItem;
+    let failures = 0;
+    secureStorage.getItem = async (key: string) => {
+      if (failures === 0 && key === shelfDraftIndexKey(ownerA)) { failures += 1; throw new Error('Transient storage failure'); }
+      return original(key);
+    };
+    try {
+      let renderer!: ReactTestRenderer;
+      await act(async () => {
+        renderer = create(createElement(Shelf, { owner: ownerA }));
+      });
+      await flush();
+      // The read failure is surfaced in plain words, and the read that follows
+      // it still brings the retained drafts up: a transient storage error
+      // never turns a pending save into something the owner cannot reach.
+      expect(renderedText(renderer)).toContain('could not be loaded');
+      expect(renderedText(renderer)).toContain('Review pending save 1');
+      press(renderer, 'Reload shelf');
+      await flush();
+      expect(renderedText(renderer)).not.toContain('could not be loaded');
+      expect(renderedText(renderer)).toContain('Review pending save 1');
+      expect(await readShelfDrafts(deviceDraftStorage, ownerA)).toEqual([createDraft()]);
+    } finally { secureStorage.getItem = original; }
+  });
+
+  it('says so and keeps the drafts when the index read fails while clearing', async () => {
+    rpc.mockImplementation((name: string) => {
+      if (name === 'shelf_list') return Promise.resolve({ data: { items: [], nextCursor: null }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    });
+    await saveShelfDraft(deviceDraftStorage, ownerA, createDraft());
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Shelf, { owner: ownerA }));
+    });
+    await flush();
+    const original = secureStorage.getItem;
+    try {
+      secureStorage.getItem = async (key: string) => {
+        if (key === shelfDraftIndexKey(ownerA)) throw new Error('Transient storage failure');
+        return original(key);
+      };
+      press(renderer, 'Clear departing drafts');
+      await flush();
+      // The clear can fail part-way through, so the message allows for partial completion.
+      expect(renderedText(renderer)).toContain('Some unsent saves could not be cleared. Please try again.');
+      // Nothing was deleted: the retained save is still offered for review.
+      expect(renderedText(renderer)).toContain('Review pending save 1');
+      expect(await readShelfDrafts(deviceDraftStorage, ownerA)).toEqual([createDraft()]);
+    } finally { secureStorage.getItem = original; }
+    // Storage restored: the retained save is still reviewable.
+    press(renderer, 'Reload shelf');
+    await flush();
+    expect(renderedText(renderer)).toContain('Review pending save 1');
+  });
+
+  it('says what clearing an unreadable index actually did', async () => {
+    rpc.mockImplementation((name: string) => {
+      if (name === 'shelf_list') return Promise.resolve({ data: { items: [], nextCursor: null }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    });
+    await deviceDraftStorage.setItem(shelfDraftIndexKey(ownerA), '{not json');
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Shelf, { owner: ownerA }));
+    });
+    await flush();
+    // The unreadable index makes the pending saves unlistable, and the load says so.
+    expect(renderedText(renderer)).toContain('could not be loaded');
+    press(renderer, 'Clear departing drafts');
+    await flush();
+    // The recovery names what happened: the unreadable list was removed, and
+    // the saves it would have listed were never enumerated, so some may remain.
+    expect(renderedText(renderer)).toContain('The list of unsent saves could not be read, so it was removed.');
+    expect(renderedText(renderer)).toContain('Some unsent saves may remain on this device');
+    press(renderer, 'Reload shelf');
+    await flush();
+    expect(renderedText(renderer)).not.toContain('could not be loaded');
+    expect(await readShelfDrafts(deviceDraftStorage, ownerA)).toEqual([]);
+  });
+
   it('reviews a pending save from the shelf', async () => {
     rpc.mockImplementation((name: string) => {
       if (name === 'shelf_list') return Promise.resolve({ data: { items: [], nextCursor: null }, error: null });
@@ -1528,6 +1666,27 @@ describe('the shelf entry journeys', () => {
     // The retained facts are shown back to the owner, not sent again.
     expect(inputValue(renderer, 'Variant (as printed, optional)')).toBe('Fragrance free');
     expect(inputValue(renderer, 'Month opened (YYYY-MM)')).toBe('2026-03');
+  });
+
+  it('shows the brand and product name a retained add draft already holds when it is reviewed', async () => {
+    rpc.mockImplementation((name: string) => {
+      if (name === 'shelf_list') return Promise.resolve({ data: { items: [], nextCursor: null }, error: null });
+      return Promise.resolve({ data: null, error: null });
+    });
+    await saveShelfDraft(deviceDraftStorage, ownerA, createDraft());
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Shelf, { owner: ownerA }));
+    });
+    await flush();
+    press(renderer, 'Review pending save 1');
+    await flush();
+    // The retained command's identity is shown back to the owner, even though
+    // the locked fields cannot be changed: the owner must see which product
+    // the retry will send. The stored command itself is unchanged.
+    expect(inputValue(renderer, 'Brand (as printed)')).toBe('House brand');
+    expect(inputValue(renderer, 'Product name')).toBe('Gentle shampoo');
+    expect(await readShelfDrafts(deviceDraftStorage, ownerA)).toEqual([createDraft()]);
   });
 });
 

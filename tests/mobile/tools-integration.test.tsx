@@ -335,7 +335,8 @@ describe('archiving and isolation, against the real database', () => {
     };
     try {
       await tap(renderer, 'Save tool');
-      expect(renderedText(renderer)).toContain('The tool could not be saved. Nothing was saved yet.');
+      expect(renderedText(renderer)).toContain('The tool save was not confirmed.');
+      expect(renderedText(renderer)).not.toContain('Nothing was saved yet');
       expect(hasPressable(renderer, 'Try saving the tool again')).toBe(true);
       await tap(renderer, 'Try saving the tool again');
     } finally { bridge.run = original; }

@@ -29,11 +29,24 @@ const uuid = z.string().uuid();
 export const toolDraftKey = (owner: string, userToolId: string) => `strandcue-tool-draft-${uuid.parse(owner)}-${uuid.parse(userToolId)}`;
 export const toolDraftIndexKey = (owner: string) => `strandcue-tool-drafts-${uuid.parse(owner)}`;
 
+/**
+ * The stored index cannot be followed for good. Created only after storage
+ * returned a value that failed interpretation, never for a read that
+ * rejected: a storage fault keeps the index and payloads intact whatever
+ * its message says.
+ */
+class DraftIndexDamageError extends Error {}
+
 async function draftIndex(storage: ToolDraftStorage, owner: string): Promise<string[]> {
   const raw = await storage.getItem(toolDraftIndexKey(owner));
-  const keys = z.array(z.string()).max(20).parse(raw ? JSON.parse(raw) : []);
+  let keys: string[];
+  try {
+    keys = z.array(z.string()).max(20).parse(raw ? JSON.parse(raw) : []);
+  } catch {
+    throw new DraftIndexDamageError('Damaged draft index');
+  }
   const prefix = `strandcue-tool-draft-${owner}-`;
-  if (keys.some(key => !key.startsWith(prefix) || !uuid.safeParse(key.slice(prefix.length)).success)) throw new Error('Invalid draft index');
+  if (keys.some(key => !key.startsWith(prefix) || !uuid.safeParse(key.slice(prefix.length)).success)) throw new DraftIndexDamageError('Invalid draft index');
   return [...new Set(keys)];
 }
 
@@ -70,11 +83,25 @@ export async function removeToolDraft(storage: ToolDraftStorage, owner: string, 
   else await storage.removeItem(toolDraftIndexKey(owner));
 }
 
-export async function clearToolDrafts(storage: ToolDraftStorage, owner: string): Promise<void> {
-  // A damaged index cannot be followed, but it must still be clearable or the owner's drafts stay unreadable for good.
-  const keys = await draftIndex(storage, owner).catch(() => [] as string[]);
-  for (const key of keys) await storage.removeItem(key);
+/** What a clear actually did: an unreadable index can be removed, but the payloads it would have listed were never enumerated. */
+export type ClearedToolDrafts = { unreadableIndexRemoved: boolean };
+
+export async function clearToolDrafts(storage: ToolDraftStorage, owner: string): Promise<ClearedToolDrafts> {
+  let keys: string[] | null;
+  try {
+    keys = await draftIndex(storage, owner);
+  } catch (error) {
+    // Two different failures reach this point. A transient storage fault
+    // must delete nothing: the drafts stay indexed and reviewable once
+    // storage recovers. A damaged index is permanent — its drafts are
+    // already unreachable, so clearing it is the recovery, and only the
+    // removal of the unreadable index can be claimed.
+    if (!(error instanceof DraftIndexDamageError)) throw error;
+    keys = null;
+  }
+  for (const key of keys ?? []) await storage.removeItem(key);
   await storage.removeItem(toolDraftIndexKey(owner));
+  return { unreadableIndexRemoved: keys === null };
 }
 
 export async function submitToolDraft(
