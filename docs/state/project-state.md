@@ -1587,3 +1587,39 @@ v24.22.3 (fnm) + npm 11.19.1; one Vitest worker; heavy jobs serial.
 ## Approved fingerprint dependency cleanup, 12 December 2026
 
 The local candidate at 17ad950 cleared the full serial verification chain on Node 24.22.3, including one-worker coverage (5,718 passed, 59 skipped), Expo compatibility, control-plane metadata and all four dependency-policy trees. The obsolete g3hv exception was retired. The nested low-severity TypeScript ESLint finding remains. See [the T3 audit](../../.assistant/audits/2026-12-12-fingerprint-minimatch-cleanup.md). Release remains HOLD pending signed-device and release acceptance.
+
+
+## Basic Wash Passport + Today Edge integration, 13 December 2026
+
+Integrated the Basic Wash Passport and Today Edge fixes onto clean local commit `451e5ec03e19d6854e2893df212905aa56396614` in isolated worktree `.worktrees/codex` (detached HEAD `451e5ec`), cut from the clean local checkout. The completed Shelf/Tools worktree `C:/Users/ABADO/.codex/worktrees/shelf-tools-integration/StrandCue` (branch `codex/shelf-tools-integration-2026-12-12`, `451e5ec`) and `C:/scb/basic-wash-journey` were preserved unmodified. No production reviewed bundle was touched; synthetic content lives only in test fixtures and a disposable overlay.
+
+**Changes (scoped):**
+- `packages/domain/src/guidance/prepare-guidance.ts` — Passport pattern-alias fix: a `profileFactValue` helper reads `naturalPattern` when a goal asks for `pattern`. No other aliases exist; other fact names read verbatim; a genuinely absent fact stays absent. Explicit `null`/`'unknown'` answers are returned as-is, so their meaning (an answer the owner gave, not an absent one) is preserved.
+- `supabase/functions/today-guidance/deno.json` — Today Edge import-map fix: maps `@strandcue/engine` → `../../../packages/engine/src/index.ts` plus `@noble/hashes/sha256|utils` → `npm:@noble/hashes@1.8.0/...` (same pattern as `verify-engine-ruleset`). Without this the Edge cannot boot: `@strandcue/engine` is not prefixed and not in the import map (failing import from `packages/domain/src/guidance/heat-coach-engine-bridge.ts`, recorded 9 December).
+- `tests/mobile/cue-check-journey.test.tsx` — +5 regression tests ("basic-wash outcome summary after reload"): empty surface; single check-in after unmount/remount reload (insufficient wording, 1 comparable answer, "Not sure" kept out); mixed answers below minimum; mixed answers at minimum (canonical "You reported less frizz in 3 of 4 comparable uses you answered."); owner isolation of summaries. No pattern/causal wording.
+- New: `tests/fixtures/guidance/basic-wash-exact-versions.ts` — synthetic labelled exact shampoo/conditioner version IDs + published `basic_wash` bundle (cleanse→condition, no tool), test-only, labelled; production reviewed bundle unchanged.
+- New: `tests/mobile/basic-wash-journey.test.tsx` — 9 tests (mocked journey: missing fact → ready preview → no-write preview → execution → Cue Check; negative unknown/wrong version → unsupported).
+- New: `tests/wire/basic-wash-journey-wire.test.ts` — 9 wire acceptance tests against a disposable local Supabase stack (Node 24.22.3).
+
+**Verification (Node 24.22.3, one Vitest worker, heavy jobs serial):**
+- `npm install` in worktree: exit 0, 934 packages, `package-lock.json`/`package.json` byte-unchanged.
+- Focused tests (passport + guidance + basic-wash journey + cue-check journey): 358 passed / 10 files, exit 0.
+- `npm run typecheck`: exit 0 (clean).
+- `npm run lint --max-warnings=0`: exit 0 (clean).
+- Disposable Supabase stack (Kong `http://127.0.0.1:57001`, 86/86 migrations) via working global `supabase` CLI v2.117.0 (`npx supabase` is broken in this environment — outputs minified JS; invoked through `pwsh -Command "supabase start"`): wire test `tests/wire/basic-wash-journey-wire.test.ts` 9/9 passed, exit 0.
+- Today Edge Function boot acceptance: HTTP 200 `{"status":"ready",...,"bundleId":"journey-basic-wash-bundle","bundleVersion":"2",...}` served through the candidate's import map on an authenticated synthetic journey (owner signed in, Passport seeded, catalogue versions seeded by direct disposable-SQL, shelf_match linked). Full journey: account → Passport `naturalPattern` → preview → `start_protocol_execution` → both `apply` steps completed → routine completed → `record_cue_check` → reload confirms execution/step/Cue Check share one `executionId`. Draft bundle → `content_pending`, no write. Owner client cannot persist `ready` (`executable-status-forbidden`).
+
+**Engine `.js`→`.ts` rewrite:** Required — the Supabase CLI start-time graph walker does not substitute `.js`→`.ts` (Deno does), so without it `supabase start` fails (`open packages/engine/src/replay/index.js: no such file`). 14 engine source files rewritten **only in the disposable copied tree**; repository files are untouched. Production-equivalent Edge loading (import map at `../../../packages/engine/src/index.ts`) remains committed and open. If the rewrite is retired later, the exact failing import is `@strandcue/engine` from `heat-coach-engine-bridge.ts`.
+
+**Release stays HOLD:** no push, no merge, no deployment, no EAS dispatch, no hosted change, no content publication. Signed-device J-01 is not evidenced by this slice (see J-01 blockers below).
+
+**J-01 blockers on this exact candidate (`451e5ec` / base `389ea7d`):**
+- Exact owned product versions (Garnier Ultimate Blends Banana, ZA): shampoo `96759932-6d87-56c2-8165-8f95260447f4` (350 ml, dry hair), conditioner `6ae2cd7a-2d89-5d16-a07d-36ca44139c59` (350 ml, dry hair). Both rows are `lifecycle: active`, sourced from manufacturer pages (first/last checked 2026-10-12).
+- Named author / independent reviewer / approved & published executable rule: NONE. All six evidence records in `docs/product/evidence/basic-wash-v1/evidence-registry.json` have `authoredBy: "task-07-draft-research"`, `reviewedBy: null`, `reviewedAt: null`, `status: "draft"`. The capability review `basic-wash-v1-capability-review` has both rows `decision: "draft"`, `reviewedBy: null`, `reviewedAt: null` — no two-human-reviewed published packet. Garnier HOLD (16 Nov packet).
+- Reviewed basic-wash content published: NOT evidenced — production bundle remains draft with zero capabilities; synthetic bundle lives only in tests/disposable overlay.
+- Signed Android journey through Passport, Shelf, Today, execution, completed Cue Check: NOT RUN — no signed APK artifact exists for the frozen candidate base `b47a6bc`; the candidate verifier (`verify-android-candidate.ts`) cannot verify it (pinned to old baseline `4b40d6b`, signer `44d36543...` ≠ hosted assetlinks cert `F9:C2:31:...`, shared verifier hardcodes legacy 22-library/44-entry artifact, 3 test failures + typecheck exit 2); `npm run verify` held at HOLD (unexcepted `c859` minimatch advisory `ADVISORY-UNEXCEPTED`).
+- Hosted App Links: installed-app cert must equal hosted assetlinks cert `F9:C2:31:...`; no available candidate signer matches it; hosted assetlinks update is a separate approved hosted action, cutover owner UNASSIGNED.
+- Device/operator: `adb devices` reported none attached; `ANDROID_HOME` unset (SDK exists at `%LOCALAPPDATA%\Android\Sdk`); test operator UNASSIGNED.
+- g3hv review: exception `GHSA-g3hv-75wg-m249` review-due 2026-12-05 UTC, expires 2026-12-10 if not renewed; keeps `audit:dependencies`/`npm run verify` at HOLD.
+
+Synthetic test results are recorded separately from signed-device acceptance; none of the above J-01 gates is evidenced as passed.

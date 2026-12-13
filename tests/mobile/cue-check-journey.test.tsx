@@ -647,6 +647,110 @@ describe('Journey history', () => {
   });
 });
 
+describe('basic-wash outcome summary after reload', () => {
+  const seed = async (server: Server, answers: readonly { executionId: string; dryness?: string; frizz?: string }[]) => {
+    for (const [index, entry] of answers.entries()) {
+      await server.api.recordCueCheck({
+        operationId: `00000000-0000-4000-8000-${String(index + 900).padStart(12, '0')}`,
+        executionId: entry.executionId,
+        observation: {
+          timing: 'immediate',
+          observedAt: '2026-10-21T09:00:00.000Z',
+          ...(entry.dryness !== undefined ? { dryness: entry.dryness } : {}),
+          ...(entry.frizz !== undefined ? { frizz: entry.frizz } : {}),
+        },
+      });
+    }
+  };
+  const exec = (letter: string) => `44444444-4444-4444-8444-${letter.repeat(12)}`;
+
+  it('shows the empty summary surface when no check-in is eligible yet', async () => {
+    const server = createFakeCueServer(executions);
+    await mount(server, { pageSize: 10 });
+    const out = text();
+    expect(out).toContain('What you recorded');
+    expect(out).toContain('Summaries appear once you have recorded a few comparable check-ins.');
+    expect(out).not.toContain('You reported');
+    expect(out).not.toContain('Not enough comparable answers yet');
+  });
+
+  it('reflects a single saved basic-wash check-in in the summary after a reload, without pattern or causal wording', async () => {
+    const server = createFakeCueServer(executions);
+    await recordImmediate(server);
+    const [call] = server.callsNamed('record');
+    expect((call!.args as { executionId: string }).executionId).toBe(EXEC_A);
+    expect([...server.records.values()][0]!.receipt.goal).toBe('basic_wash');
+    await press('Back to check-ins');
+    const listsBeforeReload = server.callsNamed('list').length;
+    await act(async () => { await renderer.unmount(); });
+    await mount(server, { pageSize: 10 });
+    expect(server.callsNamed('list').length).toBeGreaterThan(listsBeforeReload);
+    const out = text();
+    expect(out).toContain('Not enough comparable answers yet to show a pattern about your overall result.');
+    expect(out).toContain('1 comparable answer so far. At least 3 are needed.');
+    expect(out).toContain('Not enough comparable answers yet to show a pattern about dryness.');
+    expect(out).toContain('0 comparable answers so far. At least 3 are needed.');
+    expect(out).toContain('Not sure answers: 1');
+    expect(out).not.toContain('You reported');
+    expect(out).not.toMatch(/caused|causal|proved|recommend|you should|best option/i);
+  });
+
+  it('keeps mixed answers below the minimum as insufficient, with no pattern wording', async () => {
+    const server = createFakeCueServer([
+      ...executions,
+      ...['d', 'e'].map(letter => ({ executionId: exec(letter), status: 'completed' as const })),
+    ]);
+    await seed(server, [
+      { executionId: exec('d'), dryness: 'less' },
+      { executionId: exec('e'), dryness: 'more' },
+    ]);
+    await mount(server, { pageSize: 10 });
+    const out = text();
+    expect(out).toContain('Not enough comparable answers yet to show a pattern about dryness.');
+    expect(out).toContain('2 comparable answers so far. At least 3 are needed.');
+    expect(out).not.toContain('You reported');
+  });
+
+  it('shows the canonical pattern wording once mixed answers reach the minimum', async () => {
+    const server = createFakeCueServer([
+      ...executions,
+      ...['d', 'e', 'f', 'a'].map(letter => ({ executionId: exec(letter), status: 'completed' as const })),
+    ]);
+    await seed(server, [
+      { executionId: exec('d'), frizz: 'less' },
+      { executionId: exec('e'), frizz: 'less' },
+      { executionId: exec('f'), frizz: 'less' },
+      { executionId: exec('a'), frizz: 'same' },
+    ]);
+    await mount(server, { pageSize: 10 });
+    const out = text();
+    expect(out).toContain('You reported less frizz in 3 of 4 comparable uses you answered.');
+    expect(out).toContain('3 of 4 comparable answers');
+    expect(out).toContain('1 of 4 comparable answers');
+    expect(out).not.toMatch(/caused|causal|proved|recommend|you should|best option/i);
+  });
+
+  it('never lets another owner’s entries contribute to this owner’s summary', async () => {
+    const serverA = createFakeCueServer([
+      ...executions,
+      ...['d', 'e', 'f'].map(letter => ({ executionId: exec(letter), status: 'completed' as const })),
+    ]);
+    await seed(serverA, [
+      { executionId: exec('d'), frizz: 'less' },
+      { executionId: exec('e'), frizz: 'less' },
+      { executionId: exec('f'), frizz: 'less' },
+    ]);
+    await mount(serverA, { owner: 'owner-a', pageSize: 10 });
+    expect(text()).toContain('You reported less frizz in 3 of 3 comparable uses you answered.');
+    const serverB = createFakeCueServer(executions);
+    await act(async () => renderer.update(journey(serverB, { owner: 'owner-b', pageSize: 10 })));
+    await flush();
+    const out = text();
+    expect(out).not.toContain('You reported less frizz');
+    expect(out).toContain('Summaries appear once you have recorded a few comparable check-ins.');
+  });
+});
+
 describe('switching owners', () => {
   it('never paints the previous owner’s check-ins, even for one commit', async () => {
     const serverA = createFakeCueServer(executions);

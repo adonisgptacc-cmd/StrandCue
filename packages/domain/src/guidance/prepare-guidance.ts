@@ -357,10 +357,25 @@ const PROFILE_FACT_NAMES: Readonly<Record<string, string>> = {
   goals: 'what you want to achieve',
 };
 
+/**
+ * `naturalPattern` is the field the Passport schema stores. Goals ask for
+ * `pattern`. They are the same answer, so a goal that requires `pattern`
+ * reads the recorded `naturalPattern` value. No other aliases exist: any
+ * other fact name is read verbatim and a genuinely absent fact stays absent.
+ * An explicitly recorded `'unknown'` or `null` is returned as-is so its
+ * meaning (an answer the owner gave, not an absent one) is preserved.
+ */
+function profileFactValue(snapshot: GuidanceSnapshot, fact: string): FactValue | undefined {
+  const value = snapshot.passportFacts[fact];
+  if (value !== undefined) return value;
+  if (fact === 'pattern') return snapshot.passportFacts['naturalPattern'];
+  return undefined;
+}
+
 function profileGaps(snapshot: GuidanceSnapshot, goal: GuidanceGoal): GuidanceGap[] {
   const gaps: GuidanceGap[] = [];
   for (const fact of goal.requiredProfileFacts) {
-    const value = snapshot.passportFacts[fact];
+    const value = profileFactValue(snapshot, fact);
     const name = Object.hasOwn(PROFILE_FACT_NAMES, fact)
       ? PROFILE_FACT_NAMES[fact]
       : 'an answer this goal needs';
