@@ -1,6 +1,6 @@
-import type { RuleExpression } from '../contracts.js';
-import type { FactResolution, ResolvedFact } from './state.js';
-import { uniqueSorted } from './state.js';
+import type { RuleExpression } from '../contracts.ts';
+import type { FactResolution, ResolvedFact } from './state.ts';
+import { uniqueSorted } from './state.ts';
 
 export type Tristate = 'true' | 'false' | 'unknown';
 

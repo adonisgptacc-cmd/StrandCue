@@ -1,6 +1,6 @@
-import { defineStage } from '../stage-runner.js';
-import type { CandidateRecord } from '../state.js';
-import { compareStrings } from '../state.js';
+import { defineStage } from '../stage-runner.ts';
+import type { CandidateRecord } from '../state.ts';
+import { compareStrings } from '../state.ts';
 
 /** Eligibility is settled; suitability is primary, followed by reviewed heat/product Pareto frontiers. */
 const sameRulesetPin = (left: CandidateRecord, right: CandidateRecord): boolean =>

@@ -1,5 +1,5 @@
-import type { PipelineState, TreatmentSummary } from '../state.js';
-import { defineStage } from '../stage-runner.js';
+import type { PipelineState, TreatmentSummary } from '../state.ts';
+import { defineStage } from '../stage-runner.ts';
 
 export const treatmentDueStatusFactId = (programmeId: string): string => `treatment:${programmeId}:due_status`;
 

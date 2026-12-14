@@ -1,7 +1,7 @@
-import type { DecisionStep } from '../../contracts.js';
-import { defineStage } from '../stage-runner.js';
-import type { DependencyGraph, PipelineState } from '../state.js';
-import { EMPTY_PROVENANCE, compareStrings, mergeProvenance } from '../state.js';
+import type { DecisionStep } from '../../contracts.ts';
+import { defineStage } from '../stage-runner.ts';
+import type { DependencyGraph, PipelineState } from '../state.ts';
+import { EMPTY_PROVENANCE, compareStrings, mergeProvenance } from '../state.ts';
 
 /** Kahn's algorithm; among ready nodes the best-ranked one goes first, so ordering is stable. */
 export const topologicalOrder = (graph: DependencyGraph): { readonly order: readonly string[]; readonly cyclic: boolean } => {
