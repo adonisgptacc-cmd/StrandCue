@@ -331,3 +331,41 @@ describe('legacy alpha artifact profile (default entry point)', () => {
     expect(verifyAndroidArtifact(candidateMetadata(), LEGACY_EXPECTATION).errors).toContain('SOURCE_MISMATCH');
   });
 });
+
+describe('candidate ABI profile handling', () => {
+  const reversedAbis = ['x86_64', 'arm64-v8a'] as const;
+  const reversedManifest = () => Object.fromEntries(reversedAbis.map((abi) => [abi, profile.nativeLibraryNames.map((name) => ({
+    name,
+    machine: abi === 'arm64-v8a' ? 'AArch64' : 'Advanced Micro Devices X86-64',
+    needed: ['libc.so'],
+  }))]));
+
+  it('validates a correct manifest regardless of the profile ABI listing order', () => {
+    expect(validateAndroidNativeManifest(reversedManifest(), reversedAbis, profile.nativeLibraryNames)).toBe(true);
+  });
+
+  it('fails closed on a profile ABI with no known ELF machine mapping', () => {
+    const manifestWithUnknownAbi = {
+      'arm64-v8a': profile.nativeLibraryNames.map((name) => ({
+        name,
+        machine: 'AArch64',
+        needed: ['libc.so'],
+      })),
+      'armeabi-v7a': profile.nativeLibraryNames.map((name) => ({
+        name,
+        machine: 'Advanced Micro Devices X86-64',
+        needed: ['libc.so'],
+      })),
+    };
+    expect(validateAndroidNativeManifest(manifestWithUnknownAbi, ['arm64-v8a', 'armeabi-v7a'], profile.nativeLibraryNames)).toBe(false);
+  });
+
+  it('holds candidate evidence with missing, compressed or misaligned native ZIP entries', () => {
+    expect(verifyAndroidArtifact({ ...metadata(), nativeZipEntries: undefined }, profile).errors).toContain('NATIVE_ZIP_PARSE');
+    expect(verifyAndroidArtifact({ ...metadata(), nativeZipEntries: zipEntries().map((entry) => ({ ...entry, compressionMethod: 8 })) }, profile).errors)
+      .toContain('NATIVE_ZIP_METHOD_MISMATCH');
+    expect(verifyAndroidArtifact({ ...metadata(), nativeZipEntries: zipEntries().map((entry, index) => (index === 0
+      ? { ...entry, dataOffset: entry.dataOffset + 4 }
+      : entry)) }, profile).errors).toContain('NATIVE_ZIP_ALIGNMENT_MISMATCH');
+  });
+});

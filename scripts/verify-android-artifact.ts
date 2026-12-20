@@ -300,6 +300,12 @@ export const LEGACY_EXPECTATION: AndroidArtifactExpectation = Object.freeze({
   nativeLibraryNames: expectedNativeLibraryNames,
 });
 
+/** ELF machine names per ABI. Only the two ABIs StrandCue ships are mappable; anything else fails closed. */
+const machineByAbi: Readonly<Record<string, string | undefined>> = Object.freeze({
+  'arm64-v8a': 'AArch64',
+  'x86_64': 'Advanced Micro Devices X86-64',
+});
+
 export function validateAndroidNativeManifest(
   manifest: AndroidNativeManifest,
   expectedAbis: readonly string[],
@@ -317,7 +323,11 @@ export function validateAndroidNativeManifest(
         || [...names].sort().join(',') !== [...expectedLibraryNames].sort().join(',')) return false;
     }
     const nameSet = new Set(names);
-    const expectedMachine = abi === expectedAbis[0] ? 'AArch64' : 'Advanced Micro Devices X86-64';
+    // Machine names come from the ABI name, not the listing position: a profile that orders
+    // its ABIs differently must still validate a correctly built manifest, and an ABI with no
+    // known machine mapping fails closed instead of inheriting the fallback machine.
+    const expectedMachine = machineByAbi[abi];
+    if (!expectedMachine) return false;
     if (libraries.some(({ machine, needed }) => machine !== expectedMachine
       || !Array.isArray(needed)
       || needed.some((dependency) => !nameSet.has(dependency) && !platformLibraries.has(dependency)))) return false;
