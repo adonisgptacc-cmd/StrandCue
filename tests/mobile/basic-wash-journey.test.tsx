@@ -285,32 +285,69 @@ describe('basic-wash journey through Today', () => {
     expect(execution.steps.length).toBe(2);
     const stepId = execution.steps[0].stepId;
 
-    // 5. Record one step as completed.
-    const completed = applyExecutionCommand(
+    // 5. Confirm both actual steps, then explicitly finish the routine.
+    const firstConfirmed = applyExecutionCommand(
       execution,
       { kind: 'complete-step', stepId },
-      { at: '2026-10-11T09:01:00+02:00' },
+      { at: '2026-10-11T09:01:00.000Z' },
+    ) as ProtocolExecution;
+    const bothConfirmed = applyExecutionCommand(
+      firstConfirmed,
+      { kind: 'complete-step', stepId: execution.steps[1].stepId },
+      { at: '2026-10-11T09:02:00.000Z' },
+    ) as ProtocolExecution;
+    const completed = applyExecutionCommand(
+      bothConfirmed,
+      { kind: 'complete' },
+      { at: '2026-10-11T09:03:00.000Z' },
     ) as ProtocolExecution;
     const executedEvents = executionEvents(completed);
-    expect(executedEvents).toHaveLength(1);
+    expect(executedEvents).toHaveLength(2);
     expect(executedEvents[0].stepId).toBe(stepId);
     expect(executedEvents[0].position).toBe(1);
 
+    // The continuity claim requires a terminal routine, not a receipt mock
+    // that calls a still-running one completed.
+    expect(completed.status).toBe('completed');
+
     // 6. Submit a Cue Check that references the same execution as the executed step.
+    const cueObservation = {
+      timing: 'immediate' as const,
+      observedAt: '2026-10-11T09:30:00.000Z',
+      overallResult: 'better' as const,
+      notes: 'felt cleaner',
+    };
     rpcMock.mockResolvedValueOnce({
-      data: cueReceiptData,
+      data: {
+        ...cueReceiptData,
+        observedAt: cueObservation.observedAt,
+        observation: cueObservation,
+        confirmedSteps: completed.steps.map(step => ({
+          stepId: step.stepId,
+          position: step.position,
+          confirmedAt: step.confirmedAt,
+          action: step.planned.action,
+          productId: step.planned.productId,
+          productVersionId: step.planned.productVersionId,
+          toolId: step.planned.toolId,
+          toolVersionId: step.planned.toolVersionId,
+        })),
+      },
       error: null,
     });
 
     const receipt = await recordCueCheck({
       operationId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
       executionId: EXECUTION_ID,
-      observation: { timing: 'immediate', observedAt: OBSERVED_AT, overallResult: 'better', notes: 'felt cleaner' },
+      observation: cueObservation,
     });
 
     expect(receipt.executionId).toBe(EXECUTION_ID);
     expect(receipt.executionId).toBe(execution.executionId);
     expect(receipt.observation.overallResult).toBe('better');
+    expect(receipt.confirmedSteps.map(step => step.stepId)).toEqual(
+      executedEvents.map(event => event.stepId),
+    );
 
     const [cueCall] = rpcMock.mock.calls.filter(c => c[0] === 'record_cue_check');
     expect(cueCall[1].p_execution_id).toBe(EXECUTION_ID);
