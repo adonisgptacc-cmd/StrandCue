@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ProtocolExecution } from '../../packages/domain/src/protocol-execution.ts';
-import { asUser, complete, database, USER_A, USER_B } from './harness.ts';
+import { asUser, complete, database, USER_A, USER_B, UNVERIFIED } from './harness.ts';
 import { cueCounts, nowIso, observation, privileged, recordCue, seedRun } from './support/cue-fixtures.ts';
 
 // Local synthetic composition proof only. The trusted run is a setup fixture,
@@ -168,5 +168,78 @@ describe('J-01 local database composition (not signed-device acceptance)', () =>
     expect(await cueDetail(db, cue.recordId)).toEqual(original);
     expect({ execution: await executionCounts(db), cue: await cueCounts(db) }).toEqual(before);
     await expect(active(db)).resolves.toBeNull();
+  });
+
+  it('J01-13c cold restart restores the same execution id and in-flight progress', async () => {
+    const runId = await seedRun(db, USER_A);
+    const executionId = crypto.randomUUID();
+    const started = await start(db, runId, executionId);
+    const first = await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
+    const paused = await apply(db, commandArgs(executionId, first.revision, { kind: 'pause' }));
+
+    // A cold restart is a fresh aggregate read with no in-memory handle carried over.
+    const restored = await active(db);
+    expect(restored?.execution).toMatchObject({
+      executionId,
+      recommendationRunId: runId,
+      status: 'paused',
+      revision: 2,
+    });
+    expect(restored?.execution.execution.steps.map(step => step.state)).toEqual(['confirmed', 'pending']);
+    expect(restored?.execution.execution.steps.map(step => step.planned)).toEqual(
+      started.execution.steps.map(step => step.planned),
+    );
+
+    // Resume from the restored state and finish: same execution id, no duplicated step.
+    const resumed = await apply(db, commandArgs(executionId, paused.revision, { kind: 'resume' }));
+    const completed = await finish(db, executionId, resumed.revision);
+    expect(completed.status).toBe('completed');
+    await expect(active(db)).resolves.toBeNull();
+  });
+
+  it('J01-05c a completed routine cannot be executed twice', async () => {
+    const runId = await seedRun(db, USER_A);
+    const executionId = crypto.randomUUID();
+    await start(db, runId, executionId);
+    const first = await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
+    const completed = await finish(db, executionId, first.revision);
+    expect(completed.status).toBe('completed');
+
+    const countsBefore = await executionCounts(db);
+
+    // Every further mutation on the terminal execution is rejected.
+    await expect(apply(db, commandArgs(executionId, completed.revision, { kind: 'abandon', reason: 'after completion' })))
+      .rejects.toThrow(/execution-terminal|execution-not-active|run-not-owned/i);
+    await expect(apply(db, commandArgs(executionId, completed.revision, { kind: 'complete-step', stepId: 'step-2' })))
+      .rejects.toThrow(/execution-terminal|execution-not-active|run-not-owned/i);
+
+    // Counts are unchanged: no duplicate history, no second execution.
+    expect(await executionCounts(db)).toEqual(countsBefore);
+    await expect(active(db)).resolves.toBeNull();
+  });
+
+  it('J01-11c an expired or unauthenticated session cannot read or mutate; owner reconnect recovers', async () => {
+    const runId = await seedRun(db, USER_A);
+    const executionId = crypto.randomUUID();
+    await start(db, runId, executionId);
+    await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
+
+    // Unverified (expired) session: read is denied, no mutation.
+    await asUser(db, UNVERIFIED);
+    await expect(active(db)).rejects.toThrow(/account-not-active|not-found|execution-not-found/);
+    await expect(apply(db, commandArgs(executionId, 1, { kind: 'resume' })))
+      .rejects.toThrow(/account-not-active|execution-not-found|run-not-owned|not-found/);
+
+    // Anonymous session: same denial.
+    await asUser(db, null);
+    await expect(active(db)).rejects.toThrow(/permission denied|not-found/);
+
+    // Reconnect as the owner: execution and progress are intact.
+    await asUser(db, USER_A);
+    const restored = await active(db);
+    expect(restored?.execution).toMatchObject({ executionId, recommendationRunId: runId, status: 'in_progress' });
+    expect(restored?.execution.execution.steps.map(step => step.state)).toEqual(['confirmed', 'pending']);
+    const countsAfter = await executionCounts(db);
+    expect(countsAfter.executions).toBe(1);
   });
 });
