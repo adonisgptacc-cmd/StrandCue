@@ -9,8 +9,13 @@ purge + legal-hold flag), `supabase/migrations/20261016155100_consent_retention_
 routine; the schedule lives in `workers/account-deletion`, which runs the
 account-deletion claim first and the retention pass second on the same
 once-per-minute Cron Trigger. Inside the retention pass the order is
-exports, then executions, then consent. This runbook is the operator summary; the
-migration headers document every number with rationale.
+expired export documents, then expired terminal executions (events, then
+operations ledger rows, then the execution row), then expired consent history,
+then expired Cue Check operation receipts, then expired Heat Coach operation
+receipts, then expired treatment programme operation receipts. Deletion records
+are retained by the legal rule (no deletion RPC is called here). This runbook
+is the operator summary; the migration headers document every number with
+rationale.
 
 ## Per-category rule, window, and order
 

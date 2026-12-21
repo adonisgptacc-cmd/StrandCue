@@ -8,7 +8,7 @@ Run `node scripts/account-deletion-cli.ts` using the repository's supported Node
 
 ## Cloudflare scheduled worker
 
-The deployable worker lives in `workers/account-deletion`. It exports only a `scheduled` handler, claims no more than one deletion job per invocation, and runs once per minute from the Cron Trigger in `wrangler.jsonc`. Each invocation then runs one deterministic retention pass (expired export documents, then expired terminal executions; deletion records are retained by the legal rule). See `docs/runbooks/privacy-retention.md` for the per-category rules. It has no public HTTP handler or route. Cloudflare invocation logs receive one structured metric per run per pass:
+The deployable worker lives in `workers/account-deletion`. It exports only a `scheduled` handler, claims no more than one deletion job per invocation, and runs once per minute from the Cron Trigger in `wrangler.jsonc`. Each invocation then runs one deterministic retention pass: expired export documents, then expired terminal executions (events, then operations ledger rows, then the execution row), then expired consent history, then expired Cue Check operation receipts, then expired Heat Coach operation receipts, then expired treatment programme operation receipts. Deletion records are retained by the legal rule (no deletion RPC is called here). See `docs/runbooks/privacy-retention.md` for the per-category rules. It has no public HTTP handler or route. Cloudflare invocation logs receive one structured metric per run per pass:
 
 ```json
 {"event":"account_deletion_worker_run","outcome":"idle|deleted|failed","jobs":0,"durationMs":0}

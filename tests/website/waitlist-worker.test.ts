@@ -151,6 +151,26 @@ describe('website Worker signup gates', () => {
     expect(calls).toHaveLength(0);
   });
 
+  it('enforces the actual byte limit on multibyte form data', async () => {
+    const prefix = VALID_BODY + '&extra=';
+    const atLimit = prefix + 'é'.repeat(Math.floor((4096 - prefix.length) / 2));
+    const exact = atLimit.padEnd(atLimit.length + 4096 - new TextEncoder().encode(atLimit).length, 'x');
+    const { database, calls } = databaseStub();
+    const env = environment({ WAITLIST: database });
+    expect((await handleRequest(postRequest(exact), env)).status).toBe(303);
+    expect((await handleRequest(postRequest(exact + 'x'), env)).status).toBe(413);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('checks the complete form media type while allowing charset parameters', async () => {
+    const type = 'application/x-www-form-urlencoded';
+    const { database, calls } = databaseStub();
+    const env = environment({ WAITLIST: database });
+    expect((await handleRequest(postRequest(VALID_BODY, { contentType: type + '; charset=utf-8' }), env)).status).toBe(303);
+    expect((await handleRequest(postRequest(VALID_BODY, { contentType: type + '-extra' }), env)).status).toBe(415);
+    expect(calls).toHaveLength(1);
+  });
+
   it('refuses a content type it does not accept', async () => {
     const response = await handleRequest(
       postRequest(VALID_BODY, { contentType: 'application/json' }),
@@ -436,6 +456,11 @@ describe('website Worker responses', () => {
   it('uses the same content security policy as the static site', () => {
     const headers = readFileSync('website/public/_headers', 'utf8');
     expect(headers).toContain(CONTENT_SECURITY_POLICY);
+  });
+
+  it('uses the StrandCue favicon on the confirmation page', async () => {
+    const response = await handleRequest(new Request('https://strandcue.co.za/waitlist/thanks'), environment());
+    expect(await response.text()).toContain('<link rel="icon" href="/brand/favicon.png" type="image/png">');
   });
 
   it('applies the base header set on its own when no extra header is given', () => {

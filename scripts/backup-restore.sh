@@ -249,6 +249,16 @@ verify() {
 }
 
 cleanup() {
+    # A malformed RETENTION_DAYS (empty, non-numeric, or negative) would make
+    # find fail silently -- its stderr is suppressed above -- so zero files
+    # match and the script would log "Deleted 0 backup(s)" and exit 0,
+    # falsely reporting successful cleanup. Fail loudly instead.
+    case "$RETENTION_DAYS" in
+        ''|*[!0-9]*)
+            error "RETENTION_DAYS must be a non-negative integer, got: $RETENTION_DAYS"
+            ;;
+    esac
+
     log "Cleaning up backups older than $RETENTION_DAYS days..."
 
     local deleted=0

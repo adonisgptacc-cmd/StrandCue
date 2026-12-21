@@ -133,11 +133,13 @@ describe('public website content', () => {
     for (const available of ['Structured Hair Passport', 'My Shelf and My Tools foundations', 'Export and account deletion foundations']) {
       expect(home, `missing alpha capability: ${available}`).toContain(available);
     }
-    for (const developing of ['Condition-aware Today check-in', 'Explainable routine preview and execution', 'Cue Checks']) {
-      expect(home, `missing in-development capability: ${developing}`).toContain(developing);
+    const development = home.split('<h3>In development</h3>')[1]?.split('</article>')[0];
+    const later = home.split('<h3>Planned after the core loop</h3>')[1]?.split('</article>')[0];
+    for (const developing of ['Condition-aware Today check-in', 'Explainable routine preview and execution', 'Cue Checks', 'Weather context', 'Routine Audit']) {
+      expect(development, `missing in-development capability: ${developing}`).toContain(developing);
     }
-    for (const planned of ['Private progress photos', 'Barcode and label-assisted product discovery', 'Weather and travel context', 'Routine Audit']) {
-      expect(home, `missing planned capability: ${planned}`).toContain(planned);
+    for (const planned of ['Private progress photos', 'Barcode and label-assisted product discovery', 'Travel context', 'Product comparison']) {
+      expect(later, `missing planned capability: ${planned}`).toContain(planned);
     }
   });
 

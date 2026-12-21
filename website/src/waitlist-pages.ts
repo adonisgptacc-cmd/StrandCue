@@ -125,6 +125,7 @@ function renderHtml(content: PageContent): string {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${content.title} | StrandCue</title>
   <meta name="robots" content="noindex">
+  <link rel="icon" href="/brand/favicon.png" type="image/png">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>

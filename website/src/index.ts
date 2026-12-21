@@ -103,6 +103,27 @@ function isAcceptedOrigin(request: Request, requestUrl: URL): boolean {
 
 const MAX_BODY_LENGTH = 4096;
 
+async function readFormBody(request: Request): Promise<string | null> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const bytes = new Uint8Array(MAX_BODY_LENGTH);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return new TextDecoder().decode(bytes.subarray(0, length));
+      if (value.byteLength > bytes.length - length) {
+        await reader.cancel();
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function normalisePath(pathname: string): string {
   return pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
 }
@@ -127,15 +148,15 @@ async function handleSignup(
     return renderWaitlistPage('forbidden');
   }
   const contentType = request.headers.get('Content-Type') ?? '';
-  if (!contentType.toLowerCase().startsWith('application/x-www-form-urlencoded')) {
+  if (contentType.split(';', 1)[0]?.trim().toLowerCase() !== 'application/x-www-form-urlencoded') {
     return renderWaitlistPage('content_type');
   }
   const declaredLength = Number(request.headers.get('Content-Length') ?? '0');
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_LENGTH) {
     return renderWaitlistPage('too_large');
   }
-  const body = await request.text();
-  if (body.length > MAX_BODY_LENGTH) {
+  const body = await readFormBody(request);
+  if (body === null) {
     return renderWaitlistPage('too_large');
   }
   const fields = parseFields(body);

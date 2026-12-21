@@ -1645,3 +1645,56 @@ On codex/j01-coverage-gaps from 65da7b9, completed the active full verification 
 ## 21 December 2026 Operational safety integration (backup/restore + receipt retention)
 
 On `codex/operational-safety-integration-2026-12-21` from clean baseline `5f8331d`, in dedicated worktree `.worktrees/ops-safety-integration` with single-writer ownership recorded in the receipt (the parallel-editor safeguard for this lane). Integrated the Desktop-lineage items the J-01 baseline entry flagged for later: backup guard `3905ae6` + `ea1b457` and retention `f075787`, staged via `git cherry-pick -n` (16 files; merge base `389ea7d` shares every affected file with `5f8331d`; all staged blobs hash-verified byte-identical to source at adoption). Waitlist `030aa6a` and the uncommitted website changes are out of this slice; the Desktop's uncommitted backup-related content is documentation of the same commits, so no additional uncommitted code safeguards exist. New: `tests/database/receipt-retention-worker.test.ts` drives the real `processRetentionCleanup` through a PostgREST-like named-argument adapter against the fully migrated disposable database as `service_role`, pinning the worker-to-schema join (six-RPC order, named arguments, expired purges and boundary retention across all three receipt families, rerun-zero, stop-at-failure with recovery after a grant revocation); RED on the base worker (3 failed — it never calls the Heat Coach RPC even with its grant revoked) and GREEN on the adopted worker (3 passed). Proof (Node 24.22.3 / npm 11.19.1, `--maxWorkers=1`, serial): focused 10 files / 155 tests / exit 0; disposable postgres:17 rehearsal harness (`--network none`, read-only mount) 10/10 pre-fix and 11/11 post-fix, plus the runbook's docker command proven verbatim (11/11, exit 0). Independent fresh-context review: approve, no Critical; both Importants fixed in this commit test-first — the rehearsal RLS gate now mirrors the universal application-table invariant (`hardening.test.ts:12-21`) instead of 13 hardcoded tables (RED: the old gate let a non-core table's RLS loss commit; GREEN with the universal gate; fixture hardened with `tombstone_probe` RLS+FORCE and a `consent_records` table), and the runbook's docker command is CRLF-safe (committed blobs are LF-correct; a repo-wide `.gitattributes` `*.sh eol=lf` is flagged for owner approval, not applied). Minors M-1..M-4 (runbook summary sentences, machine-specific PATH probe, `RETENTION_DAYS` validation) deferred per the review gate. Final full chain on the candidate tree: all 8 steps exit 0 — 299 files / 5758 tests passed / 68 skipped, coverage 91.24/85.08/92.1/94.07, control-plane METADATA-PASS, DEPENDENCY-POLICY-PASS across all four trees (10:56 to 11:20 +02:00); exact exits, evidence locations and the nine remaining production recovery gaps (stale ~601 h recovery point vs the 1 h target, unverified production RTO, Auth/secrets/Edge/Cloudflare configuration outside the PostgreSQL archive, separate D1 waitlist restore proof, hosted Auth/Storage inventory boundaries, hosted retention gate pending worker deployment and a verified scheduled run) are recorded in docs/verification/2026-12-21-operational-safety-integration.md with the T3 audit at .assistant/audits/2026-12-21-operational-safety-integration.md. Incident note: two early session commands ran without the worktree pin (a no-op cherry-pick race and a stray `npm ci` against the main Desktop checkout); the main checkout was verified intact after each (HEAD `ea1b457`, no git residue, no tracked-file change; only its gitignored `node_modules` reinstalled, exit 0), and all pre-existing worktrees and dirty patches are preserved. One local commit made after the chain passed; release HOLD stands — no push, merge, deployment, EAS dispatch, publication or hosted change. Next session should start with either the production recovery evidence (a fresh authorized backup rehearsed in a separate matching target with measured RTO), the waitlist slice (`030aa6a` + website changes), or the J-01 signed-device prerequisites; the `.gitattributes` recommendation awaits an owner decision.
+
+---
+
+## 21 December 2026 Website and waitlist integration slice
+
+On `codex/website-waitlist-integration` from clean baseline `2f0540dc`, in dedicated isolated worktree
+`C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\worktree` with single-writer ownership. Branch `codex/website-waitlist-integration` is exclusive to this worktree; no other lane writes to it.
+
+### Reconciliation (adopted after reviewing each change against the base)
+- `website/src/index.ts` — adopted commit `030aa6a` ("fix(website): enforce waitlist form body limits and media type") verbatim: added `readFormBody` (byte-capped `MAX_BODY_LENGTH=4096` stream read; returns `null` when oversized) and media-type parsing via `contentType.split(';', 1)[0]?.trim().toLowerCase() === 'application/x-www-form-urlencoded'` (allows `charset=` parameters, rejects `-extra` suffixes). Hash-verified byte-identical to `030aa6a`.
+- `website/src/waitlist-pages.ts` — adopted the Desktop change: adds `<link rel="icon" ...favicon.png>` to result pages (matches the new favicon test).
+- `website/public/index.html` — adopted the Desktop change: rewords the status intro; moves "Weather context" and "Routine Audit for advisory feedback" from Planned to In-development (matches the reworked site-content test and Phase 1 scope).
+- `tests/website/waitlist-worker.test.ts` — adopted the Desktop change: adds the multibyte byte-limit test, the media-type/charset test, and the confirmation-page favicon test.
+- `tests/website/site-content.test.ts` — adopted the Desktop change: reworks the capability test to scope developing/planned assertions to their `<article>` sections and adds Weather context / Routine Audit / Travel context / Product comparison.
+- Original dirty Desktop checkout and unrelated patches (package.json, package-lock.json, instruction-map.md, plus untracked archive/docs/product/docs/state/superpowers/scripts) preserved untouched; nothing written to the Desktop checkout.
+
+### Verification (Node 24.22.3 / npm 11.19.1, explicit --maxWorkers=1, serial)
+- `npm ci` in worktree: exit 0, 934 packages, `package-lock.json` byte-unchanged (`npm ci` never modifies the lockfile).
+- `vitest run tests/website`: **160 passed / 4 files / exit 0** (includes the new byte-limit, media-type and favicon tests plus the reworked capability test).
+- `vitest run tests/tooling/rehearsal.test.ts` (new RETENTION_DAYS regression, see below): included in the 165 total below.
+- Combined `vitest run tests/website tests/tooling/rehearsal.test.ts`: **165 passed / 5 files / exit 0**.
+- `eslint` on the 6 changed TS files (`--max-warnings=0`): exit 0 (clean).
+- `tsc --noEmit`: exit 0 (clean; tsconfig includes website/src and tests).
+- E2E against real local `wrangler dev` (127.0.0.1:8787) + disposable local D1 (migration `0001_waitlist_signups.sql` applied via `node:sqlite`): **16/16 checks passed, exit 0**:
+  - valid signup → 303 to /waitlist/thanks, exactly 1 row stored;
+  - duplicate signup → same 303, row count unchanged (no second row; `ON CONFLICT(email) DO NOTHING`);
+  - oversized body → 413; malformed media type → 415; unsupported method → 405; invalid email → 400; missing consent → 400; wrong origin → 403;
+  - injected `<script>` not reflected in any response body; submitted email never echoed;
+  - GET /waitlist (browser nav) → 303 to /#waitlist (Worker serves the form, not asset-router 404/405);
+  - GET /waitlist/thanks → 200 with x-robots-tag noindex; confirmation page links privacy@strandcue.co.za for deletion;
+  - existing pages / and /privacy → 200 (behavior preserved).
+- Local D1 final row count: exactly 1 (one valid + deduped duplicate).
+
+### Step 4 — operational documentation discrepancies closed
+- `docs/runbooks/privacy-retention.md` (M-1): corrected the retention-pass summary sentence to name all six cleanup operations in order (expired export documents; terminal executions — events, operations ledger, execution row; consent history; Cue Check operation receipts; Heat Coach operation receipts; treatment programme operation receipts).
+- `docs/runbooks/account-deletion.md` (M-2): corrected the same summary to name all six operations instead of only exports + executions.
+- `scripts/backup-restore.sh` (M-4): `cleanup()` now validates `RETENTION_DAYS` as a non-negative integer (`case ''|*[!0-9]*)`) and fails loudly via `error` before invoking `find`, so a malformed value can no longer hide a find error and falsely report "Deleted 0 backup(s)". File kept consistently CRLF (no line-ending convention change applied; that broader change stays separate, owner decision).
+- `tests/tooling/rehearsal.test.ts`: added a focused regression asserting the script validates malformed `RETENTION_DAYS` (matches the validation message, the `case` guard, and the `*[!0-9]*` pattern).
+
+### Address-ownership confirmation and abuse protection
+- Address ownership: `email` is `UNIQUE`; `ON CONFLICT(email) DO NOTHING` makes the first consent recorded for an address the owner, and re-submissions are no-ops that return the same success answer (no second row). Verified against live D1 (row count unchanged on duplicate).
+- Abuse protection: honeypot field (`company`) → success answer with nothing stored; origin gate (production origin or same-origin localhost navigation; `Origin: null` admitted only with same-origin fetch metadata; wrong origin never rescued); byte cap (4096); media-type gate.
+- No unverified email is represented as confirmed: the waitlist is a signup list only; the confirmation page states "You are on the waitlist" and offers deletion via privacy@strandcue.co.za — it never claims email verification/confirmation.
+- Preserved the owner's previous rate-limiting deferral: no per-IP/per-email rate limit was added to the waitlist (abuse protection remains honeypot + origin gate + byte/media-type gates only).
+
+### Remaining gaps (documented, not represented as closed)
+- Database-failure honesty proven at unit-test level only (mocked DB throws; worker returns 500 with no internal detail, logs once). Forcing a real D1 failure against the local Worker was not attempted; this is a gap, not a pass.
+- No waitlist rate limiting (deliberate — owner deferral preserved). Documented above as a gap.
+- Release stays HOLD: no push, no merge, no deployment, no EAS dispatch, no hosted change, no content publication, no external email.
+
+### Evidence locations
+- Worktree: `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\worktree` (branch `codex/website-waitlist-integration`, clean at base `2f0540dc`).
+- Gate evidence: this project-state.md entry; vitest output for 165 tests; E2E script `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\e2e-waitlist.mjs` (16 checks); wrangler-dev.log; D1 SQLite at `worktree\website\.wrangler\state\v3\d1\miniflare-D1DatabaseObject\*.sqlite`.
