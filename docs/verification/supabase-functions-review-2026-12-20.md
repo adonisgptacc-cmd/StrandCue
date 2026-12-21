@@ -36,7 +36,27 @@ Reviewer: Codex maintainer agent for the source review; a separate fresh-context
 
 Renewal decision: keep this claim enabled and narrowly scoped; set `checked_at` to `2026-12-20`, next `review_after` to `2027-01-19` (30 days). Link this receipt in the claim text. Preserve the Expo claim and all its evidence byte-for-byte. Do not alter audit logic, test clocks, policy failures, migration grants, dependencies or hosted resources to remove the HOLD.
 
-Post-renewal `npm run audit:control-plane`: exit 0, `METADATA-PASS`, no findings; the unrelated Expo object matches its baseline. Fresh independent review: approved as above. Full `npm run verify`: running on the corrected J-01 coverage branch with Node v24.22.3 and `VITEST_MAX_WORKERS=1`; final outcome will be recorded before handoff. A metadata PASS or local full-gate PASS cannot close the real product-content, hosted or signed-device acceptance gates.
+Post-renewal `npm run audit:control-plane`: exit 0, `METADATA-PASS`, no findings; the unrelated Expo object matches its baseline. Fresh independent review: approved as above. The full gate completed as recorded below. A metadata PASS or local full-gate PASS cannot close the real product-content, hosted or signed-device acceptance gates.
+
+### Full corrected-branch verification
+
+Command: `npm run verify`, Node v24.22.3, `VITEST_MAX_WORKERS=1`. Actual final exit: **1**, at dependency policy. All preceding stages passed.
+
+| Stage | Measured outcome |
+| --- | --- |
+| Runtime | PASS, Node v24.22.3 |
+| Typecheck | PASS, domain and mobile |
+| Lint | PASS, zero warnings |
+| Full tests | 298 files passed / 10 skipped; 5,754 tests passed / 68 skipped; no failures; 1,669.20 seconds |
+| Coverage | All configured thresholds passed; statements 91.24%, branches 85.08%, functions 92.10%, lines 94.07% |
+| Control-plane audit | METADATA-PASS, no findings |
+| Web export | PASS, `Exported: dist` |
+| Expo compatibility | PASS, dependencies up to date |
+| Dependency policy | HOLD, 5 findings across root and two runner trees |
+
+Dependency-policy output: root has 3 findings (`ADVISORY-UNEXCEPTED`, `ADVISORY-SEVERITY`), summary 1 critical / 0 high / 1 moderate. EAS runner has 1 `RUNNER-REVIEW-DATE` finding, with 18 moderate / 8 reviewed advisories. Mutation runner has 1 `RUNNER-REVIEW-DATE` finding, summary 1 critical / 0 high / 1 moderate. Both runner reviews have `recheckOn: 2026-12-18`, `expiresOn: 2026-12-25`. The account-deletion standalone tree passed. These are distinct from the resolved Supabase claim. Exact advisory diagnosis is recorded below before final handoff.
+
+The 68 skips remain skips: this command is not hosted API, production migration, signed-device or real product-content acceptance. Source/test/metadata hashes below were rechecked unchanged after the full run. No further source or policy inputs were modified by this task after verification.
 
 ### Verification input identity
 
