@@ -110,7 +110,7 @@ external steps; none is done in this change:
    failures. The metric carries counts only:
 
 ```json
-{"event":"retention_cleanup_run","outcome":"completed","exportsPurged":0,"executionsPurged":0,"eventsPurged":0,"operationsPurged":0,"consentsPurged":0,"cueCheckOperationsPurged":0,"durationMs":0}
+{"event":"retention_cleanup_run","outcome":"completed","exportsPurged":0,"executionsPurged":0,"eventsPurged":0,"operationsPurged":0,"consentsPurged":0,"cueCheckOperationsPurged":0,"heatCoachOperationsPurged":0,"treatmentProgrammeOperationsPurged":0,"durationMs":0}
 ```
 
 Alert on `outcome=failed`, on repeated failures, and on a growing backlog
@@ -209,9 +209,11 @@ stale when a bound source revision or exact published rule no longer matches; it
 silently recomputed or rewritten.
 
 `strandcue_private.heat_coach_operations` contains private idempotency payloads and receipts. It is never
-owner-readable or exported. I6.3 does not introduce a new scheduled deletion pass: operation-receipt cleanup
-must be added to the existing reviewed retention worker before public launch. Until then this is an explicit
-retention HOLD, while account deletion still removes every receipt by cascade.
+owner-readable or exported. The local retention worker calls `heat_coach_operation_retention_cleanup(as-of)`
+after Cue Check cleanup and before treatment programme cleanup. Both receipt calls use the same cutoff
+and delete only receipts strictly older than 30 days. The worker reports separate counts in its success log.
+A later pass can safely rerun the cleanups because each call deletes only rows still present. The hosted
+retention gate remains open pending worker deployment and verification of a scheduled run.
 
 `strandcue_private.heat_rule_publications` is shared reviewed content, starts empty, is not owner data and is
 not removed with an owner. A migration must never populate it. Publication remains a separate two-person
