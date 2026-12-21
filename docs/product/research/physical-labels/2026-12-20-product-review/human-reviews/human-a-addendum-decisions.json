@@ -1,0 +1,24 @@
+{
+  "sourceFile": "human-a-completed-manufacturer-addendum.docx",
+  "sha256": "1d7e921f839d8b35dc9da6a62938a64cf7e18cec2426dba2ab98698610548362",
+  "nameAsSigned": "Lynette Adonis",
+  "signatureAsEntered": "LSA",
+  "dateTimeAsEntered": "21.12.26 18:34",
+  "timeZone": "unspecified",
+  "sectionDecisions": [
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree"
+  ],
+  "overallDecision": "Accept",
+  "ownerAsEntered": "Lynette Adonis",
+  "ownedProductsVerbatim": "Garnier Bannana and shampoo",
+  "manufacturerResponseAsEntered": "none",
+  "reasoningFields": "Blank",
+  "scope": "Acceptance of the manufacturer addendum as submitted. Conditioner clarification and exact owned-version identification remain unresolved.",
+  "originalPacket": "770EDFCCAEA5B3DB22ED046B23F910C9D2640E4DF7BB095E5D914AAB3F757FCC",
+  "manufacturerBinding": "c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d"
+}
