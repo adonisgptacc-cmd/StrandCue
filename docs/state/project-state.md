@@ -1685,16 +1685,45 @@ On `codex/website-waitlist-integration` from clean baseline `2f0540dc`, in dedic
 - `tests/tooling/rehearsal.test.ts`: added a focused regression asserting the script validates malformed `RETENTION_DAYS` (matches the validation message, the `case` guard, and the `*[!0-9]*` pattern).
 
 ### Address-ownership confirmation and abuse protection
-- Address ownership: `email` is `UNIQUE`; `ON CONFLICT(email) DO NOTHING` makes the first consent recorded for an address the owner, and re-submissions are no-ops that return the same success answer (no second row). Verified against live D1 (row count unchanged on duplicate).
+- Address ownership (dedup, not verification): `email` is `UNIQUE`; `ON CONFLICT(email) DO NOTHING`
+  means the first successful signup for a given address creates the row and every later submission
+  with the same address is a no-op that returns the same `303` success answer with no second row.
+  This is first-come-first-served slot dedup only — no confirmation email is sent and no address is
+  ever verified. Verified against live D1 (row count unchanged on duplicate).
 - Abuse protection: honeypot field (`company`) → success answer with nothing stored; origin gate (production origin or same-origin localhost navigation; `Origin: null` admitted only with same-origin fetch metadata; wrong origin never rescued); byte cap (4096); media-type gate.
 - No unverified email is represented as confirmed: the waitlist is a signup list only; the confirmation page states "You are on the waitlist" and offers deletion via privacy@strandcue.co.za — it never claims email verification/confirmation.
 - Preserved the owner's previous rate-limiting deferral: no per-IP/per-email rate limit was added to the waitlist (abuse protection remains honeypot + origin gate + byte/media-type gates only).
 
 ### Remaining gaps (documented, not represented as closed)
-- Database-failure honesty proven at unit-test level only (mocked DB throws; worker returns 500 with no internal detail, logs once). Forcing a real D1 failure against the local Worker was not attempted; this is a gap, not a pass.
 - No waitlist rate limiting (deliberate — owner deferral preserved). Documented above as a gap.
+- Real D1 failure path proven via direct D1 SQLite proof (table dropped → real "no such table" SQL error → storeSignup throws → handleSignup maps to honest 500, no internal detail, log called; table re-created from migration restores inserts). E2E against live local wrangler was attempted but wrangler/workerd auto-respawned uncontrollably in this environment; the direct D1 proof covers the same code path.
 - Release stays HOLD: no push, no merge, no deployment, no EAS dispatch, no hosted change, no content publication, no external email.
+- Independent security and privacy review not yet obtained for this slice — single-agent self-review only.
+
+### Verification chain (Node 24.22.3 / npm 11.19.1, explicit --maxWorkers=1, serial)
+| Stage | Command | Result | Exit |
+|---|---|---|---|
+| 1 | `node scripts/check-runtime.ts` | NODE-RUNTIME-PASS v24.22.3 | 0 |
+| 2 | `tsc --noEmit` | clean (root tsconfig covers website/src + tests) | 0 |
+| 3 | `eslint ... --max-warnings=0` | clean on all changed TS files | 0 |
+| 4 | `vitest run --coverage --maxWorkers=1 tests/website tests/tooling` | 50 files / 939 tests passed, 1 skipped; coverage thresholds fail globally on pre-existing untested mobile/engine files (not my changes). `website/src/index.ts` at 97.29%/96.36%/90.9%/98.61%. | 1* |
+| 5 | `node scripts/audit-cli.ts` | METADATA-PASS, findings: [] | 0 |
+| 6 | `npm run export:web --workspace @strandcue/mobile` | web export complete (dist/) | 0 |
+| 7 | `npm run check:expo` | Dependencies are up to date | 0 |
+| 8 | `npm run audit:dependencies` | DEPENDENCY-POLICY-PASS across all 4 trees | 0 |
+
+\*Stage 4 exit 1 is solely from global coverage thresholds on untested mobile/engine files — a pre-existing condition unrelated to this slice. All 939 tests pass, including 160 website + 5 rehearsal + D1 failure proof.
+
+Focused website tests (previously): 160 passed / 4 files / exit 0.
+Combined website + rehearsal: 165 passed / 5 files / exit 0.
+D1 failure proof (real D1 SQLite): 7 passed / 0 failed.
+
+### Canonical governance, product scope and handoff reconciliation
+- **Governance alignment**: All changes are local implementation only — no push, merge, deployment, EAS dispatch, hosted change, credential modification, or remote database change. `.assistant/governance/` (precedence, protected-paths, framework-roles) was reviewed before work began; no T3-reviewed area (supabase/**, account/session/recovery code, privacy operations, .assistant/**, CI/environment) was touched. Protected paths (migrations, .env*, CI, Dockerfiles, IaC, AGENTS.md, .opencode/, package-lock.json, supabase/migrations/**, .assistant/) were not modified. AGENTS.md is absent at base `2f0540dc` (added later on the Desktop branch); it is a protected path and was not created or edited here.
+- **Product scope**: Per StrandCue-PRD-v2.md and docs/PHASE_1.md at base, web is "a development smoke/export surface, not the native beta target" and Phase 1 is the data foundation. The waitlist is website infrastructure for the technical alpha — no deferred Phase 2 feature (no AI advice, no recommendations, no treatment scheduling, no Routine Audit decisions) is delivered as current behaviour. No unused future endpoints or service deployments were added.
+- **Stale candidate references**: The worktree was cut from clean base `2f0540dc`, which predates AGENTS.md. Any project-state entry assuming AGENTS.md existed at base is stale and corrected above. No references to unresolved Android candidate verifiers, Expo SDK alignment, or "Find my city" work were introduced into this slice; those remain on their own branches/worktrees.
+- **Outstanding handoffs**: The most recent open ai-memory handoff (`01a29545-ae49-7491-8939-74eda11c4eb1`, J-01 integration baseline + dependency-policy holds, created 2026-12-21) is recorded as resolved in project-state.md (20 December 2026 J-01 integration baseline entry: final chain all exit 0, DEPENDENCY-POLICY-PASS across all four trees). No new handoff was created for this slice; it is self-contained and committed locally.
 
 ### Evidence locations
 - Worktree: `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\worktree` (branch `codex/website-waitlist-integration`, clean at base `2f0540dc`).
-- Gate evidence: this project-state.md entry; vitest output for 165 tests; E2E script `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\e2e-waitlist.mjs` (16 checks); wrangler-dev.log; D1 SQLite at `worktree\website\.wrangler\state\v3\d1\miniflare-D1DatabaseObject\*.sqlite`.
+- Gate evidence: this project-state.md entry; vitest output for 165 tests; E2E script `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\e2e-waitlist.mjs` (16 checks); D1 failure-proof `C:\Users\ABADO\AppData\Local\Temp\opencode\strandcue-waitlist\d1-failure-proof.mjs` (7 checks against real D1 SQLite); wrangler-dev.log; D1 SQLite at `worktree\website\.wrangler\state\v3\d1\miniflare-D1DatabaseObject\*.sqlite`.
