@@ -141,3 +141,10 @@ The L1–L4 recovery results above were recorded before the override, which chan
 - Signed-device acceptance (J01-01…J01-22 signed track): requires signed APK, device, hosted backend, and the content gate (no Human A/B reviewed exact-version packet) — remains NOT RUN/BLOCKED for the signed track; local L1–L4 evidence never closes signed rows.
 - Content gate D-01…D-05 (exact version confirmation, Human A/B review, rule publication) pending owner.
 - Release HOLD stands: no push, merge, deploy, EAS dispatch, hosted change, or content publication.
+
+## 2026-12-22: emulator defect fixes (`codex/j01-emulator-defects-2026-12-22`)
+
+- Candidate `aa3ea380e8a77097ccf3fcbe23645be292db37b6` on base `d97fb75`. APK SHA-256 `a93e8dffe0d1ab028e2e516f5c5c8542174ba7c3a4d328c5a418f746fb9178ab` (local debug build with synthetic overlay).
+- Eight-stage chain on Node 24.22.3 with `--maxWorkers=1`: all exit 0.
+- [Evidence](../verification/evidence/j01-recovery-2026-12-22-defects/README.md) and [matrix](../verification/j01-acceptance-results-local-2026-12-22-defects.csv): 1 PASS, 16 PARTIAL, 5 NOT RUN (local mechanism track only).
+- Not pushed or merged. Signed-device track NOT RUN. Release HOLD stands.
