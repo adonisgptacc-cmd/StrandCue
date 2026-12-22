@@ -84,7 +84,6 @@ export function ExecutionProgress({
             `${zone.region.replaceAll('_', ' ')} · ${zone.segment.replaceAll('_', ' ')}`).join(', ')}</Text>
           <Text style={styles.subtitle}>{HEAT_PROTOCOL_BOUNDARY}</Text>
         </>}
-        {step.planned.reasons.map(entry => <Text key={entry} style={styles.subtitle}>{entry}</Text>)}
         {!terminal && step.state === 'pending' && !actionsHidden && (
           <View style={{ gap: 8 }}>
             <Button

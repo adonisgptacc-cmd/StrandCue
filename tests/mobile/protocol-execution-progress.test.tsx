@@ -49,3 +49,25 @@ describe('restored assessed heat execution progress', () => {
     await act(async () => { renderer.unmount(); });
   });
 });
+
+describe('planned step reasons on the running routine', () => {
+  it('never paints the engine rule references carried in the stored snapshot', async () => {
+    const step = {
+      stepId: 'step-1', position: 1,
+      planned: { stepId: 'step-1', position: 1, action: 'apply', productId: null, productVersionId: null,
+        toolId: null, toolVersionId: null, waitSeconds: null, rinse: null,
+        reasons: ["rule-wash@1 requires 'cleanse'", "Ordered by rule-wash@1: 'cleanse' before 'condition'",
+          "Advisory preference from rule-soft@1 for 'soften'"] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+    })); });
+    const rendered = textContent(renderer.toJSON());
+    expect(rendered).toContain('Apply');
+    expect(rendered).not.toContain('@1');
+    await act(async () => { renderer.unmount(); });
+  });
+});
