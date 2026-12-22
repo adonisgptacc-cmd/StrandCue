@@ -904,8 +904,11 @@ describe('protocol executions owner-isolated idempotent persistence', () => {
     for (const { base, command, pattern } of cases) {
       expect(() => applyExecutionCommand(base as any, command as ExecutionCommand, { at: nowIso() })).toThrow();
       const id = crypto.randomUUID();
+      // Each execution needs its own run: a run starts at most once.
+      const runId = crypto.randomUUID();
+      await recordRun(db, { requestId: runId });
       let revision = 0;
-      let status = (await start(db, { executionId: id })).status;
+      let status = (await start(db, { executionId: id, runId })).status;
       if ((base as any).status === 'paused') {
         const pausedReceipt = await transition(db, { executionId: id, command: { kind: 'pause' } });
         status = pausedReceipt.status;
@@ -1160,9 +1163,12 @@ describe('protocol executions owner-isolated idempotent persistence', () => {
 
   it('pages history through cursors to a terminal null', async () => {
     await complete(db);
-    await recordRun(db);
     const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    for (const executionId of ids) await start(db, { executionId });
+    for (const executionId of ids) {
+      const runId = crypto.randomUUID();
+      await recordRun(db, { requestId: runId });
+      await start(db, { executionId, runId });
+    }
     const first = await listHistory(db, 2);
     expect(first.items).toHaveLength(2);
     expect(first.nextCursor).not.toBeNull();

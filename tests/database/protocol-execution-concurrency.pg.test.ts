@@ -131,6 +131,32 @@ suite('real-Postgres two-session op-id blocking (DB-002 local proof)', () => {
       await Promise.all([a.end(), b.end()]);
     }
   });
+  it('a second start of the same run blocks behind the first, then is refused', async () => {
+    const runId = await seedRun();
+    const a = await newClient(), b = await newClient();
+    let pending: Promise<unknown> | undefined;
+    try {
+      await asOwner(a); await asOwner(b);
+      const pidA = await backend(a), pidB = await backend(b);
+      await a.query('begin');
+      await a.query(startSql, startArgs(runId));
+      const second = b.query(startSql, startArgs(runId));
+      pending = second;
+      void second.catch(() => undefined);
+      await observeBlocking(pidB, pidA);
+      await a.query('commit');
+      await expect(second).rejects.toThrow(/run-already-executed/);
+      const count = await admin!.query<{n: number}>(
+        'select count(*)::int n from public.protocol_executions where user_id=$1 and recommendation_run_id=$2',
+        [ownerId, runId],
+      );
+      expect(count.rows[0].n).toBe(1);
+    } finally {
+      await a.query('rollback').catch(() => undefined);
+      await pending?.catch(() => undefined);
+      await Promise.all([a.end(), b.end()]);
+    }
+  });
   it('distinct runs and operations complete while the first transaction remains open', async () => {
     const argsA = startArgs(await seedRun()), argsB = startArgs(await seedRun());
     const a = await newClient(), b = await newClient();
@@ -187,6 +213,8 @@ suite('real-Postgres two-session op-id blocking (DB-002 local proof)', () => {
       await a.query('commit');
       await correction;
       await asOwner(a);
+      // The source check runs before the one-execution check, so the stale run
+      // still reports the correction.
       await expect(a.query(startSql, startArgs(runId))).rejects.toThrow(/source-changed/);
       const count = await admin!.query<{n: number}>(
         'select count(*)::int n from public.protocol_executions where user_id=$1 and recommendation_run_id=$2',
