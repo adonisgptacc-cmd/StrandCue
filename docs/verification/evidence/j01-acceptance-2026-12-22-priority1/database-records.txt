@@ -1,0 +1,25 @@
+# protocol_execution_events: execution|sequence|kind|revision|recorded_at
+8a8fa55b|1|started|0|2026-12-22 19:58:27.304383+00
+8a8fa55b|2|command|1|2026-12-22 20:00:06.123682+00
+8a8fa55b|3|command|2|2026-12-22 20:07:06.174941+00
+8a8fa55b|4|command|3|2026-12-22 20:09:22.358399+00
+8a8fa55b|5|command|4|2026-12-22 20:09:56.809428+00
+8a8fa55b|6|command|5|2026-12-22 20:10:27.753461+00
+7165582d|1|started|0|2026-12-22 20:28:59.996141+00
+7165582d|2|command|1|2026-12-22 20:30:18.613217+00
+7165582d|3|command|2|2026-12-22 20:31:29.122526+00
+7165582d|4|command|3|2026-12-22 20:32:40.908143+00
+133f107d|1|started|0|2026-12-22 20:35:29.511483+00
+133f107d|2|command|1|2026-12-22 20:37:33.187002+00
+133f107d|3|command|2|2026-12-22 20:50:17.581957+00
+# protocol_executions: execution|run|status|revision|decision_hash
+8a8fa55b|516285d0|completed|5|fad9db91ad9a7a25bd0e2b0f556c727f5bffd20467e3722efead345116cd96b8
+7165582d|fbead64d|abandoned|3|cbf87115ea90f3f2b71d797b57a8c618560519bcdcf04c14253d6f4cdca09875
+133f107d|8f869b24|abandoned|2|dbaaabf9ea5c97c61eac3e5bb3bd42f272c1144c4307b26027a18bd4f535efc1
+# cue_checks: record|timing|revision|lifecycle
+ae09bc5a|immediate|2|active
+d1754f0f|delayed|2|voided
+# user_products (manual_name|version|confirmed|revision)
+Synthetic Acceptance Conditioner|77777777|t|2
+Synthetic Acceptance Shampoo|88888888|t|4
+Unlisted Shampoo|66666666|t|2
