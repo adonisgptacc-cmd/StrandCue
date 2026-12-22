@@ -197,7 +197,7 @@ describe('J-01 local database composition (not signed-device acceptance)', () =>
     await expect(active(db)).resolves.toBeNull();
   });
 
-  it('J01-05c a completed routine cannot be executed twice', async () => {
+  it('J01-05c a completed execution cannot be mutated', async () => {
     const runId = await seedRun(db, USER_A);
     const executionId = crypto.randomUUID();
     await start(db, runId, executionId);
@@ -218,13 +218,29 @@ describe('J-01 local database composition (not signed-device acceptance)', () =>
     await expect(active(db)).resolves.toBeNull();
   });
 
-  it('J01-11c an expired or unauthenticated session cannot read or mutate; owner reconnect recovers', async () => {
+  // Known defect, recorded and not fixed here: start_protocol_execution refuses a
+  // repeated execution id but not a second execution of an already completed run.
+  // This pins the current behaviour and turns red once the server refuses it.
+  it('J01-05d KNOWN DEFECT: a completed run can be started a second time', async () => {
+    const runId = await seedRun(db, USER_A);
+    const executionId = crypto.randomUUID();
+    await start(db, runId, executionId);
+    const first = await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
+    await finish(db, executionId, first.revision);
+
+    await expect(start(db, runId, crypto.randomUUID())).resolves.toMatchObject({
+      recommendationRunId: runId,
+      status: 'in_progress',
+    });
+  });
+
+  it('J01-11c an unverified or anonymous session cannot read or mutate; the owner session recovers', async () => {
     const runId = await seedRun(db, USER_A);
     const executionId = crypto.randomUUID();
     await start(db, runId, executionId);
     await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
 
-    // Unverified (expired) session: read is denied, no mutation.
+    // Unverified account: read is denied, no mutation. Token expiry is not modelled here.
     await asUser(db, UNVERIFIED);
     await expect(active(db)).rejects.toThrow(/account-not-active|not-found|execution-not-found/);
     await expect(apply(db, commandArgs(executionId, 1, { kind: 'resume' })))

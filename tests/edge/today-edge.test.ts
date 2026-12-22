@@ -120,9 +120,14 @@ describe('Today Edge — authenticated HTTP boundary (source under test)', () =>
   });
 
   it('returns 409 when the source revision changes between reads', async () => {
+    let reads = 0;
+    let persisted = false;
     const deps = depsOverrides({
-      readRevision: async () => {
-        throw new Error('source-changed');
+      // The source moves while the plan is being generated.
+      readRevision: async () => ++reads,
+      persistReady: async () => {
+        persisted = true;
+        throw new Error('must not persist a stale run');
       },
     });
     const res = await post(
@@ -132,6 +137,8 @@ describe('Today Edge — authenticated HTTP boundary (source under test)', () =>
     );
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: 'source-changed' });
+    expect(reads).toBe(2);
+    expect(persisted).toBe(false);
   });
 
   it('returns content_pending when generation is not ready', async () => {
