@@ -198,7 +198,7 @@ export function useAccount() {
     retryRef.current = reconnect;
     // A finished recovery reports PASSWORD_RECOVERY rather than SIGNED_IN, so
     // the new session is checked here instead of waiting for an event.
-    resumeRef.current = () => { signInChosen = false; refresh(); };
+    resumeRef.current = () => { signInChosen = false; refresh(true); };
     // The person asked for the sign-in form: the stored session must not replace it.
     chooseSignInRef.current = () => {
       signInChosen = true;
@@ -206,12 +206,23 @@ export function useAccount() {
       reconnecting = false;
       ++epoch;
     };
+    // True while a recovery link is being exchanged.
+    let processing = false;
     const {data: {subscription}} = client.auth.onAuthStateChange(event => {
       if (event === 'SIGNED_IN') signInChosen = false;
       if (event === 'SIGNED_OUT') {
         const request = ++epoch;
         const departingOwner = verifiedUser.current?.id;
         stopReconnecting();
+        // A reset screen with no session behind it cannot finish, and while it
+        // counts as open every later sign-in is ignored.
+        if (recoveryRef.current && !processing) {
+          recoveryRef.current = false;
+          signInChosen = false;
+          recoveryCallbackGate.reset();
+          void secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
+          setNotice(sessionRevokedNotice);
+        }
         // The open sign-in form belongs to the reconnect screen. Leaving that
         // screen would remount it as sign-up and drop what was typed.
         if (signInChosen) setUnverified(true);
@@ -234,7 +245,6 @@ export function useAccount() {
     const state = AppState.addEventListener('change', value => {
       if (value === 'active') { client.auth.startAutoRefresh(); reconnect(); } else client.auth.stopAutoRefresh();
     });
-    let processing = false;
     const callback = async (url: string) => {
       if (processing) return;
       processing = true;
@@ -289,6 +299,17 @@ export function useAccount() {
         initialLinkChecked = true;
         setRecovery(true);
         setLoading(false);
+        // The session may have ended elsewhere, for example by a sign-out just
+        // before the app closed. A read that fails says nothing about that.
+        try {
+          const stored = await client.auth.getSession();
+          if (!mounted || !recoveryRef.current || stored.error || stored.data.session) return;
+        } catch { return; }
+        recoveryRef.current = false;
+        await secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
+        if (!mounted) return;
+        setRecovery(false);
+        refresh(true);
         return;
       }
       const url = await Linking.getInitialURL();

@@ -71,3 +71,23 @@ describe('planned step reasons on the running routine', () => {
     await act(async () => { renderer.unmount(); });
   });
 });
+
+describe('a planned wait on the running routine', () => {
+  it('says how long to wait', async () => {
+    const step = {
+      stepId: 'step-2', position: 2,
+      planned: { stepId: 'step-2', position: 2, action: 'wait', productId: null, productVersionId: null,
+        toolId: null, toolVersionId: null, waitSeconds: 300, rinse: null, reasons: ["rule-wash@1 requires a 300s wait"] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+    })); });
+    const rendered = textContent(renderer.toJSON()).replace(/\s+/g, ' ');
+    expect(rendered).toContain('Wait 300 seconds.');
+    expect(rendered).not.toContain('@1');
+    await act(async () => { renderer.unmount(); });
+  });
+});

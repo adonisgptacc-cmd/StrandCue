@@ -18,6 +18,7 @@ const accountMocks = vi.hoisted(() => ({
   clearReminderOwner: vi.fn(),
   transitionOwner: vi.fn(),
   appStateListener: null as ((value: string) => void) | null,
+  getSession: vi.fn(),
   linkListener: null as ((event: { url: string }) => void) | null,
 }));
 
@@ -51,6 +52,7 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
   supabase: {
     auth: {
       getUser: accountMocks.getUser,
+      getSession: accountMocks.getSession,
       signOut: accountMocks.signOut,
       exchangeCodeForSession: accountMocks.exchange,
       onAuthStateChange: (callback: (event: string) => void) => {
@@ -123,6 +125,7 @@ beforeEach(() => {
   accountMocks.clearReminderOwner.mockResolvedValue(undefined);
   accountMocks.transitionOwner.mockResolvedValue(undefined);
   accountMocks.signOut.mockResolvedValue({ error: null });
+  accountMocks.getSession.mockResolvedValue({ data: { session: {} }, error: null });
   accountMocks.exchange.mockResolvedValue({ data: { session: null }, error: new Error('no exchange stubbed') });
   // Default so an unstubbed refresh resolves instead of throwing on undefined;
   // per-test mockResolvedValueOnce/mockReturnValueOnce queues take precedence.
@@ -869,5 +872,44 @@ describe('offline cold start recovers without a relaunch', () => {
     const calls = accountMocks.getUser.mock.calls.length;
     await advance(120_000);
     expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('a session that ends during password recovery', () => {
+  const recoveryActive = async (key: string) => (key === 'recovery-active' ? '1' : null);
+
+  it('leaves the reset screen, so the next sign-in is accepted', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(true);
+
+    await emitAuthEvent('SIGNED_OUT');
+    expect(observed().recovery).toBe(false);
+    expect(observed().unverified).toBe(false);
+    expect(observed().notice).toBe(sessionRevokedNotice);
+    expect(accountMocks.storageRemove).toHaveBeenCalledWith('recovery-active');
+
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerA }, error: null });
+    await emitAuthEvent('SIGNED_IN');
+    expect(observed().user).toEqual(ownerA);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('does not reopen the reset screen after a restart with no session left', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    accountMocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(false);
+    expect(observed().loading).toBe(false);
+    expect(accountMocks.storageRemove).toHaveBeenCalledWith('recovery-active');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the reset screen when the stored session cannot be read yet', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    accountMocks.getSession.mockResolvedValue({ data: { session: null }, error: new Error('offline') });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(true);
+    await act(async () => { renderer.unmount(); });
   });
 });

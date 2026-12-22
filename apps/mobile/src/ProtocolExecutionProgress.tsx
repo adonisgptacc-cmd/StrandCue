@@ -74,6 +74,7 @@ export function ExecutionProgress({
       <View key={step.stepId} style={styles.notice}>
         <Text style={styles.label}>{stepLabel(step.position)}</Text>
         <Text style={styles.body}>{stepActionLabel(step.planned.action)}</Text>
+        {step.planned.waitSeconds !== null && <Text style={styles.body}>{`Wait ${step.planned.waitSeconds} seconds.`}</Text>}
         {step.planned.heatPrescription !== undefined && <>
           <Text style={styles.body}>Method: {step.planned.heatPrescription.method.replaceAll('-', ' ')}</Text>
           <Text style={styles.body}>Temperature: {step.planned.heatPrescription.temperature.value}°{step.planned.heatPrescription.temperature.unit}</Text>
