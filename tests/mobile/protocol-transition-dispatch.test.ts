@@ -296,6 +296,10 @@ describe('protocol transition dispatch', () => {
     persist.mockRejectedValueOnce(new Error('timestamp-out-of-range'));
     const aged = await dispatcher.deliver(begun.request);
     expect(aged).toMatchObject({ copy: TRANSITION_USER_COPY['timestamp-out-of-range'] });
+    // A request that waited too long is as likely a cause as a wrong clock, so the copy names both.
+    expect(TRANSITION_USER_COPY['timestamp-out-of-range']).toBe(
+      'This was not saved. It is too old to send now, or the device time is wrong. Try the action again, and check your clock if it still fails.',
+    );
     persist.mockRejectedValueOnce(new Error('account-not-active'));
     const after = await dispatcher.deliver(begun.request);
     expect(after).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });

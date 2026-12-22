@@ -11,6 +11,7 @@ import {
   markDoneLabel,
   modifyLabel,
   skipLabel,
+  stepActionLabel,
   stepLabel,
   substituteLabel,
 } from './guidance/guidance-copy';
@@ -72,7 +73,7 @@ export function ExecutionProgress({
     {ordered.map(step => (
       <View key={step.stepId} style={styles.notice}>
         <Text style={styles.label}>{stepLabel(step.position)}</Text>
-        <Text style={styles.body}>{step.planned.action}</Text>
+        <Text style={styles.body}>{stepActionLabel(step.planned.action)}</Text>
         {step.planned.heatPrescription !== undefined && <>
           <Text style={styles.body}>Method: {step.planned.heatPrescription.method.replaceAll('-', ' ')}</Text>
           <Text style={styles.body}>Temperature: {step.planned.heatPrescription.temperature.value}°{step.planned.heatPrescription.temperature.unit}</Text>

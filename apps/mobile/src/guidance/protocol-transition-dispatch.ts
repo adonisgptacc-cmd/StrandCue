@@ -62,7 +62,7 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'unknown-command': 'This confirmation was not understood. Nothing was recorded.',
   'invalid-command': 'This confirmation was not complete. Nothing was recorded.',
   'timestamp-out-of-range':
-    'This confirmation could not be sent because the device time looks wrong. Check your clock and try again.',
+    'This was not saved. It is too old to send now, or the device time is wrong. Try the action again, and check your clock if it still fails.',
   'too-many-active-executions':
     'You already have many plans in progress. Finish or stop one before starting another.',
   'too-many-events':

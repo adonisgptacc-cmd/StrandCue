@@ -374,6 +374,7 @@ describe('protocol execution characterization (Task 17 pre-split pins)', () => {
     mocks.getActive.mockResolvedValue(receiptFixture());
     const renderer = await render(readyDecision(), OWNER);
     expect(text(renderer)).toContain('apply');
+    expect(text(renderer)).toContain('rinse out');
     expect(mocks.getActive).toHaveBeenCalledTimes(1);
     await act(async () => {
       renderer.update(createElement(ProtocolExecution, { ownerId: OWNER, decision: readyDecision() }));

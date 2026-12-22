@@ -401,7 +401,7 @@ function alternateDecision(): ProtocolDecision {
     ...base,
     requestId: RUN_B,
     steps: [
-      { ...(base.steps[0] as object), stepId: 'step-1', position: 1, action: 'cleanse' },
+      { ...(base.steps[0] as object), stepId: 'step-1', position: 1, action: 'wait' },
       { ...(base.steps[1] as object), stepId: 'step-2', position: 2, action: 'condition' },
     ],
     audit: { ...(base.audit as object), requestId: RUN_B },
@@ -412,7 +412,7 @@ function executionBFixture(overrides: Record<string, unknown> = {}) {
   return executionFixture({
     executionId: EXECUTION_B,
     recommendationRunId: RUN_B,
-    steps: [pendingStep('step-1', 1, 'cleanse'), pendingStep('step-2', 2, 'condition')],
+    steps: [pendingStep('step-1', 1, 'wait'), pendingStep('step-2', 2, 'leave_in')],
     ...overrides,
   });
 }
@@ -447,7 +447,7 @@ describe('protocol execution decision swap (Task 15 fix round 1)', () => {
     expect(mocks.getActive).toHaveBeenCalledTimes(2);
     const rendered = text(renderer);
     expect(rendered).toContain('planned steps');
-    expect(rendered).toContain('cleanse');
+    expect(rendered).toContain('wait');
     expect(rendered).not.toContain('apply');
     expect(mocks.start).not.toHaveBeenCalled();
     await act(async () => {
@@ -500,7 +500,7 @@ describe('protocol execution decision swap (Task 15 fix round 1)', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(text(renderer)).toContain('cleanse');
+    expect(text(renderer)).toContain('wait');
     await act(async () => {
       renderer.unmount();
     });
@@ -523,7 +523,7 @@ describe('protocol execution decision swap (Task 15 fix round 1)', () => {
     const renderer = await render(readyDecision(), OWNER);
     mocks.getActive.mockResolvedValue(receiptBFixture({ revision: 2, execution: executionBFixture() }));
     await updateDecision(renderer, alternateDecision());
-    expect(text(renderer)).toContain('cleanse');
+    expect(text(renderer)).toContain('wait');
     mocks.transition.mockResolvedValue(receiptBFixture({ revision: 3 }));
     await press(renderer, 'Mark done: Step 1');
     await press(renderer, 'Confirm done: Step 1');

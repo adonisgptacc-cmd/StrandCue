@@ -819,6 +819,22 @@ describe('offline cold start recovers without a relaunch', () => {
     await act(async () => { renderer.unmount(); });
   });
 
+  it('keeps the sign-in form when the stored session is revoked while it is open', async () => {
+    const { observed, renderer } = await mountOffline();
+    await act(async () => { observed().chooseSignIn(); });
+
+    await act(async () => { authCallback?.('SIGNED_OUT'); await vi.advanceTimersByTimeAsync(0); });
+    // Leaving the reconnect screen would remount the form as sign-up and lose what was typed.
+    expect(observed().unverified).toBe(true);
+    expect(observed().user).toBeNull();
+
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerB }, error: null });
+    await act(async () => { authCallback?.('SIGNED_IN'); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().user).toEqual(ownerB);
+    expect(observed().unverified).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('stops retrying after unmount', async () => {
     const { renderer } = await mountOffline();
     await act(async () => { renderer.unmount(); });

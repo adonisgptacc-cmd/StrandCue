@@ -55,7 +55,7 @@ export const CUE_CHECK_ERROR_COPY: Readonly<Record<CueCheckErrorCode, string>> =
   'run-not-consistent': 'This routine record cannot be used for a check-in.',
   'duplicate-active': 'You already recorded this check-in. Open it to review or correct it.',
   'record-not-found': 'We could not find that check-in.',
-  'revision-conflict': 'This check-in changed on another session. Reload it before trying again.',
+  'revision-conflict': 'This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.',
   'record-voided': 'This check-in was removed from your active history.',
   'no-op-correction': 'Nothing changed yet. Change an answer before saving a correction.',
   'timing-mismatch': 'This correction could not be saved. Reload this check-in and try again.',

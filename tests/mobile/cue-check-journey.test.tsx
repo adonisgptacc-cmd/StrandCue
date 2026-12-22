@@ -354,7 +354,7 @@ describe('correct a check-in without rewriting history', () => {
     await type('Why are you correcting this entry?', 'Fix');
     server.changeElsewhere(id);
     await press('Save correction');
-    expect(text()).toContain('This check-in changed on another session. Reload it before trying again.');
+    expect(text()).toContain('This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.');
     expect(find(`${q('overallResult')}: Worse than usual`)[0]!.props.accessibilityState).toMatchObject({ selected: true });
     await press('Save correction');
     expect(server.callsNamed('correct')).toHaveLength(1);
@@ -428,7 +428,7 @@ describe('review fixes: recovery, retry and announcements', () => {
     await type('Why are you correcting this entry?', 'Fix');
     server.changeElsewhere(id);
     await press('Save correction');
-    expect(text()).toContain('This check-in changed on another session. Reload it before trying again.');
+    expect(text()).toContain('This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.');
     server.setOffline(true);
     await press('Reload this check-in');
     expect(text()).toContain('You appear to be offline. Check your connection and try again.');
@@ -526,7 +526,7 @@ describe('failures around the check-in screens', () => {
     await type('Why are you removing this check-in?', 'Wrong day');
     server.changeElsewhere(id);
     await press('Remove from active history');
-    expect(text()).toContain('This check-in changed on another session. Reload it before trying again.');
+    expect(text()).toContain('This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.');
     await press('Reload this check-in');
     expect(find('Why are you removing this check-in?')[0]!.props.value).toBe('Wrong day');
     await press('Remove from active history');

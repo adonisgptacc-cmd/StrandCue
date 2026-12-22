@@ -203,11 +203,14 @@ export function useAccount() {
       ++epoch;
     };
     const {data: {subscription}} = client.auth.onAuthStateChange(event => {
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') signInChosen = false;
+      if (event === 'SIGNED_IN') signInChosen = false;
       if (event === 'SIGNED_OUT') {
         const request = ++epoch;
         const departingOwner = verifiedUser.current?.id;
         stopReconnecting();
+        // The open sign-in form belongs to the reconnect screen. Leaving that
+        // screen would remount it as sign-up and drop what was typed.
+        if (signInChosen) setUnverified(true);
         offlineFailures.current = 0;
         verifiedUser.current = null; setUser(null); setRecovery(false); setLoading(false);
         // The session ended, so the check-in and the resolver state that

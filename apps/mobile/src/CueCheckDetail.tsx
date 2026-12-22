@@ -7,6 +7,7 @@ import { CueCheckTimeline } from './CueCheckTimeline';
 import { goalLabel, routineLabel, timingLabel } from './cue-check-copy';
 import { formatWhen } from './cue-check-records';
 import { focusOn } from './focus';
+import { stepActionLabel } from './guidance/guidance-copy';
 import { Button, styles } from './ui';
 
 export interface CueCheckDetailProps {
@@ -51,7 +52,7 @@ export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false
       <Text accessibilityRole="header" style={styles.heading}>Steps you confirmed</Text>
       {detail.confirmedSteps.length === 0
         ? <Text style={styles.body}>No completed step was recorded for this routine.</Text>
-        : detail.confirmedSteps.map(step => <Text key={step.stepId} style={styles.body}>{`${step.position}. ${step.action}`}</Text>)}
+        : detail.confirmedSteps.map(step => <Text key={step.stepId} style={styles.body}>{`${step.position}. ${stepActionLabel(step.action)}`}</Text>)}
     </View>
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.heading}>History of this check-in</Text>

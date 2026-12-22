@@ -369,7 +369,7 @@ describe('removing a check-in from active history', () => {
   it('cancels without confirming and shows failures visibly', async () => {
     const onCancel = vi.fn();
     const onConfirm = vi.fn();
-    const failure = { code: 'revision-conflict', message: 'This check-in changed on another session. Reload it before trying again.', retryable: false, source: 'void' } as const;
+    const failure = { code: 'revision-conflict', message: 'This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.', retryable: false, source: 'void' } as const;
     const renderer = await render(createElement(CueCheckVoidConfirmation, { ...base, failure, reason: 'x', onReason: vi.fn(), onConfirm, onCancel }));
     await press(renderer, 'Keep this check-in');
     expect(onCancel).toHaveBeenCalledTimes(1);

@@ -209,6 +209,22 @@ export function stepLabel(position: number): string {
   return `Step ${position}`;
 }
 
+/** The plan builder emits these step actions; a stored value is never shown as it is. */
+const STEP_ACTION_LABELS: ReadonlyMap<string, string> = new Map([
+  ['apply', 'Apply'],
+  ['wait', 'Wait'],
+  ['rinse', 'Rinse out'],
+  ['leave_in', 'Leave in'],
+  ['heat', 'Use heat'],
+]);
+
+export function stepActionLabel(action: string): string {
+  const label = STEP_ACTION_LABELS.get(action);
+  if (label !== undefined) return label;
+  // A sentence is already readable; a single lowercase token is an unknown code.
+  return /^[a-z0-9_-]+$/.test(action) ? 'Routine step' : action;
+}
+
 export const CONFIDENCE_LABELS = {
   high: 'High confidence',
   moderate: 'Moderate confidence',

@@ -486,7 +486,7 @@ describe('stable error mapping', () => {
   it('uses the exact product wording for the headline cases', () => {
     expect(CUE_CHECK_ERROR_COPY['execution-not-terminal']).toBe('Finish or stop this routine before recording how it went.');
     expect(CUE_CHECK_ERROR_COPY['duplicate-active']).toBe('You already recorded this check-in. Open it to review or correct it.');
-    expect(CUE_CHECK_ERROR_COPY['revision-conflict']).toBe('This check-in changed on another session. Reload it before trying again.');
+    expect(CUE_CHECK_ERROR_COPY['revision-conflict']).toBe('This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.');
     expect(CUE_CHECK_ERROR_COPY['record-voided']).toBe('This check-in was removed from your active history.');
     expect(CUE_CHECK_ERROR_COPY['run-not-consistent']).toBe('This routine record cannot be used for a check-in.');
     expect(CUE_CHECK_ERROR_COPY['execution-not-usable']).toBe('This routine record cannot be used for a check-in.');
