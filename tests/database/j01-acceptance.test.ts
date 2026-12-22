@@ -218,20 +218,17 @@ describe('J-01 local database composition (not signed-device acceptance)', () =>
     await expect(active(db)).resolves.toBeNull();
   });
 
-  // Known defect, recorded and not fixed here: start_protocol_execution refuses a
-  // repeated execution id but not a second execution of an already completed run.
-  // This pins the current behaviour and turns red once the server refuses it.
-  it('J01-05d KNOWN DEFECT: a completed run can be started a second time', async () => {
+  it('J01-05d refuses a second execution of a completed run and writes nothing', async () => {
     const runId = await seedRun(db, USER_A);
     const executionId = crypto.randomUUID();
     await start(db, runId, executionId);
     const first = await apply(db, commandArgs(executionId, 0, { kind: 'complete-step', stepId: 'step-1' }));
     await finish(db, executionId, first.revision);
+    const countsBefore = await executionCounts(db);
 
-    await expect(start(db, runId, crypto.randomUUID())).resolves.toMatchObject({
-      recommendationRunId: runId,
-      status: 'in_progress',
-    });
+    await expect(start(db, runId, crypto.randomUUID())).rejects.toThrow(/run-already-executed/);
+    expect(await executionCounts(db)).toEqual(countsBefore);
+    await expect(active(db)).resolves.toBeNull();
   });
 
   it('J01-11c an unverified or anonymous session cannot read or mutate; the owner session recovers', async () => {

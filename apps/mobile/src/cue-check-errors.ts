@@ -90,6 +90,9 @@ const VOID_COPY: Readonly<Partial<Record<CueCheckErrorCode, string>>> = {
   'malformed-response': 'We could not confirm this check-in was removed. Go back to your check-ins and reload to see where it stands.',
 };
 const WRITE_COPY: Readonly<Partial<Record<CueCheckErrorCode, string>>> = {
+  // A dropped connection or an unreadable failure can follow a commit, so neither says the answers were not sent.
+  offline: 'You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
+  unknown: 'We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
   'malformed-response': 'We could not confirm this was saved. Go back to your check-ins and reload to see if it is there.',
 };
 

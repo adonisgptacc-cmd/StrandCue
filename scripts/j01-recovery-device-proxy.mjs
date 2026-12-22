@@ -25,7 +25,8 @@
  *
  * The nonce header is stripped before forwarding; the server never sees it.
  * Loopback origins only — no hosted target is ever accepted. No credentials are
- * logged; the request log records method/path/outcome/upstream status only.
+ * logged; the request log records method/path/outcome/upstream status, plus the
+ * p_operation_id of an RPC body (nothing else from any body or header).
  *
  * Env:
  *   STRANDCUE_J01_KONG_URL     local Kong origin (default http://127.0.0.1:58321)
@@ -69,7 +70,7 @@ function logLine(entry) {
 const proxy = createServer((req, res) => {
   const control = readControl();
   if (control.mode === 'offline') {
-    logLine({ method: req.method, path: req.url, outcome: 'offline-destroy' });
+    logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'offline-destroy' });
     res.destroy();
     return;
   }
@@ -81,6 +82,12 @@ const proxy = createServer((req, res) => {
   const headers = { ...req.headers };
   delete headers['x-j01-drop-response'];
   headers.host = kong.host;
+  let body = '';
+  if (String(req.url).includes('/rpc/')) req.on('data', chunk => { body += chunk; });
+  const operation = () => {
+    const id = /"p_operation_id"\s*:\s*"([0-9a-f-]{36})"/.exec(body)?.[1];
+    return id ? { operationId: id } : {};
+  };
   const upstream = httpRequire({
     hostname: kong.hostname,
     port: kong.port,
@@ -92,17 +99,17 @@ const proxy = createServer((req, res) => {
     upRes.on('data', c => chunks.push(c));
     upRes.on('end', () => {
       if (shouldDrop) {
-        logLine({ method: req.method, path: req.url, outcome: 'dropped-after-commit', upstreamStatus: upRes.statusCode });
+        logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'dropped-after-commit', upstreamStatus: upRes.statusCode, ...operation() });
         res.destroy();
         return;
       }
-      logLine({ method: req.method, path: req.url, outcome: 'forwarded', upstreamStatus: upRes.statusCode });
+      logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'forwarded', upstreamStatus: upRes.statusCode, ...operation() });
       res.writeHead(upRes.statusCode, upRes.headers);
       res.end(Buffer.concat(chunks));
     });
   });
   upstream.on('error', err => {
-    logLine({ method: req.method, path: req.url, outcome: 'upstream-error', error: String(err.message) });
+    logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'upstream-error', error: String(err.message) });
     if (!res.headersSent) res.writeHead(502);
     res.end();
   });

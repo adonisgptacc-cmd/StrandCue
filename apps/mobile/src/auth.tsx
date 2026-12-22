@@ -16,6 +16,10 @@ export const sessionRevokedNotice = 'Your session is no longer valid. This devic
 // Transient failures are retained only up to maxOfflineRefreshAttempts; past
 // that the device signs out rather than presenting a stale account forever.
 export const sessionUnverifiableNotice = 'Your session could not be verified after several attempts. This device has been signed out.';
+const refreshDeferredNotice = 'Your session could not be refreshed yet. Your open record is unchanged.';
+const sessionCheckFailedNotice = 'Your session could not be verified. Check your connection and try again.';
+/** Wait before the nth automatic session check after an offline start. */
+export const reconnectDelayMs = (attempt: number) => Math.min(3_000 * 2 ** (attempt - 1), 15_000);
 const reminderCleanupNotice = 'Saved reminders could not be cleared from this device. Please try signing out again before sharing it.';
 const authCallbackUrl = 'https://strandcue.adonisgptacc.workers.dev/auth/callback';
 
@@ -71,6 +75,11 @@ export function useAccount() {
   const [loading, setLoading] = useState(!!supabase);
   const [recovery, setRecovery] = useState(false);
   const [notice, setNotice] = useState('');
+  // A stored session that could not be checked yet: nothing is shown from it,
+  // and it is kept until the server accepts or rejects it.
+  const [unverified, setUnverified] = useState(false);
+  const retryRef = useRef<() => void>(() => undefined);
+  const chooseSignInRef = useRef<() => void>(() => undefined);
   const verifiedUser = useRef<User | null>(null);
   const recoveryRef = useRef(false);
   const offlineFailures = useRef(0);
@@ -80,8 +89,19 @@ export function useAccount() {
     let mounted = true;
     let epoch = 0;
     let initialLinkChecked = false;
+    let reconnecting = false;
+    let reconnectAttempt = 0;
+    let signInChosen = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopReconnecting = () => {
+      clearTimeout(reconnectTimer);
+      reconnecting = false;
+      reconnectAttempt = 0;
+      if (mounted) setUnverified(false);
+    };
     const clearAccountState = (message: string, request: number) => {
       const departingOwner = verifiedUser.current?.id;
+      stopReconnecting();
       offlineFailures.current = 0;
       verifiedUser.current = null;
       setUser(null);
@@ -106,9 +126,11 @@ export function useAccount() {
         if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
       });
     };
-    const refresh = (hideExisting = false) => {
+    const refresh = (hideExisting = false, quiet = false) => {
+      clearTimeout(reconnectTimer);
       const request = ++epoch;
-      setLoading(hideExisting || authNeedsLoading(!!verifiedUser.current));
+      // A background reconnect leaves the reconnect screen where it is.
+      if (!quiet) setLoading(hideExisting || authNeedsLoading(!!verifiedUser.current));
       const isCurrent = () => mounted && request === epoch;
       void client.auth.getUser()
         .then(result => {
@@ -131,15 +153,19 @@ export function useAccount() {
             }
           }
           if (!isCurrent()) return;
+          stopReconnecting();
           offlineFailures.current = 0;
           verifiedUser.current = outcome.user;
           setUser(outcome.user);
-          setNotice(current => outcome.cleanupFailed ? serviceDraftCleanupNotice : current === serviceDraftCleanupNotice ? '' : current);
+          setNotice(current => outcome.cleanupFailed ? serviceDraftCleanupNotice
+            : [serviceDraftCleanupNotice, refreshDeferredNotice, sessionCheckFailedNotice].includes(current) ? '' : current);
           setLoading(false);
         }
       }).catch(() => {
         if (mounted && request === epoch) {
-          offlineFailures.current += 1;
+          // The bound limits how long a record stays on screen unverified. With
+          // no verified user nothing is shown, so the stored session is kept.
+          if (verifiedUser.current) offlineFailures.current += 1;
           if (offlineFailures.current > maxOfflineRefreshAttempts) {
             clearAccountState(sessionUnverifiableNotice, request);
             return;
@@ -147,15 +173,41 @@ export function useAccount() {
           const retained = resolvedRefreshUser(verifiedUser.current, null, true);
           verifiedUser.current = retained;
           setUser(retained);
-          setNotice(retained ? 'Your session could not be refreshed yet. Your open record is unchanged.' : 'Your session could not be verified. Check your connection and try again.');
+          setNotice(retained ? refreshDeferredNotice : sessionCheckFailedNotice);
           setLoading(false);
+          if (!retained) {
+            reconnecting = true;
+            reconnectAttempt += 1;
+            setUnverified(true);
+            reconnectTimer = setTimeout(reconnect, reconnectDelayMs(reconnectAttempt));
+          }
         }
       });
     };
+    function reconnect() {
+      if (!mounted || !reconnecting) return;
+      // A link is being checked: look again later instead of dropping the retry.
+      if (recoveryRef.current) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(reconnect, reconnectDelayMs(reconnectAttempt));
+        return;
+      }
+      refresh(false, true);
+    }
+    retryRef.current = reconnect;
+    // The person asked for the sign-in form: the stored session must not replace it.
+    chooseSignInRef.current = () => {
+      signInChosen = true;
+      clearTimeout(reconnectTimer);
+      reconnecting = false;
+      ++epoch;
+    };
     const {data: {subscription}} = client.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') signInChosen = false;
       if (event === 'SIGNED_OUT') {
         const request = ++epoch;
         const departingOwner = verifiedUser.current?.id;
+        stopReconnecting();
         offlineFailures.current = 0;
         verifiedUser.current = null; setUser(null); setRecovery(false); setLoading(false);
         // The session ended, so the check-in and the resolver state that
@@ -169,10 +221,10 @@ export function useAccount() {
         void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch).catch(() => {
           if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
         });
-      } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current) refresh(event === 'SIGNED_IN'); }, 0);
+      } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current && !signInChosen) refresh(event === 'SIGNED_IN'); }, 0);
     });
     const state = AppState.addEventListener('change', value => {
-      if (value === 'active') client.auth.startAutoRefresh(); else client.auth.stopAutoRefresh();
+      if (value === 'active') { client.auth.startAutoRefresh(); reconnect(); } else client.auth.stopAutoRefresh();
     });
     let processing = false;
     const callback = async (url: string) => {
@@ -240,9 +292,9 @@ export function useAccount() {
       if (mounted) { initialLinkChecked = true; refresh(); }
     });
     const links = Linking.addEventListener('url', ({url}) => { if (isApprovedAuthCallback(url)) void callback(url); });
-    return () => {mounted = false; ++epoch; subscription.unsubscribe(); state.remove(); links.remove();};
+    return () => {mounted = false; ++epoch; clearTimeout(reconnectTimer); subscription.unsubscribe(); state.remove(); links.remove();};
   }, []);
-  return {user, loading, recovery, notice, finishRecovery: () => {
+  return {user, loading, recovery, notice, unverified, retry: () => retryRef.current(), chooseSignIn: () => chooseSignInRef.current(), finishRecovery: () => {
     recoveryCallbackGate.reset();
     recoveryRef.current = false;
     void secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
@@ -250,8 +302,24 @@ export function useAccount() {
   }};
 }
 
-export function AuthScreen({notice = ''}: {notice?: string}) {
-  const [mode, setMode] = useState<'signin'|'signup'|'recovery'>('signup');
+/**
+ * Shown when this device holds a session that cannot be checked yet. It paints
+ * no record. The check repeats by itself; signing in instead replaces the
+ * stored session.
+ */
+export function ReconnectScreen({notice, onRetry, onSignIn}: {notice: string; onRetry: () => void; onSignIn: () => void}) {
+  const [signIn, setSignIn] = useState(false);
+  if (signIn) return <AuthScreen notice={notice} initialMode="signin"/>;
+  return <Page><Text style={styles.title}>Waiting for a connection.</Text><View style={styles.card}>
+    <Text accessibilityRole="alert" style={styles.body}>{notice}</Text>
+    <Text style={styles.body}>StrandCue will try again by itself. Your records stay hidden until your session is checked.</Text>
+    <Button title="Try again" onPress={onRetry}/>
+    <Button title="Sign in instead" secondary onPress={() => { onSignIn(); setSignIn(true); }}/>
+  </View></Page>;
+}
+
+export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: string; initialMode?: 'signin'|'signup'}) {
+  const [mode, setMode] = useState<'signin'|'signup'|'recovery'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [adult, setAdult] = useState(false);

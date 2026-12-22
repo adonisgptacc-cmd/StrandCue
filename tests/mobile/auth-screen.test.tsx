@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthScreen } from '../../apps/mobile/src/auth';
+import { AuthScreen, ReconnectScreen } from '../../apps/mobile/src/auth';
 
 const screenMocks = vi.hoisted(() => ({
   signUp: vi.fn(),
@@ -244,6 +244,29 @@ describe('AuthScreen', () => {
       renderer.update(createElement(AuthScreen, { notice: 'Your session is no longer valid.' }));
     });
     expect(renderedText(renderer)).toContain('Your session is no longer valid.');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+});
+
+describe('ReconnectScreen', () => {
+  it('offers a retry and a way to sign in, and never the sign-up form', async () => {
+    const onRetry = vi.fn();
+    const onSignIn = vi.fn();
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(ReconnectScreen, { notice: 'Synthetic notice.', onRetry, onSignIn }));
+    });
+    expect(renderedText(renderer)).toContain('Synthetic notice.');
+    expect(renderedText(renderer)).not.toContain('Create account');
+
+    await pressButton(renderer, 'Try again');
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await pressButton(renderer, 'Sign in instead');
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(renderedText(renderer)).toContain('Welcome back');
     await act(async () => {
       renderer.unmount();
     });

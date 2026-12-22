@@ -412,6 +412,13 @@ export const EXECUTION_STATUS_LABELS = {
   completed: 'Completed',
   abandoned: 'Stopped',
 } as const;
+/** Today's headline once a routine exists: the server-confirmed state. */
+export const ROUTINE_HEADLINES = {
+  in_progress: 'Your routine is in progress',
+  paused: 'Your routine is paused',
+  completed: 'Your routine is complete',
+  abandoned: 'Your routine was stopped',
+} as const;
 export const EXECUTION_BOUNDARY =
   'Cosmetic hair-care guidance from your own records, not a diagnosis. Confirming a step records what you did; it promises no result.';
 export const HEAT_PROTOCOL_BOUNDARY =

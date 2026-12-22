@@ -58,6 +58,11 @@ export interface ProtocolExecutionProps {
    * opening it, and it never appears for a running or paused routine.
    */
   readonly onOpenCueCheck?: (execution: TerminalExecutionContext) => void;
+  /**
+   * Reports the server-confirmed routine state, so the screen's headline can
+   * match it. `null` while no routine exists for this owner and run.
+   */
+  readonly onStatusChange?: (status: ProtocolExecutionRecord['status'] | null) => void;
 }
 
 /**
@@ -80,7 +85,7 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck }: ProtocolExecutionProps) {
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
   // Fix G terminal-abandon gate: notify the parent at most once per
@@ -120,6 +125,13 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
     ui.phase,
     ui.revision,
   ]);
+
+  const confirmedStatus = controller.ownerMatches && controller.runAgrees
+    ? ui.lastConfirmed?.status ?? null
+    : null;
+  useEffect(() => {
+    onStatusChange?.(confirmedStatus);
+  }, [onStatusChange, confirmedStatus]);
 
   // Paint-window guard: the reset to `idle` for a new owner lands in an
   // effect, i.e. AFTER the first commit with the new `ownerId`. Rendering

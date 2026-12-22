@@ -721,3 +721,46 @@ describe('fix H carried hardening: the seeded receipt is scoped to its context',
     await act(async () => { renderer.unmount(); });
   });
 });
+
+function headers(renderer: ReactTestRenderer): string[] {
+  return renderer.root
+    .findAll(node => node.type === 'span' && node.props.accessibilityRole === 'header')
+    .map(node => String(node.props.accessibilityLabel ?? node.props.children));
+}
+
+describe('Today headline follows the routine state', () => {
+  it('says a restored routine is paused, then in progress once resumed', async () => {
+    installFakeTransitionServer();
+    const renderer = await mountRestored();
+    expect(headers(renderer)).toContain('Your routine is paused');
+    expect(text(renderer)).not.toContain('your plan is ready');
+
+    await act(async () => {
+      button(renderer, EXECUTION_RESUME_LABEL).props.onPress();
+      await flush();
+    });
+    await settle(renderer);
+
+    expect(headers(renderer)).toContain('Your routine is in progress');
+    expect(text(renderer)).not.toContain('your plan is ready');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the confirmed headline when a transition is unconfirmed, and says so once', async () => {
+    mocks.executionTransition.mockRejectedValue(new Error('connection reset'));
+    const renderer = await mountRestored();
+
+    await act(async () => {
+      button(renderer, EXECUTION_RESUME_LABEL).props.onPress();
+      await flush();
+    });
+    await settle(renderer);
+
+    expect(headers(renderer)).toContain('Your routine is paused');
+    const alerts = renderer.root.findAll(
+      node => node.type === 'span' && node.props.accessibilityRole === 'alert',
+    );
+    expect(alerts.map(node => node.props.children)).toEqual([EXECUTION_SAVE_UNCONFIRMED]);
+    await act(async () => { renderer.unmount(); });
+  });
+});

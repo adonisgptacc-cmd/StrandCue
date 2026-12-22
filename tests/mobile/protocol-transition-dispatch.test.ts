@@ -413,3 +413,15 @@ describe('protocol transition dispatch', () => {
     expect(begun).toMatchObject({ status: 'invalid', code: 'execution-terminal' });
   });
 });
+
+describe('a run that was already executed', () => {
+  it('is reported as a definite refusal, including on a retry', () => {
+    for (const earlierUnconfirmed of [false, true]) {
+      expect(startErrorCopy(new Error('run-already-executed'), earlierUnconfirmed)).toEqual({
+        code: 'run-already-executed',
+        copy: TRANSITION_USER_COPY['run-already-executed'],
+        unconfirmed: false,
+      });
+    }
+  });
+});

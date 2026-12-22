@@ -90,6 +90,7 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'authentication-required': 'Sign in again to save confirmations. Nothing was recorded.',
   'source-changed': 'Your records changed after this plan was prepared. Nothing was recorded. Check in again for a new plan.',
   'invalid-heat-binding': 'The heat check for this plan could not be verified. Nothing was recorded. Check in again for a new plan.',
+  'run-already-executed': 'This plan has already been used, so it was not started again. Check in again for a new plan.',
   'stale-heat-binding': 'The heat check for this plan is out of date. Nothing was recorded. Check in again for a new plan.',
 };
 

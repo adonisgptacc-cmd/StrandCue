@@ -20,9 +20,9 @@ import {
   GENERATE_LABEL,
   GENERATING_LABEL,
   LOADING_LABEL,
-  READY_TITLE,
   REVIEW_CHECK_IN_LABEL,
   RETRY_FAILED_MESSAGE,
+  ROUTINE_HEADLINES,
   RESOLVER_CONTENT_HEADING,
   RESOLVER_FAILED_HEADING,
   RESOLVER_HEADING,
@@ -185,6 +185,8 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   // generates, records, or starts anything: a validated restore only exposes
   // the STORED decision as context for the execution surface below.
   const restore = useTodayRestore(ownerId);
+  // Reported by the execution surface once the server confirms a change.
+  const [routineStatus, setRoutineStatus] = useState<keyof typeof ROUTINE_HEADLINES | null>(null);
   const requestEpoch = useRef(0);
   const ownerToken = useRef(0);
   const inflight = useRef(false);
@@ -207,6 +209,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   if (previousOwner !== ownerId) {
     setPreviousOwner(ownerId);
     setStartRequested(false);
+    setRoutineStatus(null);
     clearCheckInDraft(previousOwner);
     dispatch({ type: 'owner_changed', ownerId });
   }
@@ -285,6 +288,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     setSaveFailed(false);
     setRetryFailed(false);
     setStartRequested(false);
+    setRoutineStatus(null);
     try {
       const result = await requestTodayGuidance({
         goalId: GOAL_ID,
@@ -551,11 +555,11 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
         <Text
           style={styles.title}
           accessibilityRole="header"
-          accessibilityLabel={READY_TITLE}
+          accessibilityLabel={ROUTINE_HEADLINES[routineStatus ?? restore.execution.status]}
         >
-          {READY_TITLE}
+          {ROUTINE_HEADLINES[routineStatus ?? restore.execution.status]}
         </Text>
-        {restoredPreviewModel !== null && <ProtocolPreview model={restoredPreviewModel} />}
+        {restoredPreviewModel !== null && <ProtocolPreview model={restoredPreviewModel} started />}
         <ProtocolExecution
           key={ownerId}
           ownerId={ownerId}
@@ -564,6 +568,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           initialRevision={restore.revision ?? undefined}
           onTerminalAbandoned={handleTerminalAbandoned}
           onOpenCueCheck={onCueCheck}
+          onStatusChange={setRoutineStatus}
         />
       </>
     )}
@@ -628,9 +633,9 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           ref={resultRef}
           style={styles.title}
           accessibilityRole={items.length > 0 ? 'text' : 'header'}
-          accessibilityLabel={statusTitle(result)}
+          accessibilityLabel={startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : statusTitle(result)}
         >
-          {statusTitle(result)}
+          {startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : statusTitle(result)}
         </Text>
         <CheckInSummary draft={preflight.checkIn} />
 
@@ -667,6 +672,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             ownerId={ownerId}
             decision={result.decision}
             onOpenCueCheck={onCueCheck}
+            onStatusChange={setRoutineStatus}
           />
         )}
         {result.status === 'ready' && !hasMatchingTrustedReceipt(result) && (
@@ -705,6 +711,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           secondary
           onPress={() => {
             setStartRequested(false);
+            setRoutineStatus(null);
             dispatch({ type: 'reset' });
           }}
         />

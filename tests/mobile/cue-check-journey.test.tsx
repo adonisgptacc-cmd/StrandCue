@@ -272,7 +272,7 @@ describe('offline saving and retry', () => {
     await answer('overallResult', 'Better than usual');
     server.setOffline(true);
     await press('Save check-in');
-    expect(text()).toContain('You appear to be offline. Your unsent answers are still here.');
+    expect(text()).toContain('You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.');
     expect(focusOn).toHaveBeenCalled();
     clock.ms += 600_000; // time passes; the draft's own time must not move
     server.setOffline(false);
@@ -457,7 +457,7 @@ describe('review fixes: recovery, retry and announcements', () => {
     await answer('overallResult', 'Better than usual');
     server.loseResponse('record');
     await press('Save check-in');
-    expect(text()).toContain('You appear to be offline. Your unsent answers are still here.');
+    expect(text()).toContain('You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.');
     expect(server.records.size).toBe(1);
     await press('Try saving again');
     const [first, second] = server.callsNamed('record');
