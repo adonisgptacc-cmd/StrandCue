@@ -1731,3 +1731,27 @@ D1 failure proof (real D1 SQLite): 7 passed / 0 failed.
 ## 22 December 2026 — canonical product completion baseline
 
 Owner-requested repo-wide reconciliation of all 142 canonical requirements against committed candidate `2d377d4dd5088946e88a4e1034fd3c5fd25990df`. Read the [row-level ledger](../verification/2026-12-22-canonical-completion-audit.csv) and [completion roadmap](../verification/2026-12-22-canonical-completion-roadmap.md) before planning the next slice. This dated baseline supersedes older completion estimates for planning; retain earlier receipts for historical evidence. 31 implemented, 75 partial, 36 not started; weighted implementation score 48.2% (1/0.5/0), 74.6% have some implementation. Signed-device J-01 acceptance 0/22; latest full-chain receipt at d97fb75 reports 5771 passed, 68 skipped, all eight stages green. Candidate 2d377d4 includes retry wording and second-start rejection, with active uncommitted emulator corrections excluded from the score. This is a static evidence audit, not new execution or release certification. Next: integrate and verify the J-01 emulator fixes, then reviewed Basic Wash content and R0/R1 acceptance, operational readiness, and the R2–R5 sequence in the roadmap. Human A/B review underway; publication and hosted actions require explicit approval. Release HOLD. Preserve all other worktrees and patches. Future agents should update the dated ledger with evidence tied to an exact candidate, keeping implementation progress and acceptance separate.
+
+## 2026-12-22/23: Priority 1 integration and local J-01 acceptance (`codex/priority1-integration-2026-12-22`)
+
+Release **HOLD**. Nothing pushed, merged outward, deployed, dispatched or published.
+
+- Integrates candidate `eb74f8e` with the audit baseline `633ee7f`. Final code `e444aad`.
+- [Local acceptance](../verification/evidence/j01-acceptance-2026-12-22-priority1/README.md): 13 PASS, 5 PARTIAL (J01-03, 10, 14, 15, 22), 4 NOT RUN (J01-18 to 21). Synthetic content, disposable backend, emulator. APKs `b01cb8e` and `f57611a`.
+- [Gates](../verification/evidence/j01-acceptance-2026-12-22-priority1/verification-summary.txt): eight stages, PostgreSQL concurrency, live API and Basic Wash wire pass on `e444aad`.
+- [Successor ledger](../verification/2026-12-22-priority1-successor-ledger.md): 48.2% to 50.4% (37 implemented, 69 partial, 36 not started). Baseline unchanged.
+- Priority 1: the local mechanism track is substantially done but not closed; signed-device acceptance has not started.
+
+### Remaining gaps
+
+- Migrations `20261222120000` and `20261222130000` must be applied to the backend before an app carrying the retry change ships.
+- Same-day Passport change leaves a value ambiguous while Today asks for it again.
+- Running steps do not name the product.
+- No extra-use control; skipped, substituted and changed steps do not show in a Cue Check.
+- J01-10 content withdrawal on an open plan, and J01-15 sign-out with a request pending, not exercised on device.
+- Auth, low: reminder state of a never-verified account is not cleared on "Sign in instead"; a fresh recovery link can be ignored once after a stale flag; a revoked, unexpired session can hold the reset screen.
+- The `e444aad` fixes have unit tests only; no APK contains them.
+
+### Release gates still closed
+
+Signed APK and device track (J01-01 to 22), Human A/B review of exact-version content and publication, hosted backend and migrations, TalkBack, large text and contrast review.

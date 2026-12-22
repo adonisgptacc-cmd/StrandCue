@@ -17,6 +17,11 @@ Two APKs, identified in `apk-identity.txt`:
   reopen (screenshots `p01` to `p03`), with account data carried over by
   `adb install -r`. Other cases were not repeated on it.
 
+The final code, `e444aad`, adds review fixes after `f57611a`: wait durations on
+running steps, and ending a password recovery whose session is gone. These are
+covered by unit tests only and are in no APK. The synthetic content has no wait
+step, and recovery needs the signed setup. Gates: `verification-summary.txt`.
+
 ## Environment
 
 - Fresh database: all 88 migrations applied (`migrations-db.txt`).
