@@ -39,6 +39,11 @@ export function ExecutionActions({
 }: ExecutionActionsProps) {
   const pendingSteps = execution.steps.filter(step => step.state === 'pending');
   return <>
+    {!saveFailed && saveError !== null && (
+      <View style={styles.notice}>
+        <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>
+      </View>
+    )}
     {saveFailed && (
       <View style={styles.notice}>
         <Text accessibilityRole="alert" style={styles.error}>{saveError ?? EXECUTION_SAVE_UNCONFIRMED}</Text>

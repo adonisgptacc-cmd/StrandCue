@@ -179,7 +179,7 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
     return <View style={styles.card}>
       <Text style={styles.heading}>Follow this plan</Text>
       <Text style={styles.body}>{EXECUTION_START_BODY}</Text>
-      {ui.phase === 'save_failed' && (
+      {(ui.phase === 'save_failed' || ui.error !== null) && (
         <Text accessibilityRole="alert" style={styles.error}>{ui.error ?? EXECUTION_START_UNCONFIRMED}</Text>
       )}
       <Button

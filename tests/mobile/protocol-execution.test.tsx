@@ -579,6 +579,59 @@ describe('protocol execution surface', () => {
     });
   });
 
+  // The server refuses an aged `at` only after finding no earlier operation, and
+  // resending the same request can never pass. Drop it so the next tap is new.
+  it.each([
+    ['the first attempt', []],
+    ['a retry after a lost response', ['connection reset']],
+  ] as const)('drops a confirmation refused as timestamp-out-of-range on %s', async (_label, earlier) => {
+    const renderer = await render();
+    await start(renderer);
+    mocks.transition.mockClear();
+    for (const message of [...earlier, 'timestamp-out-of-range']) {
+      mocks.transition.mockRejectedValueOnce(new Error(message));
+    }
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    if (earlier.length > 0) await press(renderer, 'Retry save');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('device time');
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    const refused = mocks.transition.mock.calls[0][0] as Record<string, unknown>;
+    mocks.transition.mockClear();
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    expect(mocks.transition).toHaveBeenCalledTimes(1);
+    const next = mocks.transition.mock.calls[0][0] as Record<string, unknown>;
+    expect(next.operationId).not.toBe(refused.operationId);
+    expect(next.expectedRevision).toBe(refused.expectedRevision);
+    expect(text(renderer)).not.toContain('device time');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('starts afresh after a start refused as timestamp-out-of-range', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('timestamp-out-of-range'));
+    const renderer = await render();
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('device time');
+    const refused = mocks.start.mock.calls[0][0] as Record<string, unknown>;
+    mocks.start.mockClear();
+    await start(renderer);
+    const next = mocks.start.mock.calls[0][0] as Record<string, unknown>;
+    expect(next.operationId).not.toBe(refused.operationId);
+    expect(text(renderer)).not.toContain('device time');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
   it('retries a failed save with the same operation id', async () => {
     const renderer = await render();
     await start(renderer);

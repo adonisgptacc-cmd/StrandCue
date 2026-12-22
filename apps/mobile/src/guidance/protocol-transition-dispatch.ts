@@ -114,6 +114,15 @@ const TRANSITION_PRE_REPLAY_CODES: ReadonlySet<string> = new Set([
   'run-not-owned',
 ]);
 
+/**
+ * True when the refused request can never pass if resent: its timestamp is too
+ * old or the device clock was wrong. The server checks this only after finding
+ * no earlier operation, so nothing was saved and the next tap can start over.
+ */
+export function mustDiscardRequest(code: string): boolean {
+  return code === 'timestamp-out-of-range';
+}
+
 // The heat checks precede the replay for runs without a source revision.
 const START_PRE_REPLAY_CODES: ReadonlySet<string> = new Set([
   'authentication-required',

@@ -89,6 +89,7 @@ export type ExecutionUiAction =
     }
   | { readonly type: 'transition_failed'; readonly error: string }
   | { readonly type: 'retry_requested' }
+  | { readonly type: 'request_refused'; readonly error: string }
   | { readonly type: 'owner_changed'; readonly ownerId: string }
   | { readonly type: 'discarded' };
 
@@ -222,6 +223,17 @@ export function executionUiReducer(
       if (state.startRequest !== null) {
         if (state.phase !== 'save_failed') return state;
         return { ...state, phase: 'starting', error: null };
+      }
+      return state;
+    }
+    case 'request_refused': {
+      // Unlike a failure, nothing is kept to resend: the next tap builds a new
+      // request with a new operation id and timestamp.
+      if (state.phase === 'saving') {
+        return { ...state, phase: 'ready', error: action.error, execution: state.lastConfirmed, pending: null };
+      }
+      if (state.phase === 'starting') {
+        return { ...state, phase: 'idle', error: action.error, startRequest: null };
       }
       return state;
     }

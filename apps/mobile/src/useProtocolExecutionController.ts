@@ -20,6 +20,7 @@ import {
 } from './guidance/protocol-execution-state';
 import {
   createProtocolTransitionDispatcher,
+  mustDiscardRequest,
   startErrorCopy,
   type ProtocolTransitionDispatcher,
   type TransitionWireRequest,
@@ -332,7 +333,7 @@ export function useProtocolExecutionController(
         if (!live() || token !== ownerToken.current) return;
         const failure = startErrorCopy(error, unconfirmedStartRef.current === request.operationId);
         unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
-        dispatch({ type: 'start_failed', error: failure.copy });
+        dispatch({ type: mustDiscardRequest(failure.code) ? 'request_refused' : 'start_failed', error: failure.copy });
       }
       return;
     }
@@ -362,7 +363,7 @@ export function useProtocolExecutionController(
       if (!live() || token !== ownerToken.current) return;
       const failure = startErrorCopy(error);
       unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
-      dispatch({ type: 'start_failed', error: failure.copy });
+      dispatch({ type: mustDiscardRequest(failure.code) ? 'request_refused' : 'start_failed', error: failure.copy });
     }
   }
 
@@ -379,7 +380,10 @@ export function useProtocolExecutionController(
     } else if (outcome.status === 'failed') {
       // The dispatcher already mapped the stable code to user copy: the raw
       // code never reaches the screen.
-      dispatch({ type: 'transition_failed', error: outcome.copy });
+      dispatch({
+        type: mustDiscardRequest(outcome.code) ? 'request_refused' : 'transition_failed',
+        error: outcome.copy,
+      });
     }
     // `busy` means a newer operation owns the guard; nothing to apply.
   }
