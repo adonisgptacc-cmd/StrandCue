@@ -80,6 +80,7 @@ export function useAccount() {
   const [unverified, setUnverified] = useState(false);
   const retryRef = useRef<() => void>(() => undefined);
   const chooseSignInRef = useRef<() => void>(() => undefined);
+  const resumeRef = useRef<() => void>(() => undefined);
   const verifiedUser = useRef<User | null>(null);
   const recoveryRef = useRef(false);
   const offlineFailures = useRef(0);
@@ -195,6 +196,9 @@ export function useAccount() {
       refresh(false, true);
     }
     retryRef.current = reconnect;
+    // A finished recovery reports PASSWORD_RECOVERY rather than SIGNED_IN, so
+    // the new session is checked here instead of waiting for an event.
+    resumeRef.current = () => { signInChosen = false; refresh(); };
     // The person asked for the sign-in form: the stored session must not replace it.
     chooseSignInRef.current = () => {
       signInChosen = true;
@@ -211,6 +215,7 @@ export function useAccount() {
         // The open sign-in form belongs to the reconnect screen. Leaving that
         // screen would remount it as sign-up and drop what was typed.
         if (signInChosen) setUnverified(true);
+        setNotice(current => current === sessionCheckFailedNotice ? sessionRevokedNotice : current);
         offlineFailures.current = 0;
         verifiedUser.current = null; setUser(null); setRecovery(false); setLoading(false);
         // The session ended, so the check-in and the resolver state that
@@ -302,6 +307,7 @@ export function useAccount() {
     recoveryRef.current = false;
     void secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
     setRecovery(false);
+    resumeRef.current();
   }};
 }
 

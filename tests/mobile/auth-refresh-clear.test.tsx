@@ -3,7 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApiError, AuthSessionMissingError } from '@supabase/supabase-js';
 
-import { reconnectDelayMs, useAccount } from '../../apps/mobile/src/auth';
+import { reconnectDelayMs, sessionRevokedNotice, useAccount } from '../../apps/mobile/src/auth';
 import { isSessionRevokedError, maxOfflineRefreshAttempts } from '../../apps/mobile/src/contracts';
 
 const accountMocks = vi.hoisted(() => ({
@@ -832,6 +832,34 @@ describe('offline cold start recovers without a relaunch', () => {
     await act(async () => { authCallback?.('SIGNED_IN'); await vi.advanceTimersByTimeAsync(0); });
     expect(observed().user).toEqual(ownerB);
     expect(observed().unverified).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('leaves the reconnect screen after a password recovery started from it', async () => {
+    const { observed, renderer } = await mountOffline();
+    await act(async () => { observed().chooseSignIn(); });
+    accountMocks.storageGet.mockImplementation(async (key: string) => key === 'recovery' ? String(Date.now()) : null);
+    accountMocks.exchange.mockResolvedValue({ data: { session: {}, redirectType: 'recovery' }, error: null });
+    await act(async () => {
+      accountMocks.linkListener?.({ url: 'strandcue://auth/callback?code=abc&sb_flow_id=12345678' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(observed().recovery).toBe(true);
+
+    // The recovery exchange reports PASSWORD_RECOVERY, never SIGNED_IN.
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerA }, error: null });
+    await act(async () => { observed().finishRecovery(); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().recovery).toBe(false);
+    expect(observed().unverified).toBe(false);
+    expect(observed().user).toEqual(ownerA);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('says the session ended, not that it could not be checked, once it is revoked', async () => {
+    const { observed, renderer } = await mountOffline();
+    expect(observed().notice).toMatch(/could not be verified/i);
+    await act(async () => { authCallback?.('SIGNED_OUT'); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().notice).toBe(sessionRevokedNotice);
     await act(async () => { renderer.unmount(); });
   });
 
