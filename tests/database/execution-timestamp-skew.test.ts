@@ -1,7 +1,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { asUser, complete, database, USER_A } from './harness.ts';
+import { asUser, complete, database, USER_A, USER_B } from './harness.ts';
 
 const EXECUTION_ID = '44444444-4444-4444-8444-444444444444';
 const RUN_ID = '55555555-5555-4555-8555-555555555555';
@@ -173,5 +173,65 @@ describe('execution timestamp skew window', () => {
     expect(result.execution.steps.find((step: any) => step.stepId === 'step-1')).toMatchObject({
       state: 'confirmed',
     });
+  });
+
+  // The app's "Retry save" resends the original operation id and `at`. Age an
+  // operation by accepting it under a wide window, then restoring the default.
+  const setSkewMs = async (ms: number) => {
+    await db.exec('set session authorization postgres');
+    await db.query(
+      `update public.strandcue_config set value = $1::jsonb where key = 'execution_timestamp_skew_ms'`,
+      [JSON.stringify([String(ms)])],
+    );
+    await asUser(db, USER_A);
+  };
+
+  const commitAged = async () => {
+    const options = {
+      operationId: crypto.randomUUID(),
+      command: { kind: 'complete-step', stepId: 'step-1' },
+      expectedRevision: 0,
+      at: new Date(Date.now() - 10 * 60 * 1000).toISOString(),
+    };
+    await setSkewMs(60 * 60 * 1000);
+    const receipt = await transition(db, options);
+    await setSkewMs(5 * 60 * 1000);
+    return { options, receipt };
+  };
+
+  const eventCount = async () =>
+    (await db.query<{ n: number }>('select count(*)::int n from public.protocol_execution_events')).rows[0].n;
+
+  it('replays the stored receipt for an identical retry that has aged out of the window', async () => {
+    const { options, receipt } = await commitAged();
+    await expect(transition(db, options)).resolves.toEqual(receipt);
+    expect(await eventCount()).toBe(2);
+  });
+
+  it('still refuses a new operation carrying the same aged timestamp', async () => {
+    const { options } = await commitAged();
+    await expect(
+      transition(db, {
+        ...options,
+        operationId: crypto.randomUUID(),
+        command: { kind: 'complete-step', stepId: 'step-2' },
+        expectedRevision: 1,
+      }),
+    ).rejects.toThrow(/timestamp-out-of-range/i);
+    expect(await eventCount()).toBe(2);
+  });
+
+  it('refuses an aged operation id reused with a different request as a conflict', async () => {
+    const { options } = await commitAged();
+    await expect(transition(db, { ...options, command: { kind: 'pause' } })).rejects.toThrow(
+      /operation-conflict/i,
+    );
+  });
+
+  it('does not replay an aged receipt to another account', async () => {
+    const { options } = await commitAged();
+    await asUser(db, USER_B);
+    await complete(db, 'user_b');
+    await expect(transition(db, options)).rejects.toThrow(/execution-not-found/i);
   });
 });

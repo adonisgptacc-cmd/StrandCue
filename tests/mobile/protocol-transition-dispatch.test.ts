@@ -39,6 +39,7 @@ const PROTOCOL_RPC_MIGRATIONS = [
   'supabase/migrations/20261014203908_protocol_substitute_shelf_verified.sql',
   'supabase/migrations/20261014211011_protocol_execution_bounds_integrity.sql',
   'supabase/migrations/20261029161302_revalidate_heat_binding_on_start.sql',
+  'supabase/migrations/20261222130000_execution_replay_before_skew_check.sql',
 ];
 
 // Codes those migrations raise that are deliberately outside the client
@@ -246,7 +247,6 @@ describe('protocol transition dispatch', () => {
   it.each([
     'authentication-required',
     'account-not-active',
-    'timestamp-out-of-range',
     'execution-not-found',
     'run-not-owned',
   ])('keeps the outcome unconfirmed when a retry after a lost response is refused with %s', async (code) => {
@@ -290,6 +290,12 @@ describe('protocol transition dispatch', () => {
     persist.mockRejectedValueOnce(new Error('revision-conflict'));
     const checked = await dispatcher.deliver(begun.request);
     expect(checked).toMatchObject({ copy: TRANSITION_USER_COPY['revision-conflict'] });
+    // The skew check also runs after the replay lookup (20261222130000).
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    persist.mockRejectedValueOnce(new Error('timestamp-out-of-range'));
+    const aged = await dispatcher.deliver(begun.request);
+    expect(aged).toMatchObject({ copy: TRANSITION_USER_COPY['timestamp-out-of-range'] });
     persist.mockRejectedValueOnce(new Error('account-not-active'));
     const after = await dispatcher.deliver(begun.request);
     expect(after).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });

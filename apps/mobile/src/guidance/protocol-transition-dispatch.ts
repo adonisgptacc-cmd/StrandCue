@@ -106,7 +106,6 @@ export interface TransitionErrorMapping {
  * have committed. Keep in step with the order of checks in the migrations.
  */
 const TRANSITION_PRE_REPLAY_CODES: ReadonlySet<string> = new Set([
-  'timestamp-out-of-range',
   'authentication-required',
   'invalid-operation',
   'payload-too-large',

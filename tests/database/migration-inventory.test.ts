@@ -89,6 +89,7 @@ const trustedMigrationNames = [
   '20261114130000_recommendation_decision_hash.sql',
   '20261114140000_export_size_guard.sql',
   '20261222120000_one_execution_per_run.sql',
+  '20261222130000_execution_replay_before_skew_check.sql',
 ] as const;
 
 const candidateMigrationNames = [
