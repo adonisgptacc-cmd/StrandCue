@@ -241,6 +241,60 @@ describe('protocol transition dispatch', () => {
     expect(nowIso).toHaveBeenCalledTimes(1);
   });
 
+  // J01-12: these checks run before the server looks up the earlier operation,
+  // so a refused retry says nothing about whether the first attempt committed.
+  it.each([
+    'authentication-required',
+    'account-not-active',
+    'timestamp-out-of-range',
+    'execution-not-found',
+    'run-not-owned',
+  ])('keeps the outcome unconfirmed when a retry after a lost response is refused with %s', async (code) => {
+    const { dispatcher, persist } = setup();
+    const begun = dispatcher.begin({
+      command: { kind: 'pause' },
+      execution: startedExecution(),
+      executionId: 'exec-1',
+      expectedRevision: 0,
+    });
+    if (begun.status !== 'ready') throw new Error('expected a ready transition');
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    // Stays unconfirmed however many refused retries follow.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      persist.mockRejectedValueOnce(new Error(code));
+      const retried = await dispatcher.deliver(begun.request);
+      if (retried.status !== 'failed') throw new Error('expected failure');
+      expect(retried.copy).toMatch(/could not confirm/i);
+      expect(retried.copy).not.toMatch(/nothing was recorded/i);
+      expect(retried.copy).not.toContain(code);
+    }
+  });
+
+  it('keeps definite refusal copy on a first attempt, and on a retry the server could check', async () => {
+    const { dispatcher, persist } = setup();
+    const begun = dispatcher.begin({
+      command: { kind: 'pause' },
+      execution: startedExecution(),
+      executionId: 'exec-1',
+      expectedRevision: 0,
+    });
+    if (begun.status !== 'ready') throw new Error('expected a ready transition');
+    persist.mockRejectedValueOnce(new Error('account-not-active'));
+    const first = await dispatcher.deliver(begun.request);
+    expect(first).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    // `revision-conflict` is raised after the replay lookup: the earlier
+    // attempt did not commit, and later refusals are definite again.
+    persist.mockRejectedValueOnce(new Error('revision-conflict'));
+    const checked = await dispatcher.deliver(begun.request);
+    expect(checked).toMatchObject({ copy: TRANSITION_USER_COPY['revision-conflict'] });
+    persist.mockRejectedValueOnce(new Error('account-not-active'));
+    const after = await dispatcher.deliver(begun.request);
+    expect(after).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });
+  });
+
   it('maps every stable code to user copy that never leaks the raw code', () => {
     const codes = Object.keys(TRANSITION_USER_COPY);
     expect(codes).toContain('text-too-large');
@@ -283,6 +337,7 @@ describe('protocol transition dispatch', () => {
       expect(transitionErrorCopy(new Error(code))).toEqual({
         code,
         copy: TRANSITION_USER_COPY[code],
+        unconfirmed: false,
       });
     }
   });

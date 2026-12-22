@@ -172,6 +172,9 @@ export function useProtocolExecutionController(
     });
   }
   const dispatcher = dispatcherRef.current;
+  // The start attempt whose outcome is unknown, so a refused retry of it does
+  // not claim that nothing was recorded.
+  const unconfirmedStartRef = useRef<string | null>(null);
 
   useEffect(() => {
     mounted.current = true;
@@ -327,7 +330,9 @@ export function useProtocolExecutionController(
         });
       } catch (error) {
         if (!live() || token !== ownerToken.current) return;
-        dispatch({ type: 'start_failed', error: startErrorCopy(error).copy });
+        const failure = startErrorCopy(error, unconfirmedStartRef.current === request.operationId);
+        unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
+        dispatch({ type: 'start_failed', error: failure.copy });
       }
       return;
     }
@@ -355,7 +360,9 @@ export function useProtocolExecutionController(
       });
     } catch (error) {
       if (!live() || token !== ownerToken.current) return;
-      dispatch({ type: 'start_failed', error: startErrorCopy(error).copy });
+      const failure = startErrorCopy(error);
+      unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
+      dispatch({ type: 'start_failed', error: failure.copy });
     }
   }
 

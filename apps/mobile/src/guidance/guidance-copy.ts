@@ -381,6 +381,14 @@ export const EXECUTION_SAVE_UNCONFIRMED =
   'We could not confirm whether this was saved. It may already be recorded. Tap “Retry save”; it will not be recorded twice.';
 export const EXECUTION_START_UNCONFIRMED =
   'We could not confirm whether your plan started. Check your connection and tap “Start this plan” again; it will not be started twice.';
+/** A retry refused before the server could look up the earlier attempt. */
+export const EXECUTION_SAVE_STILL_UNCONFIRMED =
+  'We could not confirm whether this was saved. It may already be recorded.';
+export const EXECUTION_START_STILL_UNCONFIRMED =
+  'We could not confirm whether your plan started. It may already have started.';
+export const EXECUTION_UNCONFIRMED_NEXT_STEP = 'Reopen the app to see what is saved.';
+export const EXECUTION_UNCONFIRMED_SIGN_IN = 'Sign in again, then check what is saved.';
+export const EXECUTION_UNCONFIRMED_ACCOUNT = 'Your account is not active.';
 export const EXECUTION_RETRY_LABEL = 'Retry save';
 export const EXECUTION_LOADING_LABEL = 'Checking for a saved plan…';
 export const EXECUTION_LOAD_FAILED =

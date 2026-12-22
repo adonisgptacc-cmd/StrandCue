@@ -907,6 +907,26 @@ describe('protocol execution surface', () => {
     });
   });
 
+  it('keeps a start unconfirmed when the retry is refused before the server can check', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('connection reset'));
+    const renderer = await render();
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    mocks.start.mockRejectedValueOnce(new Error('account-not-active'));
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('could not confirm');
+    expect(text(renderer)).toContain('account is not active');
+    expect(text(renderer)).not.toContain('nothing was recorded');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
   it.each([
     ['run-not-owned', 'different session'],
     ['not-ready-decision', 'not ready to follow'],
