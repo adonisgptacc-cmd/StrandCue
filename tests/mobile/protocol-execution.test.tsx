@@ -585,7 +585,11 @@ describe('protocol execution surface', () => {
     mocks.transition.mockRejectedValueOnce(new Error('connection reset'));
     await press(renderer, 'Mark done: Step 1');
     await press(renderer, 'Confirm done: Step 1');
-    expect(text(renderer)).toContain('could not be saved');
+    // J01-12: the response was lost, so the step may have committed. Say
+    // the outcome is unconfirmed, once, and never that nothing was recorded.
+    expect(text(renderer).split('could not confirm')).toHaveLength(2);
+    expect(text(renderer)).not.toContain('nothing was recorded');
+    expect(text(renderer)).not.toContain('could not be saved');
     expect(hasButton(renderer, 'Retry save')).toBe(true);
     mocks.transition.mockClear();
     await press(renderer, 'Retry save');
@@ -605,7 +609,9 @@ describe('protocol execution surface', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(text(renderer)).toContain('could not be started');
+    expect(text(renderer).split('could not confirm')).toHaveLength(2);
+    expect(text(renderer)).not.toContain('nothing was recorded');
+    expect(text(renderer)).not.toContain('could not be started');
     expect(mocks.start).toHaveBeenCalledTimes(1);
     const first = mocks.start.mock.calls[0][0] as Record<string, unknown>;
     mocks.start.mockClear();
@@ -893,8 +899,8 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be saved');
     expect(rendered).toContain(snippet);
+    expect(rendered).not.toContain('could not confirm');
     expect(rendered).not.toContain(code);
     await act(async () => {
       renderer.unmount();
@@ -915,8 +921,8 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be started');
     expect(rendered).toContain(snippet);
+    expect(rendered).not.toContain('could not confirm');
     expect(rendered).not.toContain(code);
     await act(async () => {
       renderer.unmount();
@@ -931,8 +937,8 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be started');
-    expect(rendered).toContain('check your connection');
+    expect(rendered).toContain('could not confirm');
+    expect(rendered).not.toContain('nothing was recorded');
     expect(rendered).not.toContain('connection reset');
     await act(async () => {
       renderer.unmount();

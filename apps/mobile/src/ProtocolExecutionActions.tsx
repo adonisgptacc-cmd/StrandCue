@@ -8,7 +8,7 @@ import {
   EXECUTION_PAUSE_LABEL,
   EXECUTION_RESUME_LABEL,
   EXECUTION_RETRY_LABEL,
-  EXECUTION_SAVE_FAILED,
+  EXECUTION_SAVE_UNCONFIRMED,
 } from './guidance/guidance-copy';
 import { Button, styles } from './ui';
 
@@ -41,7 +41,7 @@ export function ExecutionActions({
   return <>
     {saveFailed && (
       <View style={styles.notice}>
-        <Text accessibilityRole="alert" style={styles.error}>{`${EXECUTION_SAVE_FAILED} (${saveError ?? 'save failed'})`}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>{saveError ?? EXECUTION_SAVE_UNCONFIRMED}</Text>
         <Button
           title={EXECUTION_RETRY_LABEL}
           accessibilityLabel={EXECUTION_RETRY_LABEL}

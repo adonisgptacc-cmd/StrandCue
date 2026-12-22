@@ -8,6 +8,7 @@ import {
   transitionProtocolExecution,
   type ProtocolExecutionReceipt,
 } from './protocol-execution-api.ts';
+import { EXECUTION_SAVE_UNCONFIRMED, EXECUTION_START_UNCONFIRMED } from './guidance-copy.ts';
 
 /**
  * One dispatcher for every protocol transition (TD-07–TD-08).
@@ -79,25 +80,22 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'payload-too-large': 'This confirmation is too large to save. Shorten your note and try again.',
   'account-not-active': 'Your account is not active. Nothing was recorded.',
   'authentication-required': 'Sign in again to save confirmations. Nothing was recorded.',
+  'source-changed': 'Your records changed after this plan was prepared. Nothing was recorded. Check in again for a new plan.',
+  'invalid-heat-binding': 'The heat check for this plan could not be verified. Nothing was recorded. Check in again for a new plan.',
+  'stale-heat-binding': 'The heat check for this plan is out of date. Nothing was recorded. Check in again for a new plan.',
 };
-
-export const TRANSITION_SAVE_FAILED_COPY =
-  'Your confirmation could not be saved. Nothing was recorded yet.';
-
-export const TRANSITION_START_FAILED_COPY =
-  'The plan could not be started. Check your connection and try again.';
 
 export interface TransitionErrorMapping {
   readonly code: string;
   readonly copy: string;
 }
 
-/** Map any persistence failure to a stable code plus user copy. Unknown failures fall back to honest generic copy. */
+/** Map any persistence failure to a stable code plus user copy. A stable code is a server refusal; anything else leaves the outcome unconfirmed. */
 export function transitionErrorCopy(error: unknown): TransitionErrorMapping {
   const message = error instanceof Error ? error.message : '';
   const copy = TRANSITION_USER_COPY[message];
   if (copy !== undefined) return { code: message, copy };
-  return { code: 'unmapped', copy: TRANSITION_SAVE_FAILED_COPY };
+  return { code: 'unmapped', copy: EXECUTION_SAVE_UNCONFIRMED };
 }
 
 /** Map a start failure to user copy: stable codes share the transition table, anything else gets honest generic copy. */
@@ -105,7 +103,7 @@ export function startErrorCopy(error: unknown): TransitionErrorMapping {
   const message = error instanceof Error ? error.message : '';
   const copy = TRANSITION_USER_COPY[message];
   if (copy !== undefined) return { code: message, copy };
-  return { code: 'unmapped', copy: TRANSITION_START_FAILED_COPY };
+  return { code: 'unmapped', copy: EXECUTION_START_UNCONFIRMED };
 }
 
 export interface TransitionWireRequest {
@@ -168,7 +166,7 @@ export function createProtocolTransitionDispatcher(
         preview = previewWith(input.execution, input.command, { at: eventAt });
       } catch (error) {
         const code = error instanceof ProtocolExecutionError ? error.code : 'invalid-command';
-        return { status: 'invalid', code, copy: TRANSITION_USER_COPY[code] ?? TRANSITION_SAVE_FAILED_COPY };
+        return { status: 'invalid', code, copy: TRANSITION_USER_COPY[code] ?? TRANSITION_USER_COPY['invalid-command'] };
       }
       const operationId = deps.newOperationId();
       pendingOperationId = operationId;

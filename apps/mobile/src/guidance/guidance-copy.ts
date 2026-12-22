@@ -375,10 +375,12 @@ export const EXECUTION_PLANNED_HEADING = 'Planned steps';
 export const EXECUTION_ACTUAL_HEADING = 'Actually done';
 export const EXECUTION_NOTHING_CONFIRMED =
   'Nothing confirmed yet. What you confirm here becomes your private record.';
-export const EXECUTION_SAVE_FAILED =
-  'Your confirmation could not be saved. Nothing was recorded yet.';
-export const EXECUTION_START_FAILED =
-  'Your plan could not be started. Nothing was recorded yet.';
+/** For failures with no server refusal behind them: the response may have been
+ * lost after the write committed (J01-12), so neither outcome is claimed. */
+export const EXECUTION_SAVE_UNCONFIRMED =
+  'We could not confirm whether this was saved. It may already be recorded. Tap “Retry save”; it will not be recorded twice.';
+export const EXECUTION_START_UNCONFIRMED =
+  'We could not confirm whether your plan started. Check your connection and tap “Start this plan” again; it will not be started twice.';
 export const EXECUTION_RETRY_LABEL = 'Retry save';
 export const EXECUTION_LOADING_LABEL = 'Checking for a saved plan…';
 export const EXECUTION_LOAD_FAILED =

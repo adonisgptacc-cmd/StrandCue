@@ -8,7 +8,7 @@ import {
   EXECUTION_LOAD_FAILED,
   EXECUTION_RELOAD_LABEL,
   EXECUTION_START_BODY,
-  EXECUTION_START_FAILED,
+  EXECUTION_START_UNCONFIRMED,
   EXECUTION_START_LABEL,
   EXECUTION_STARTING_LABEL,
 } from './guidance/guidance-copy';
@@ -180,7 +180,7 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       <Text style={styles.heading}>Follow this plan</Text>
       <Text style={styles.body}>{EXECUTION_START_BODY}</Text>
       {ui.phase === 'save_failed' && (
-        <Text accessibilityRole="alert" style={styles.error}>{`${EXECUTION_START_FAILED} (${ui.error ?? 'save failed'})`}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>{ui.error ?? EXECUTION_START_UNCONFIRMED}</Text>
       )}
       <Button
         title={EXECUTION_START_LABEL}

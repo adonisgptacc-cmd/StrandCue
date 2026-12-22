@@ -9,11 +9,13 @@ import {
 import {
   createProtocolTransitionDispatcher,
   startErrorCopy,
-  TRANSITION_SAVE_FAILED_COPY,
-  TRANSITION_START_FAILED_COPY,
   TRANSITION_USER_COPY,
   transitionErrorCopy,
 } from '../../apps/mobile/src/guidance/protocol-transition-dispatch.ts';
+import {
+  EXECUTION_SAVE_UNCONFIRMED,
+  EXECUTION_START_UNCONFIRMED,
+} from '../../apps/mobile/src/guidance/guidance-copy.ts';
 
 vi.mock('../../apps/mobile/src/client', () => ({
   supabase: null,
@@ -36,6 +38,7 @@ const PROTOCOL_RPC_MIGRATIONS = [
   'supabase/migrations/20261014194531_protocol_transition_server_constructed.sql',
   'supabase/migrations/20261014203908_protocol_substitute_shelf_verified.sql',
   'supabase/migrations/20261014211011_protocol_execution_bounds_integrity.sql',
+  'supabase/migrations/20261029161302_revalidate_heat_binding_on_start.sql',
 ];
 
 // Codes those migrations raise that are deliberately outside the client
@@ -286,8 +289,11 @@ describe('protocol transition dispatch', () => {
 
   it('falls back to honest generic copy for unmapped failures', () => {
     const { copy } = transitionErrorCopy(new Error('connection reset'));
-    expect(copy).toBe(TRANSITION_SAVE_FAILED_COPY);
-    expect(transitionErrorCopy('boom').copy).toBe(TRANSITION_SAVE_FAILED_COPY);
+    expect(copy).toBe(EXECUTION_SAVE_UNCONFIRMED);
+    expect(transitionErrorCopy('boom').copy).toBe(EXECUTION_SAVE_UNCONFIRMED);
+    // An unmapped failure may be a lost response after a commit: claim neither outcome.
+    expect(copy).toMatch(/could not confirm/i);
+    expect(copy).not.toMatch(/nothing was recorded/i);
   });
 
   it('maps start failures through the shared stable-code table with a start-appropriate fallback', () => {
@@ -297,7 +303,9 @@ describe('protocol transition dispatch', () => {
     });
     const { code, copy } = startErrorCopy(new Error('connection reset'));
     expect(code).toBe('unmapped');
-    expect(copy).toBe(TRANSITION_START_FAILED_COPY);
+    expect(copy).toBe(EXECUTION_START_UNCONFIRMED);
+    expect(copy).toMatch(/could not confirm/i);
+    expect(copy).not.toMatch(/nothing was recorded/i);
     expect(copy.toLowerCase()).not.toContain('connection reset');
   });
 

@@ -13,7 +13,7 @@ import {
   EXECUTION_REASON_ABANDON_LABEL,
   EXECUTION_RESUME_LABEL,
   EXECUTION_RETRY_LABEL,
-  EXECUTION_SAVE_FAILED,
+  EXECUTION_SAVE_UNCONFIRMED,
   EXECUTION_START_LABEL,
   START_OVER_LABEL,
 } from '../../apps/mobile/src/guidance/guidance-copy';
@@ -446,7 +446,7 @@ describe('fix G: no unaudited local-dismiss path over a live restored execution'
       await flush(10);
     });
     await settle(renderer);
-    expect(text(renderer)).toContain(EXECUTION_SAVE_FAILED.toLowerCase().slice(0, 24));
+    expect(text(renderer)).toContain(EXECUTION_SAVE_UNCONFIRMED.toLowerCase().slice(0, 24));
     expect(hasButton(renderer, EXECUTION_RETRY_LABEL)).toBe(true);
     expect(text(renderer)).toContain('step 1');
     expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(false);

@@ -311,8 +311,8 @@ describe('protocol execution characterization (Task 17 pre-split pins)', () => {
     mocks.transition.mockRejectedValueOnce(new Error('revision-conflict'));
     await press(renderer, 'Mark done: Step 1');
     await press(renderer, 'Confirm done: Step 1');
-    expect(text(renderer)).toContain('could not be saved');
     expect(text(renderer)).toContain('latest confirmed record');
+    expect(text(renderer)).not.toContain('could not confirm');
     expect(text(renderer)).not.toContain('revision-conflict');
     mocks.transition.mockClear();
     await press(renderer, 'Retry save');
