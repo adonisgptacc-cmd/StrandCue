@@ -128,6 +128,16 @@ The server then refuses to start, resume or confirm those plans
 stop still work, and confirmed steps are kept. To lift a full withdrawal, delete
 its `infinity` row. The withdrawal names a bundle, not a single rule.
 
+Operator notes:
+
+- Run the insert as a role with `rolbypassrls`. The table has forced row-level
+  security and no insert policy.
+- The `today-guidance` function does not read this table. Redeploy it with the
+  bundle marked `withdrawn` as well, or a published bundle keeps producing plans
+  that the server then refuses to start.
+- Keep a record outside the database. A restore from an earlier backup loses the
+  row, and it must be entered again before reopening.
+
 ## Definition of done for a publication
 
 - Exact identity recorded for every product and tool version.

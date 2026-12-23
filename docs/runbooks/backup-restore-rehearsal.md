@@ -19,6 +19,24 @@ The rehearsal replays a fresh archive into an empty, disposable PostgreSQL datab
 
 The standalone `backup` command produces the same four-file bundle and checksum receipt. Keep the files together. The standalone `verify` command checks the complete bundle and archive readability. The standalone `restore` command is for explicitly authorised operational restores and uses the same fidelity, tombstone and RLS checks. Use `rehearse` for exercises because it has the source-identity guard. Legacy archives without the permission and fidelity sidecars require a separately reviewed recovery.
 
+## Before reopening after an operational restore
+
+A restore returns the database to the backup's point in time. The script replays
+deletion tombstones held in the archive; decisions made after the backup are not
+in it. Re-record them before clients can connect:
+
+- account deletions made after the backup, then reconcile Auth identities (see
+  [account deletion](account-deletion.md));
+- rows added to `strandcue_private.guidance_withdrawals` after the backup, so
+  withdrawn guidance cannot be started again.
+
+Keep a separate operator record of both as they happen. The database copy being
+restored cannot supply them.
+
+An archive taken before a migration does not list the objects that migration
+added, so `restore` over the migrated database is expected to abort. See the
+[23 December rollout runbook](backend-rollout-2026-12-23.md#rollback).
+
 ## Disposable local regression
 
 From PowerShell at the repository root, use the PostgreSQL 17 image.

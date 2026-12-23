@@ -78,6 +78,10 @@ Clear it the same way when the hold lifts; the next retention pass then
 applies the normal windows. The flag is visible to owners through the
 existing SELECT policy and carries no PII.
 
+Recorded deviations and extra uses live in the execution document, so they are
+purged with it. A Cue Check keeps its confirmed steps but can no longer show what
+differed from the plan once its routine has been purged.
+
 ## Task-9 lifecycle constraint compliance
 
 - Only `cancelled` events are appended by any code path here (none — this
