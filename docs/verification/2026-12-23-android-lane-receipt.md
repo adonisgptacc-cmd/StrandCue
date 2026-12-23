@@ -98,18 +98,34 @@ link; decide `allowBackup` for release builds (only the debug APK was inspected)
 
 Ops: apply `20261223090000` and `20261223100000` before shipping an app that needs them.
 
+## Signing key
+
+The owner answered on 23 December that they do not hold, or are not sure they hold, the `F9:C2` key.
+A read-only look found it under
+`%LOCALAPPDATA%\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\StrandCue\private-signing\`:
+`local-release.p12`, `password.dpapi`, `local-release.cer` and `assetlinks.json`. It is not at the
+`%LOCALAPPDATA%\StrandCue` path the records give, which holds only the alpha key.
+
+- The public certificate's SHA-256 is the hosted `F9:C2:31:...:2D:60`.
+- The 10 October launch-candidate APK beside it matches its recorded SHA-256 `9d13fcd6...` and is
+  signed with that certificate.
+- The keystore and password record were not opened, so **signing with the key is untested**.
+
+**Risk:** uninstalling or resetting the Codex app can delete that storage, and with it the only copy
+found. The DPAPI password record can be read only by this Windows user. The owner should make a
+protected backup of the key and its password before anything else.
+
 ## Blockers for the signed test
 
-No frozen candidate; no clean release build; signing key for `F9:C2` not confirmed (or no approved
-asset-statement change); no isolated hosted backend with the new migrations; hosted redirect
+No frozen candidate; no clean release build; the `F9:C2` key is not backed up or tried on a candidate; no isolated hosted backend with the new migrations; hosted redirect
 allow-list unverified; no published reviewed content or second reviewer; no QA accounts; no physical
 device, operator or accessibility reviewer; no HTTPS method for the lost-response case on a release
 build.
 
 ## Decisions needed from the owner
 
-1. Which certificate signs the candidate: confirm you hold the `F9:C2` release key, or approve a
-   hosted asset-statement change.
+1. Back up the `F9:C2` release key (see "Signing key") and approve its use to sign the candidate. No
+   hosted asset-statement change is needed for it.
 2. Which hosted project is the disposable test backend.
 
 ## Proposed merge order
