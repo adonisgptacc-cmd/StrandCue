@@ -215,26 +215,45 @@ backup. After any restore and before reopening: run `deletion_reapply()`,
 re-record account deletions and **guidance withdrawals** made after the backup,
 and reconcile Auth identities.
 
-**Restoring the pre-rollout backup over a migrated database is expected to
-fail.** `restore` runs `pg_restore --clean --if-exists` in one transaction and
-stops on the first error. That archive does not list the new withdrawal table or
-functions, so dropping `strandcue_private` should abort on them. This is read
-from the script, not tested. Restore into a fresh target instead, or drop the new
-objects through a reviewed script first, and rehearse whichever is chosen. The
-restored database is back at 86 migrations, which the new app does not support:
-apply the four again, then re-record withdrawals, then reopen.
+**Do not use `restore` over the existing database. It failed in rehearsal.** It
+runs `pg_restore --clean --if-exists` in one transaction and stops on the first
+error. On the local stack the first error is
+`cannot drop inherited constraint "messages_2026_12_26_pkey"` on a Supabase
+`realtime` partition. A 90-migration archive restored over its own unchanged
+database fails the same way, so this first failure is not caused by the four migrations. With the
+`realtime` entries filtered out for diagnosis (rolled back), the next error is
+that `strandcue_private` cannot be dropped because the withdrawal table and
+functions depend on it, which the fourth migration does cause. The database was
+unchanged after the first failed restore.
+
+Restore into an empty target instead. In rehearsal the archives taken at 86 and
+at 90 both restored into an empty database and passed the fidelity, permission
+and RLS checks. A database restored from the 86 archive is back at 86
+migrations, which the new app does not support: apply the four again, re-record
+withdrawals, then reopen.
+
+**No supported command restores an existing archive into an empty target.** The
+rehearsal called the script's internal `replay_rehearsal` function.
+`rehearse` takes a fresh backup from the source first, and `restore` against an
+empty target is untested. The empty databases were also in the same cluster, so
+the roles already existed. Treat this as an open script item. Cutting a hosted project over to a restored target has
+not been planned or rehearsed.
 
 ## Disposable upgrade rehearsal
 
-Not yet run. It needs the shared heavy-work slot. The automated suites build the
-migrations onto an empty database; no suite found here exercises an upgrade from
-86 with data already in place.
+Run locally on 23 December 2026 with synthetic data; results are in the
+[ops receipt](../verification/2026-12-23-ops-lane-receipt.md#upgrade-rehearsal).
+Repeat it if the migration set or the frozen SHA changes. The automated suites
+build the migrations onto an empty database and do not exercise this upgrade.
+The steps below are the procedure to repeat; the receipt records where the
+23 December run differed.
 
 Use a throwaway copy with its own `project_id` and ports, so the existing local
 stack is never reset.
 
 1. Copy the candidate checkout's `supabase/` to a new empty directory. In the
-   copy's `config.toml`, set `project_id = "strandcue-rehearsal"` and unused ports.
+   copy's `config.toml`, set `project_id = "strandcue-rehearsal"` and ports that `docker ps` does not
+   already list.
 2. Move the four new migration files out of the copy.
 3. `supabase --workdir <copy> start`. Confirm 86 applied.
 4. Seed two synthetic owners through privileged SQL or the service-role writer
@@ -249,9 +268,10 @@ stack is never reset.
    second start of the completed run is refused; `add-extra` survives a later
    pause and resume; the other owner reads nothing. Then record a withdrawal as
    the operator role: start of the unused run, resume and confirm are refused;
-   pause, skip and stop are allowed.
+   skip is allowed while in progress (try it before any pause), and pause and
+   stop are allowed.
 8. Rehearse the backup, restore and `deletion_reapply()` path on this copy and
-   time it. Include restoring a backup taken at 86 over the migrated database.
+   time it. Restore the 86 and 90 archives into empty databases.
 9. `supabase --workdir <copy> stop --no-backup` for this copy only.
 
 Record versions, exit codes, timings and the SHA in a dated receipt.

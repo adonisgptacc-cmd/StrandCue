@@ -33,9 +33,11 @@ in it. Re-record them before clients can connect:
 Keep a separate operator record of both as they happen. The database copy being
 restored cannot supply them.
 
-An archive taken before a migration does not list the objects that migration
-added, so `restore` over the migrated database is expected to abort. See the
-[23 December rollout runbook](backend-rollout-2026-12-23.md#rollback).
+`restore` over a database that already holds a Supabase schema failed in the 23
+December rehearsal, even with a matching archive: `pg_restore --clean` cannot
+drop an inherited `realtime` partition constraint. Recovery needs an empty
+target, and no supported command yet restores an existing archive into one.
+See the [23 December rollout runbook](backend-rollout-2026-12-23.md#rollback).
 
 ## Disposable local regression
 

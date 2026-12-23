@@ -52,7 +52,7 @@ Documentation only, under `docs/runbooks/` and `docs/verification/`:
 | Backup harness 11/11, receipt retention wiring | [21 December](2026-12-21-operational-safety-integration.md) |
 | Deletion worker deployed and idle runs observed | [4 October continuation](release-blockers-2026-10-04.md) |
 
-No receipt read here covers 90 migrations in a backup and restore.
+No earlier receipt read here covers 90 migrations in a backup and restore.
 
 ### Unverified hosted state
 
@@ -71,12 +71,13 @@ version and retention runs; current backup and plan tier; D1 contents.
 | 5 | Medium | `today-guidance` ignores recorded withdrawals, so a published bundle would keep producing plans that cannot start | Content or app lane |
 | 6 | Medium | A restore loses withdrawals recorded after the backup | Runbook step added; needs an off-database record |
 | 7 | Medium | Hosted retention pass has no deployment evidence, so the 7-day export cleanup in the privacy notice may not be running | Release owner, approval E |
-| 8 | Medium | Upgrade from 86 to 90 with existing data has not been rehearsed | Operations, queued |
-| 9 | High | Restoring a pre-rollout backup over the migrated database is expected to abort on the new objects; a restore also returns the database to 86 | Operations: rehearse; fresh-target restore |
+| 8 | Medium | Upgrade from 86 to 90 with existing data: rehearsed locally and passed; not exercised on hosted data | Operations: repeat on the frozen SHA |
+| 9 | High | `restore` over an existing Supabase database aborts, whatever its migration level (confirmed locally). Restore into an empty target works through an internal script function only; no supported command does it, and hosted cutover is unplanned | Operations: recovery design; script owner |
 | 10 | Medium | No hosted routine can be exercised until reviewed content is published, so the rollout cannot be fully smoke-tested | Content lane |
 | 11 | Low | `/auth/callback` has no web fallback (404) | Website lane or owner |
 
-Findings 1, 4, 5, 6 and 9 come from reading the source. None has a reproducing test yet.
+Findings 1 and 9 were reproduced in the rehearsal below. Findings 4, 5 and 6 come
+from reading the source and have no reproducing test.
 
 ## Legal and Play items for the owner
 
@@ -104,7 +105,7 @@ a qualified reviewer; this receipt gives no legal opinion.
 
 | Gate | State | Next proof |
 |---|---|---|
-| Upgrade rehearsal on the frozen SHA | Not run | Disposable rehearsal |
+| Upgrade rehearsal on the frozen SHA | Passed locally on `92ecf47`; SHA not frozen | Repeat if migrations change |
 | Fresh backup and restore (RPO 1 h, RTO 4 h) | Unmet / unverified | New backup, isolated restore, recurring route |
 | Hosted migrations and grants | 4 pending on the last record | Approvals Inventory and A |
 | Edge Function, workers | Unverified | Approvals D and E |
@@ -118,22 +119,48 @@ a qualified reviewer; this receipt gives no legal opinion.
 ## Tests and checks
 
 Independent review (fresh agent, static, read-only): six findings, verdict "not
-fit to commit yet". All six were checked against the source and corrected. The
-corrections were not reviewed a second time.
+fit to commit yet". All six were checked against the source and corrected.
 
-No test, type check, lint or database command was run. The assigned worktree has
-no `node_modules`, and installs and database work belong to the coordinated queue.
-`tests/tooling/guidance-governance.test.ts` reads one of the edited runbooks; the
-edit only adds text. The SQL and CLI commands in the new runbook have **not been
-executed**.
+Second review (fresh agent, static, read-only) of the rehearsal update and the
+whole runbook: the six were resolved apart from the restore route; five further
+wording and accuracy points, including the missing restore command. All five
+were corrected and not reviewed again.
 
-Queued, when a slot is free (Node 24.22.3):
+The owner granted the heavy-work slot later on 23 December. Node 24.22.3:
 
-```powershell
-npx vitest run tests/tooling/guidance-governance.test.ts tests/tooling/assetlinks.test.ts tests/tooling/rehearsal.test.ts --maxWorkers=1
-```
+| Check | Result |
+|---|---|
+| `npm ci --ignore-scripts` | exit 0, 934 packages, 24 minutes |
+| `vitest run` on `guidance-governance`, `assetlinks`, `rehearsal`, `--maxWorkers=1` | exit 0, 3 files, 31 tests |
 
-then the disposable upgrade rehearsal.
+## Upgrade rehearsal
+
+Local only: Supabase CLI 2.117.0, a throwaway `strandcue-rehearsal` database
+(`db start`, ports 61322/61320 because 59322 was in use), synthetic rows,
+migrations and scripts from `92ecf47`. The containers and volume were removed
+afterwards; other stacks were not touched.
+
+| Step | Result |
+|---|---|
+| Start at 86, seed two owners, three trusted runs | Pass |
+| Precheck SQL, `db push --dry-run`, `db push` to 90 | Pass; the dry run listed exactly the four files |
+| Post-apply SQL | Owners, grants, forced RLS, trigger and `mutator_create = f` as expected |
+| Saved command replayed after 6 minutes; new operation with its timestamp | Identical receipt; `timestamp-out-of-range` |
+| Second start of a completed run | `run-already-executed` |
+| `add-extra` on a routine begun at 86, then pause and resume | Extra kept; other owner sees nothing |
+| Previous command function over that routine (rolled back) | Extras dropped: finding 1 confirmed |
+| Withdrawal as `postgres` | Start, confirm and resume refused; pause and stop allowed; skip while paused refused as `execution-not-active` |
+| `restore` of the 86 archive over the 90 database | Exit 1, `realtime` partition constraint; database unchanged |
+| Control: `restore` of a 90 archive over the same database | Same failure |
+| Both archives into empty databases through the script's `replay_rehearsal` | Exit 0, about 5 s each; 86 and 90 migrations, rows present |
+
+Limits: the empty-database restores used a second database in the same cluster,
+so roles already existed. `db start` and `db push` were used where the runbook's
+procedure names `start` and `migration up`. They called the script's replay function on existing
+archives rather than the `rehearse` command. No deletion tombstones existed, so
+`deletion_reapply()` had nothing to reapply. Skipping a step while a withdrawn
+routine is in progress was not tried. Timings on synthetic data do not show RTO.
+No app or Edge Function ran against this stack.
 
 ## Decisions taken in this lane
 
