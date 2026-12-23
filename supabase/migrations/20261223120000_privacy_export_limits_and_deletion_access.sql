@@ -1,10 +1,6 @@
--- PROPOSAL ONLY. Not a migration until approved and moved to supabase/migrations/.
--- Intended name: 20261223120000_privacy_export_limits_and_deletion_access.sql
---
--- 1. Export ceiling measures the serialized document, not compressed storage.
--- 2. The same ceiling covers CSV, which is built in memory like JSON.
--- 3. A missing config row falls back to 50 MB instead of no limit.
--- 4. A deleting account can no longer read its three activity child tables.
+-- Export size ceiling on serialized bytes for JSON and CSV, fail-closed default,
+-- and no activity child reads while an account is being deleted.
+-- Rollback: docs/verification/2026-12-23-privacy-migration/rollback.sql
 
 grant strandcue_mutator to current_user with set true;
 grant create on schema strandcue_private to strandcue_mutator;

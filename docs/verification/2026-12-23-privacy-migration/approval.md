@@ -1,22 +1,8 @@
 # Migration approval package: export limits and deletion-state access
 
-Status: **awaiting approval**. Nothing under `supabase/migrations/` has changed.
-
-## What approval covers
-
-1. Copy [proposed-migration.sql](proposed-migration.sql) to
-   `supabase/migrations/20261223120000_privacy_export_limits_and_deletion_access.sql`,
-   dropping its "PROPOSAL ONLY" header.
-2. Add that name to `trustedMigrationNames` in
-   `tests/database/migration-inventory.test.ts`.
-3. Point `tests/database/privacy-migration-proposal.test.ts` at the migrated
-   schema: remove the apply step, the rollback comparison and the rollback
-   replay. Keep the `migration_admin` assertion that a configured limit is
-   readable.
-4. Run on disposable local databases only. Nothing hosted.
-
-If another lane has added a later migration first, the file takes the next free
-timestamp.
+Status: **approved by the owner on 2026-12-24 and added** as
+[the migration](../../../supabase/migrations/20261223120000_privacy_export_limits_and_deletion_access.sql).
+The approval covers local disposable databases. Nothing hosted.
 
 ## Changes
 
@@ -31,7 +17,7 @@ timestamp.
 Deleting accounts keep reading their own consent history and tombstone, and can
 still call `deletion_status()` and `deletion_cancel()`.
 
-## Effects to accept before approving
+## Effects
 
 - The same 50 MB number now means more. Exports that pass today because they
   compress well, and any CSV over 50 MB, will be refused with
@@ -47,16 +33,12 @@ still call `deletion_status()` and `deletion_cancel()`.
 
 ## Regression tests
 
-`tests/database/privacy-migration-proposal.test.ts` applies the SQL above to
-in-memory databases. 10 tests pass, including a configured limit read under `migration_admin`. With the apply step removed, the six
-behaviour tests fail: both formats' limits, the 50 MB fallback, the delete
-grants, the policy sweep and the child rows of a deleting account. The other
-tests cover under-limit export and replay, rollback to the current definitions,
-and applying plus rolling back as a non-superuser `migration_admin`.
-
-After migrating, also run `tests/database/export*.test.ts`, `deletion.test.ts`,
-`migration*.test.ts`, the retention tests and the PostgreSQL owner-isolation
-script.
+`tests/database/privacy-export-access.test.ts` runs against the migrated schema.
+Before the migration was added, its six behaviour tests and the migration
+inventory test failed; the two under-limit tests and the configured-limit test
+under a non-superuser `migration_admin` passed. The rollback was compared with
+the previous definitions, and replayed as `migration_admin`, while the SQL was
+still a draft (commit acb9915); those two tests were removed with the draft.
 
 ## Rollback
 

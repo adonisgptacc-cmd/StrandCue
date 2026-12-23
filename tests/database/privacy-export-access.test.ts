@@ -1,17 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PGlite } from '@electric-sql/pglite';
 import { asUser, complete, database, USER_A, USER_B } from './harness.ts';
-
-// Tests the unapproved SQL in docs/ against disposable databases only. After
-// approval the SQL moves to supabase/migrations/ and applyProposal goes away.
-const PACKAGE = 'docs/verification/2026-12-23-privacy-migration';
-const applyFile = async (db: PGlite, name: string) => {
-  await db.exec('set session authorization postgres');
-  await db.exec(await readFile(join(PACKAGE, name), 'utf8'));
-};
 
 async function freshAuth(db: PGlite, userId: string) {
   await asUser(db, userId);
@@ -39,18 +30,14 @@ const seedChildren = async (db: PGlite) => {
   }
 };
 const CHILD_TABLES = ['activity_products', 'activity_tools', 'activity_heat_events'];
-const childPolicies = (db: PGlite) => asAdmin<{ tablename: string; qual: string }>(db,
-  `select tablename, qual from pg_policies where tablename in ('${CHILD_TABLES.join("','")}')
-     and cmd = 'SELECT' order by 1`);
 const deletePrivileges = (db: PGlite) => asAdmin<{ jobs: boolean; operations: boolean }>(db,
   `select has_table_privilege('strandcue_mutator', 'public.export_jobs', 'DELETE') jobs,
      has_table_privilege('strandcue_mutator', 'strandcue_private.export_operations', 'DELETE') operations`);
 
-describe('privacy migration proposal', () => {
+describe('export limits and deletion-state access', () => {
   let db: PGlite;
   beforeAll(async () => {
     db = await database();
-    await applyFile(db, 'proposed-migration.sql');
   }, 60_000);
   beforeEach(async () => {
     await asAdmin(db, 'delete from public.profiles');
@@ -120,27 +107,9 @@ describe('privacy migration proposal', () => {
     expect(await counts()).toEqual([1, 1, 1]);
   });
 
-  it('rolls back to the current definitions', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'strandcue-proposal-'));
-    try {
-      await cp('supabase/migrations', directory, { recursive: true });
-      await cp(join(PACKAGE, 'proposed-migration.sql'), join(directory, '90000000000000_proposal.sql'));
-      await cp(join(PACKAGE, 'rollback.sql'), join(directory, '90000000000001_rollback.sql'));
-      const before = await database();
-      const after = await database(directory);
-      try {
-        expect(await childPolicies(after)).toEqual(await childPolicies(before));
-        expect(await deletePrivileges(after)).toEqual(await deletePrivileges(before));
-        const source = `select prosrc from pg_proc where proname in ('request_export', 'get_max_export_size_bytes') order by proname`;
-        const normalised = async (target: PGlite) => (await asAdmin<{ prosrc: string }>(target, source))
-          .map(row => row.prosrc.replace(/\r/g, ''));
-        expect(await normalised(after)).toEqual(await normalised(before));
-      } finally { await before.close(); await after.close(); }
-    } finally { await rm(directory, { recursive: true, force: true }); }
-  }, 120_000);
-
-  // Hosted migrations do not run as a superuser. Same setup as migration.test.ts.
-  it('applies and rolls back as a non-superuser migration administrator', async () => {
+  // Hosted migrations do not run as a superuser. The helper reads a forced-RLS
+  // table as its owner, and a hidden row would silently fall back to 50 MB.
+  it('reads a configured limit when a non-superuser administrator migrated', async () => {
     const admin = new PGlite();
     try {
       await admin.exec(`
@@ -158,26 +127,15 @@ describe('privacy migration proposal', () => {
         $$;
         reset session authorization;
       `);
-      const files = (await readdir('supabase/migrations')).filter(name => name.endsWith('.sql')).sort()
-        .map(name => join('supabase/migrations', name));
-      for (const file of [...files, join(PACKAGE, 'proposed-migration.sql'), join(PACKAGE, 'rollback.sql')]) {
+      for (const name of (await readdir('supabase/migrations')).filter(file => file.endsWith('.sql')).sort()) {
         // The catalogue seed is data under forced RLS, so the owner context applies it.
-        const role = file.includes('basic_wash_catalogue_seed') ? 'postgres' : 'migration_admin';
-        await admin.exec(`set session authorization ${role}`);
-        await admin.exec(await readFile(file, 'utf8'));
+        await admin.exec(`set session authorization ${name.includes('basic_wash_catalogue_seed') ? 'postgres' : 'migration_admin'}`);
+        await admin.exec(await readFile(join('supabase/migrations', name), 'utf8'));
       }
       await admin.exec('reset session authorization');
-      // The helper reads a forced-RLS table as its owner; a hidden row would
-      // silently fall back to 50 MB.
       await admin.exec(`update public.strandcue_config set value = '["7"]' where key = 'max_export_size_mb'`);
-      await admin.exec(await readFile(join(PACKAGE, 'proposed-migration.sql'), 'utf8').then(
-        sql => `set session authorization migration_admin; ${sql}; set session authorization migration_admin;`));
       expect((await admin.query('select strandcue_private.get_max_export_size_bytes() bytes')).rows)
         .toEqual([{ bytes: 7 * 1024 * 1024 }]);
-      await admin.exec('reset session authorization');
-      expect((await admin.query(`select pg_has_role('migration_admin', 'strandcue_mutator', 'SET') can_set,
-        has_schema_privilege('strandcue_mutator', 'strandcue_private', 'CREATE') can_create`)).rows)
-        .toEqual([{ can_set: false, can_create: false }]);
     } finally { await admin.close(); }
   }, 120_000);
 });

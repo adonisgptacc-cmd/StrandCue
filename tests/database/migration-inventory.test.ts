@@ -92,6 +92,7 @@ const trustedMigrationNames = [
   '20261222130000_execution_replay_before_skew_check.sql',
   '20261223090000_protocol_extra_use.sql',
   '20261223100000_guidance_content_withdrawal.sql',
+  '20261223120000_privacy_export_limits_and_deletion_access.sql',
 ] as const;
 
 const candidateMigrationNames = [

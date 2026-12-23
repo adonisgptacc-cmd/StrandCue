@@ -7,7 +7,8 @@ Worktree `.worktrees/sprint-privacy`, branch `sprint/2026-12-23-privacy`, base
 ## Status
 
 The mobile fixes and their tests are committed locally. Not pushed, merged or
-deployed. A migration is drafted under `docs/` and waits for approval.
+deployed. One migration was approved and added on
+2026-12-24; it has not been applied to any hosted database.
 
 ## Fixed (unprotected mobile code)
 
@@ -100,10 +101,16 @@ separately; their assertions count only `username_options` calls.
 | `npm run typecheck`, `npm run lint` | exit 0 |
 | Independent review | First pass: draft OK, fix not OK (dead end after a lost cancel response; failed profile query still showed setup). Both fixed; second pass OK to commit |
 
-## Migration approval (protected, not applied)
+## Migration (approved 2026-12-24)
 
-The request, SQL, rollback and tests are in
+`20261223120000_privacy_export_limits_and_deletion_access.sql`. Scope, effects and
+rollback are in
 [2026-12-23-privacy-migration/approval.md](2026-12-23-privacy-migration/approval.md).
+
+Full suite, typecheck and lint with the migration: 305 files and 5875 tests pass,
+10 files and 69 tests skipped; typecheck and lint exit 0. Not run: the live
+owner-isolation script and the tests that need a local Supabase stack, because
+stacks are shared with other lanes.
 
 ## Owner decisions
 
@@ -150,13 +157,13 @@ All NOT RUN by this lane.
 - Revoked and expired sessions were reviewed from source only; no new test.
 - The `SECURITY DEFINER` check for item D was a static catalogue query against a
   local database at migration 20261114140000, not a behavioural test of every RPC.
-- The full database folder was not run; no migration file changed.
+- The live-stack database tests were not run.
 - `.assistant/audits/` is a protected path, so this receipt is the T3 record.
 
 ## Proposed merge order
 
 1. This lane's mobile commit (no overlap expected with other lanes; check any
    J-01 UI change to `apps/mobile/src/screens/`).
-2. The migration, after approval, as a separate commit with its tests.
+2. The migration commit, with its tests.
 3. Integrator updates `docs/state/project-state.md` and corrects the CSV line in
    `docs/runbooks/export-governance.md` together with item B.
