@@ -22,6 +22,8 @@ import {
   LOADING_LABEL,
   REVIEW_CHECK_IN_LABEL,
   RETRY_FAILED_MESSAGE,
+  EXECUTION_CONTENT_WITHDRAWN_BEFORE_START,
+  PLAN_WITHDRAWN_TITLE,
   ROUTINE_HEADLINES,
   RESOLVER_CONTENT_HEADING,
   RESOLVER_FAILED_HEADING,
@@ -35,6 +37,7 @@ import { buildProtocolPreview, planItemNames, type ProtocolPreviewModel } from '
 import { CURRENT_REVIEWED_BUNDLE } from './guidance/reviewed-bundle';
 import { CHECKED_IN_EVIDENCE_REGISTRY } from './guidance/evidence-registry';
 import { ProtocolPreview } from './ProtocolPreview';
+import { useContentWithdrawn } from './guidance/use-content-withdrawn';
 import { useHeatAssessmentPreview } from './guidance/use-heat-assessment-preview';
 import {
   clearCheckInDraft,
@@ -373,6 +376,12 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     ? restore.decision
     : result?.status === 'ready' ? result.decision : null;
   const heatReview = useHeatAssessmentPreview(ownerId, heatDecisionForPreview);
+  // A withdrawn plan's instructions are not shown again. Asked when the plan
+  // appears; an open routine reports a later withdrawal.
+  const [reportedWithdrawnRunId, setReportedWithdrawnRunId] = useState<string | null>(null);
+  const previewRunId = heatDecisionForPreview?.requestId ?? null;
+  const askedWithdrawn = useContentWithdrawn(ownerId, previewRunId, heatDecisionForPreview);
+  const previewWithdrawn = previewRunId !== null && (askedWithdrawn || reportedWithdrawnRunId === previewRunId);
   /**
    * The fail-closed preview for the current decision, rebuilt only from the
    * stored decision and its exact stored context. The checked-in bundle and
@@ -559,7 +568,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
         >
           {ROUTINE_HEADLINES[routineStatus ?? restore.execution.status]}
         </Text>
-        {restoredPreviewModel !== null && <ProtocolPreview model={restoredPreviewModel} started />}
+        {restoredPreviewModel !== null && !previewWithdrawn && <ProtocolPreview model={restoredPreviewModel} started />}
         <ProtocolExecution
           key={ownerId}
           ownerId={ownerId}
@@ -570,6 +579,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           onTerminalAbandoned={handleTerminalAbandoned}
           onOpenCueCheck={onCueCheck}
           onStatusChange={setRoutineStatus}
+          onContentWithdrawn={setReportedWithdrawnRunId}
         />
       </>
     )}
@@ -634,9 +644,9 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           ref={resultRef}
           style={styles.title}
           accessibilityRole={items.length > 0 ? 'text' : 'header'}
-          accessibilityLabel={startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : statusTitle(result)}
+          accessibilityLabel={startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : previewWithdrawn ? PLAN_WITHDRAWN_TITLE : statusTitle(result)}
         >
-          {startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : statusTitle(result)}
+          {startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : previewWithdrawn ? PLAN_WITHDRAWN_TITLE : statusTitle(result)}
         </Text>
         <CheckInSummary draft={preflight.checkIn} />
 
@@ -660,7 +670,10 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           />
         )}
 
-        {result.status === 'ready' && previewModel !== null && !startRequested && (
+        {result.status === 'ready' && previewWithdrawn && !startRequested && (
+          <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN_BEFORE_START}</Text>
+        )}
+        {result.status === 'ready' && previewModel !== null && !previewWithdrawn && !startRequested && (
           <ProtocolPreview
             model={previewModel}
             onStart={hasMatchingTrustedReceipt(result) ? () => setStartRequested(true) : undefined}
@@ -676,6 +689,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             startOnOpen
             onOpenCueCheck={onCueCheck}
             onStatusChange={setRoutineStatus}
+            onContentWithdrawn={setReportedWithdrawnRunId}
           />
         )}
         {result.status === 'ready' && !hasMatchingTrustedReceipt(result) && (

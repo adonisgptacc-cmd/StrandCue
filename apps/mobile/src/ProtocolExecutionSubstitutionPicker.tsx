@@ -10,6 +10,7 @@ import {
   shelfItemOptionLabel,
   shelfItemVersionLabel,
 } from './guidance/guidance-copy';
+import { useItemNames } from './guidance/use-item-names';
 import { Button, styles } from './ui';
 import type { ShelfDetail, ShelfItem } from './shelf-api';
 import { availabilityLabel } from './shelf-history';
@@ -35,6 +36,11 @@ export function ExecutionSubstitutionPicker({
   // its state, never a raw token or an internal identifier.
   const selected = shelfItems?.find(item => item.id === shelfItemId)
     ?? (shelfDetail !== null && shelfDetail.id === shelfItemId ? shelfDetail : null);
+  const catalogueNames = useItemNames((shelfItems ?? [])
+    .filter(item => !item.manualName)
+    .map(item => ({ kind: 'shelf-item' as const, id: item.id })));
+  const nameOf = (item: { id: string; manualName: string | null }) =>
+    item.manualName || (catalogueNames.get(item.id) ?? 'Unnamed shelf item');
   return <>
     <Text style={styles.body}>{EXECUTION_SHELF_ITEM_HELP}</Text>
     <Text style={styles.label}>{EXECUTION_SHELF_PICKER_LABEL}</Text>
@@ -47,8 +53,8 @@ export function ExecutionSubstitutionPicker({
           : shelfItems.map(item => (
             <Button
               key={item.id}
-              title={`${item.manualName ?? 'Unnamed shelf item'} (${availabilityLabel(item.availability)})`}
-              accessibilityLabel={shelfItemOptionLabel(item.manualName ?? 'Unnamed shelf item', availabilityLabel(item.availability))}
+              title={`${nameOf(item)} (${availabilityLabel(item.availability)})`}
+              accessibilityLabel={shelfItemOptionLabel(nameOf(item), availabilityLabel(item.availability))}
               secondary
               disabled={busy}
               onPress={() => onSelect(item)}
@@ -57,11 +63,11 @@ export function ExecutionSubstitutionPicker({
     {shelfItemId !== '' && (
       <Text style={styles.body}>{selected === null
         ? selectedShelfItemUnknownLabel
-        : selectedShelfItemLabel(selected.manualName ?? 'Unnamed shelf item', availabilityLabel(selected.availability))}
+        : selectedShelfItemLabel(nameOf(selected), availabilityLabel(selected.availability))}
       </Text>
     )}
     {shelfDetail !== null && shelfDetail.id === shelfItemId && shelfDetail.versionId !== null && (
-      <Text style={styles.body}>{shelfItemVersionLabel(shelfDetail.manualName ?? 'this product')}</Text>
+      <Text style={styles.body}>{shelfItemVersionLabel(shelfDetail.manualName || (catalogueNames.get(shelfDetail.id) ?? 'this product'))}</Text>
     )}
   </>;
 }

@@ -20,6 +20,7 @@ import {
 } from '../../apps/mobile/src/guidance/guidance-copy';
 
 const mocks = vi.hoisted(() => ({
+  withdrawn: vi.fn(async () => false),
   generate: vi.fn(),
   recordRun: vi.fn(),
   executionStart: vi.fn(),
@@ -92,6 +93,7 @@ vi.mock('../../apps/mobile/src/guidance/protocol-execution-api', () => ({
   transitionProtocolExecution: mocks.executionTransition,
   getActiveProtocolExecution: mocks.executionGetActive,
   getActiveExecutionWithDecision: mocks.restoreAggregate,
+  isGuidanceRunWithdrawn: mocks.withdrawn,
 }));
 
 // The substitute picker reads the shelf through shelf-api; mocking it keeps
@@ -575,6 +577,22 @@ describe('today guidance states', () => {
       expect(rendered).toContain(titles[status]);
       await act(async () => { renderer.unmount(); });
     }
+  });
+
+  it('shows no steps and no start for a plan whose content was withdrawn', async () => {
+    mocks.withdrawn.mockResolvedValueOnce(true);
+    mocks.generate.mockResolvedValue(readyResult({
+      receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
+    }));
+    const renderer = await render();
+    await generate(renderer);
+    const rendered = text(renderer);
+    expect(rendered).toContain('this plan is out of date');
+    expect(rendered).not.toContain('step 1');
+    expect(rendered).not.toContain('your plan is ready');
+    expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(false);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    await act(async () => { renderer.unmount(); });
   });
 
   it('offers Retry on a source error and keeps the selected goal', async () => {

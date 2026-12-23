@@ -459,6 +459,7 @@ export const EXECUTION_REASON_EXTRA_LABEL = 'Why you used it';
 export const EXECUTION_EXTRA_CONFIRM_LABEL = 'Record extra use';
 export const extraUseSummary = (name: string | null | undefined, reason: string): string =>
   `Also used ${name ?? 'something from your shelf'}: ${reason}`;
+export const PLAN_WITHDRAWN_TITLE = 'This plan is out of date';
 export const EXECUTION_CONTENT_WITHDRAWN_BEFORE_START =
   'This plan is out of date: its guidance was withdrawn or changed after it was prepared. Do not follow it. Start a new check-in for a current plan.';
 export const EXECUTION_CONTENT_WITHDRAWN =

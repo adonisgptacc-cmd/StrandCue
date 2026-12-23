@@ -9,6 +9,7 @@ import { goalLabel, routineLabel, timingLabel } from './cue-check-copy';
 import { formatWhen } from './cue-check-records';
 import { focusOn } from './focus';
 import { stepActionLabel } from './guidance/guidance-copy';
+import { useItemNames, type NameRequest } from './guidance/use-item-names';
 import { Button, styles } from './ui';
 
 export interface CueCheckDetailProps {
@@ -25,10 +26,19 @@ export interface CueCheckDetailProps {
   readonly loadChanges?: CueCheckApi['getExecutionChanges'];
 }
 
+/** A confirmed step, with the exact product or tool version it recorded. */
+function confirmedStepText(step: DetailRecord['confirmedSteps'][number], names: ReadonlyMap<string, string>): string {
+  const name = names.get(step.productVersionId ?? step.toolVersionId ?? '');
+  if (step.action === 'apply') return `Apply ${name ?? 'a product'}`;
+  const action = stepActionLabel(step.action);
+  return name === undefined ? action : `${action}: ${name}`;
+}
+
 /**
  * One check-in exactly as recorded: the current answers, the routine steps the
  * owner confirmed, and the history of changes. Planned-but-unconfirmed steps
- * never appear, product identity is never shown, and nothing is interpreted.
+ * never appear, record ids are never shown, and nothing is interpreted. Names
+ * come from the exact catalogue version the step recorded.
  */
 export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false, onReloadHistory, onCorrect, onRemove, onBack, onAddLater, loadChanges }: CueCheckDetailProps) {
   const headingRef = useRef<unknown>(null);
@@ -37,6 +47,10 @@ export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false
   useEffect(() => {
     focusOn(headingRef);
   }, []);
+  const names = useItemNames(detail.confirmedSteps.flatMap<NameRequest>(step =>
+    step.productVersionId !== null ? [{ kind: 'product-version', id: step.productVersionId }]
+      : step.toolVersionId !== null ? [{ kind: 'tool-version', id: step.toolVersionId }]
+        : []));
   const removed = detail.lifecycle === 'voided';
   const revisions = 'revisions' in detail ? detail.revisions : null;
   return <View style={{ gap: 20 }}>
@@ -54,7 +68,7 @@ export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false
       <Text accessibilityRole="header" style={styles.heading}>Steps you confirmed</Text>
       {detail.confirmedSteps.length === 0
         ? <Text style={styles.body}>No completed step was recorded for this routine.</Text>
-        : detail.confirmedSteps.map(step => <Text key={step.stepId} style={styles.body}>{`${step.position}. ${stepActionLabel(step.action)}`}</Text>)}
+        : detail.confirmedSteps.map(step => <Text key={step.stepId} style={styles.body}>{`${step.position}. ${confirmedStepText(step, names)}`}</Text>)}
     </View>
     {loadChanges !== undefined && <CueCheckChanges executionId={detail.executionId} load={loadChanges} />}
     <View style={styles.card}>

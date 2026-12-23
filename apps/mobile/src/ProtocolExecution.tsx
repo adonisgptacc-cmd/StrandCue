@@ -71,6 +71,8 @@ export interface ProtocolExecutionProps {
    * as the running-routine check finds nothing. Read on mount only.
    */
   readonly startOnOpen?: boolean;
+  /** Reports, once known, that this plan's content was withdrawn. */
+  readonly onContentWithdrawn?: (recommendationRunId: string) => void;
   /** Names for the items the plan's steps use. */
   readonly itemNames?: ReadonlyMap<string, string>;
 }
@@ -95,12 +97,16 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen }: ProtocolExecutionProps) {
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen, onContentWithdrawn }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
   // Asked again after every saved action and every refusal, so a withdrawal
   // that lands while the plan is open is explained at the next tap.
   const withdrawn = useContentWithdrawn(ownerId, decision.requestId, `${ui.revision}:${ui.error}`);
+  // The plan preview above this surface has to stop showing the same steps.
+  useEffect(() => {
+    if (withdrawn) onContentWithdrawn?.(decision.requestId);
+  }, [withdrawn, decision.requestId, onContentWithdrawn]);
   const withdrawnNotice = withdrawn
     ? <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN}</Text>
     : null;
