@@ -232,12 +232,22 @@ and RLS checks. A database restored from the 86 archive is back at 86
 migrations, which the new app does not support: apply the four again, re-record
 withdrawals, then reopen.
 
-**No supported command restores an existing archive into an empty target.** The
-rehearsal called the script's internal `replay_rehearsal` function.
-`rehearse` takes a fresh backup from the source first, and `restore` against an
-empty target is untested. The empty databases were also in the same cluster, so
-the roles already existed. Treat this as an open script item. Cutting a hosted project over to a restored target has
-not been planned or rehearsed.
+To restore an existing archive, use `restore-empty`. It checks the bundle,
+refuses the source database and a target that holds schemas, tables, functions,
+types or extensions, and runs the same fidelity, tombstone and RLS checks as
+`rehearse`. Cluster roles and memberships must still match those at backup time:
+
+```bash
+bash scripts/backup-restore.sh restore-empty --backup-file <bundle>.dump.gz
+```
+
+Set the environment and connect as described in the
+[backup runbook](backup-restore-rehearsal.md#restoring-an-existing-archive-into-an-empty-target).
+It was added after the upgrade rehearsal and proven on a throwaway 90-migration
+stack; see the
+[restore receipt](../verification/2026-12-23-restore-empty-receipt.md). The
+target was in the same cluster, so the roles already existed. Cutting a hosted
+project over to a restored target has not been planned or rehearsed.
 
 ## Disposable upgrade rehearsal
 
@@ -271,7 +281,8 @@ stack is never reset.
    skip is allowed while in progress (try it before any pause), and pause and
    stop are allowed.
 8. Rehearse the backup, restore and `deletion_reapply()` path on this copy and
-   time it. Restore the 86 and 90 archives into empty databases.
+   time it. Restore the 86 and 90 archives into empty databases with
+   `backup-restore.sh restore-empty`.
 9. `supabase --workdir <copy> stop --no-backup` for this copy only.
 
 Record versions, exit codes, timings and the SHA in a dated receipt.

@@ -33,6 +33,7 @@ Commands:
   verify       Verify backup integrity
   cleanup      Remove backups older than retention period
   rehearse     Back up and restore to a separate, empty rehearsal database
+  restore-empty  Restore an existing bundle into a separate, empty database
 
 Options:
   --project-ref STR     Supabase project reference (required)
@@ -47,7 +48,7 @@ Environment Variables:
   SUPABASE_PROJECT_REF  Supabase project reference
   SUPABASE_ACCESS_TOKEN Supabase personal access token
   DATABASE_URL          Direct source connection string for backup or rehearsal
-  REHEARSAL_TARGET_DATABASE_URL  Direct connection to an empty rehearsal database (required for rehearse)
+  REHEARSAL_TARGET_DATABASE_URL  Direct connection to an empty rehearsal database (required for rehearse and restore-empty)
   BACKUP_DIR            Backup directory path
   RETENTION_DAYS        Retention period in days
 
@@ -55,6 +56,7 @@ Examples:
   $0 backup --project-ref abc123 --access-token token123
   $0 restore --backup-file ./backups/strandcue-backup-20260919-120000.sql.gz
   $0 rehearse --project-ref abc123  # Set source and target URLs in the environment
+  $0 restore-empty --project-ref abc123 --backup-file ./backups/strandcue-backup-20260919-120000.dump.gz
   $0 cleanup
 EOF
     exit 0
@@ -387,6 +389,53 @@ SQL
         --dbname="$target_url" --file=-
 }
 
+# Refuse unless both databases can be identified, differ, and the target is empty.
+# Sets the caller's source_identity and target_identity. replay_rehearsal repeats
+# these checks inside the restore session.
+verify_empty_target() {
+    local source_url=$1 target_url=$2 target_empty
+    source_identity=$(database_identity "$source_url") || error "Unable to verify rehearsal source database identity"
+    target_identity=$(database_identity "$target_url") || error "Unable to verify rehearsal target database identity"
+    [[ "$source_identity" != "$target_identity" ]] || error "Rehearsal source and target identify the same database"
+    target_empty=$(psql -XAt --set=ON_ERROR_STOP=1 --dbname="$target_url" -c "$rehearsal_target_empty_sql" 2>/dev/null) || \
+        error "Unable to inspect rehearsal target"
+    [[ "$target_empty" == t ]] || error "The rehearsal target must be empty"
+}
+
+# Restore a bundle taken earlier. Unlike rehearse it takes no backup, and unlike
+# restore it refuses a target that fails the emptiness check.
+restore_empty() (
+    local project_ref="${1:-$SUPABASE_PROJECT_REF}"
+    local access_token="${2:-$SUPABASE_ACCESS_TOKEN}"
+    local target_url="${REHEARSAL_TARGET_DATABASE_URL:-}"
+    local backup_file="${BACKUP_FILE:-}"
+
+    [[ -n "$backup_file" ]] || error "Backup file required (--backup-file)"
+    [[ -f "$backup_file" ]] || error "Backup file not found: $backup_file"
+    [[ -n "$target_url" ]] || error "REHEARSAL_TARGET_DATABASE_URL is required"
+    [[ -z "$project_ref" ]] && error "Project ref required"
+    { [[ -n "${DATABASE_URL:-}" ]] || [[ -n "$access_token" ]]; } || error "Access token required"
+
+    local source_url source_identity target_identity archive_database target_database restore_started elapsed
+    verify_bundle "$backup_file"
+    archive_database=$(archive_database_name "$backup_file") || error "Unable to verify the source database name in the backup archive"
+    source_url=$(db_url_for "$project_ref" "$access_token") || error "Failed to get source database URL"
+    verify_empty_target "$source_url" "$target_url"
+    target_database=$(psql -XAt --set=ON_ERROR_STOP=1 --dbname="$target_url" -c 'select pg_catalog.current_database()' 2>/dev/null) || \
+        error "Unable to inspect rehearsal target"
+    [[ "$target_database" != "$archive_database" ]] || error "The rehearsal target matches the archived source database name"
+    if [[ "${DRY_RUN:-false}" == "true" ]]; then
+        log "DRY RUN: Verified the bundle and a separate, empty target. Nothing restored."
+        return 0
+    fi
+
+    restore_started=$(date +%s)
+    log "Restoring $backup_file into the verified empty target, then reapplying tombstones and checking RLS"
+    replay_rehearsal "$target_url" "$target_identity" "$source_identity" "$backup_file" "$archive_database" || error "Restore into the empty target failed"
+    elapsed=$(($(date +%s) - restore_started))
+    log "Restore, data and permission fidelity, tombstone replay and RLS check completed in ${elapsed}s"
+)
+
 rehearse() (
     local project_ref="${1:-$SUPABASE_PROJECT_REF}"
     local access_token="${2:-$SUPABASE_ACCESS_TOKEN}"
@@ -396,14 +445,9 @@ rehearse() (
     [[ -z "$project_ref" ]] && error "Project ref required"
     { [[ -n "${DATABASE_URL:-}" ]] || [[ -n "$access_token" ]]; } || error "Access token required"
 
-    local source_url source_identity target_identity target_empty backup_file archive_database restore_started elapsed
+    local source_url source_identity target_identity backup_file archive_database restore_started elapsed
     source_url=$(db_url_for "$project_ref" "$access_token") || error "Failed to get source database URL"
-    source_identity=$(database_identity "$source_url") || error "Unable to verify rehearsal source database identity"
-    target_identity=$(database_identity "$target_url") || error "Unable to verify rehearsal target database identity"
-    [[ "$source_identity" != "$target_identity" ]] || error "Rehearsal source and target identify the same database"
-    target_empty=$(psql -XAt --set=ON_ERROR_STOP=1 --dbname="$target_url" -c "$rehearsal_target_empty_sql" 2>/dev/null) || \
-        error "Unable to inspect rehearsal target"
-    [[ "$target_empty" == t ]] || error "The rehearsal target must be empty"
+    verify_empty_target "$source_url" "$target_url"
     if [[ "${DRY_RUN:-false}" == "true" ]]; then
         log "DRY RUN: Verified separate, empty rehearsal target. No backup or restore written."
         return 0
@@ -455,6 +499,7 @@ case "$COMMAND" in
     verify) verify ;;
     cleanup) cleanup ;;
     rehearse) rehearse "$SUPABASE_PROJECT_REF" "$SUPABASE_ACCESS_TOKEN" ;;
+    restore-empty) restore_empty "$SUPABASE_PROJECT_REF" "$SUPABASE_ACCESS_TOKEN" ;;
     reapply-tombstones) reapply_tombstones "$SUPABASE_PROJECT_REF" "$SUPABASE_ACCESS_TOKEN" ;;
     validate-rls) validate_rls "$SUPABASE_PROJECT_REF" "$SUPABASE_ACCESS_TOKEN" ;;
     *) usage ;;

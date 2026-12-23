@@ -181,3 +181,116 @@ chmod +x "$scratch/broken-converter/pg_restore"
 PATH="$scratch/broken-converter:$PATH" expect_rejection "$rollback_url" 'Rehearsal restore failed'
 [[ "$(psql -XAt "$rollback_url" -c "select to_regclass('public.partial_archive') is null")" == t ]]
 echo 'PASS partial archive conversion leaves no committed changes'
+
+# restore-empty: replay an existing bundle without taking a new backup.
+export BACKUP_DIR="$scratch/existing"
+bash "$scratch/backup-restore.sh" backup > "$scratch/backup.log" 2>&1 || { cat "$scratch/backup.log"; exit 1; }
+archive=$(ls "$BACKUP_DIR"/*.dump.gz)
+# The source moves on after the backup; a restore must reproduce the archive.
+psql -X "$source_url" -v ON_ERROR_STOP=1 -c 'insert into public.profiles values (3)' > /dev/null
+bundle_before=$(cd "$BACKUP_DIR" && sha256sum -- * && ls -A)
+empty_url=postgresql://postgres@127.0.0.1:55479/restore_empty
+createdb -h 127.0.0.1 -p 55479 -U postgres -T template0 restore_empty
+
+run_restore_empty() {
+    REHEARSAL_TARGET_DATABASE_URL="$1" bash "$scratch/backup-restore.sh" restore-empty --backup-file "${2-$archive}" "${@:3}"
+}
+assert_untouched() {
+    [[ "$(psql -XAt "$empty_url" -c "select to_regclass('public.profiles') is null")" == t ]]
+}
+expect_refusal() {
+    local expected=$1
+    shift
+    if run_restore_empty "$@" > "$scratch/restore.log" 2>&1; then
+        echo "Expected refusal: $expected" >&2
+        exit 1
+    fi
+    if ! grep -F "$expected" "$scratch/restore.log" > /dev/null; then
+        cat "$scratch/restore.log" >&2
+        exit 1
+    fi
+}
+
+expect_refusal 'Backup file required' "$empty_url" ''
+expect_refusal 'Backup file not found' "$empty_url" "$scratch/absent.dump.gz"
+for suffix in .grants.sql .fidelity .roles.sql .sha256; do
+    mv "$archive$suffix" "$scratch/held"
+    expect_refusal "missing $suffix" "$empty_url"
+    mv "$scratch/held" "$archive$suffix"
+done
+cp "$archive.grants.sql" "$scratch/held"
+echo 'grant select on public.profiles to public;' >> "$archive.grants.sql"
+expect_refusal 'Backup checksum failed' "$empty_url"
+cat "$scratch/held" > "$archive.grants.sql"
+assert_untouched
+echo 'PASS restore-empty refuses a missing, incomplete or altered bundle'
+
+expect_refusal 'REHEARSAL_TARGET_DATABASE_URL is required' ''
+expect_refusal 'source and target identify the same database' "$source_url"
+expect_refusal 'source and target identify the same database' "$alias_url"
+expect_refusal 'Unable to verify rehearsal target database identity' "$limited_url"
+DATABASE_URL=postgresql://postgres@127.0.0.1:55479/no_such_database \
+    expect_refusal 'Unable to verify rehearsal source database identity' "$empty_url"
+expect_refusal 'The rehearsal target must be empty' "$target_url"
+[[ "$(psql -XAt "$source_url" -c 'select count(*) from public.profiles')" == 2 ]]
+assert_untouched
+echo 'PASS restore-empty refuses the source, an unverifiable database and a populated target'
+
+# A second cluster: same database name as the archived source, different identity.
+gosu postgres initdb -D "$scratch/other" -A trust --no-locale > /dev/null
+gosu postgres pg_ctl -D "$scratch/other" -o "-h 127.0.0.1 -p 55480" -l "$scratch/other.log" -w start > /dev/null
+createdb -h 127.0.0.1 -p 55480 -U postgres -T template0 rehearsal_source
+namesake_url=postgresql://postgres@127.0.0.1:55480/rehearsal_source
+expect_refusal 'The rehearsal target matches the archived source database name' "$namesake_url"
+expect_refusal 'The rehearsal target matches the archived source database name' "$namesake_url" "$archive" --dry-run
+
+# Fake the preflight answers: the restore session must refuse on its own.
+mkdir "$scratch/blind-preflight"
+cat > "$scratch/blind-preflight/psql" <<'BASH'
+#!/usr/bin/env bash
+for argument in "$@"; do
+    case $argument in
+        'select pg_catalog.current_database()') echo unrelated; exit 0 ;;
+        'select not exists ('*) echo t; exit 0 ;;
+    esac
+done
+exec "$REHEARSAL_TEST_PSQL" "$@"
+BASH
+chmod +x "$scratch/blind-preflight/psql"
+PATH="$scratch/blind-preflight:$PATH" expect_refusal 'ERROR:  rehearsal target matches the archived source database name' "$namesake_url"
+PATH="$scratch/blind-preflight:$PATH" expect_refusal 'ERROR:  rehearsal target must be empty' "$target_url"
+[[ "$(psql -XAt "$target_url" -c 'select id from public.profiles')" == 1 ]]
+gosu postgres pg_ctl -D "$scratch/other" -m immediate -w stop > /dev/null
+echo 'PASS restore-empty refuses a database named like the archived source, before and inside the restore session'
+
+run_restore_empty "$empty_url" "$archive" --dry-run > "$scratch/restore.log" 2>&1 || { cat "$scratch/restore.log"; exit 1; }
+assert_untouched
+echo 'PASS restore-empty dry run writes no database'
+
+PATH="$scratch/bin:$PATH" expect_refusal 'rehearsal target identity changed' "$empty_url"
+PATH="$scratch/permission-drift:$PATH" expect_refusal 'data, ownership or permission fidelity check failed' "$empty_url"
+PATH="$scratch/broken-converter:$PATH" expect_refusal 'Restore into the empty target failed' "$empty_url"
+assert_untouched
+[[ "$(psql -XAt "$empty_url" -c "select to_regclass('public.partial_archive') is null")" == t ]]
+echo 'PASS restore-empty rolls back rerouting, permission drift and partial conversion'
+
+run_restore_empty "$empty_url" > "$scratch/restore.log" 2>&1 || { cat "$scratch/restore.log"; exit 1; }
+[[ "$(psql -XAt "$empty_url" -c "select string_agg(id::text, ',' order by id) from public.profiles")" == 1 ]]
+[[ "$(psql -XAt "$empty_url" -c 'select count(*) from public.tombstone_probe')" == 0 ]]
+[[ "$(psql -XAt "$empty_url" -c "select relrowsecurity and relforcerowsecurity from pg_class where oid = 'public.profiles'::regclass")" == t ]]
+[[ "$(psql -XAt "$empty_url" -c "select pg_get_userbyid(relowner) from pg_class where oid = 'public.profiles'::regclass")" == rehearsal_owner ]]
+[[ "$(psql -XAt "$empty_url" -c "select has_table_privilege('rehearsal_limited','public.profiles','SELECT')")" == t ]]
+[[ "$(psql -XAt "$source_url" -c 'select count(*) from public.profiles')" == 2 ]]
+[[ "$(cd "$BACKUP_DIR" && sha256sum -- * && ls -A)" == "$bundle_before" ]]
+echo 'PASS restore-empty restores the existing archive, leaving source and bundle unchanged'
+
+# An archive whose source had drifted RLS must not commit.
+psql -X "$source_url" -v ON_ERROR_STOP=1 -c 'alter table public.consent_records no force row level security' > /dev/null
+export BACKUP_DIR="$scratch/unprotected"
+bash "$scratch/backup-restore.sh" backup > "$scratch/backup.log" 2>&1 || { cat "$scratch/backup.log"; exit 1; }
+unprotected_url=postgresql://postgres@127.0.0.1:55479/restore_unprotected
+createdb -h 127.0.0.1 -p 55479 -U postgres -T template0 restore_unprotected
+archive=$(ls "$BACKUP_DIR"/*.dump.gz)
+expect_refusal 'rehearsal RLS validation failed' "$unprotected_url"
+[[ "$(psql -XAt "$unprotected_url" -c "select to_regclass('public.profiles') is null")" == t ]]
+echo 'PASS restore-empty rolls back an archive that fails the RLS check'
