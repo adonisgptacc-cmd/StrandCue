@@ -1761,5 +1761,5 @@ Signed APK and device track (J01-01 to 22), Human A/B review of exact-version co
 - Running steps now name the planned product or tool.
 - A Passport answer with unclear dates is no longer reported as missing: the owner is sent to Journey, History to correct it. The same-day ambiguity itself is unchanged domain behaviour.
 - **Release order:** the app must ship before, or with, the `today-guidance` function. A build without `passport_fact_ambiguous` cannot parse a response that carries it.
-- Neither fix is in an APK or was checked on a device.
+- Both fixes were checked on a local emulator with synthetic data (debug APK `18af5fe2…`, commit `1197199`); see the J-01 evidence `followup-2026-12-23`. Signed-device acceptance is still not run.
 - Gates on `d105216` (2026-12-23): all eight stages, PostgreSQL concurrency (74), live API (8) and Basic Wash wire (9) exit 0. Coverage run: 5,859 passed, 32 skipped; lines 94.1%, branches 85.13%.
