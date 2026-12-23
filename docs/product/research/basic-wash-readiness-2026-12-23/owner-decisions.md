@@ -25,12 +25,12 @@ For the shampoo and conditioner **you own** (not shop stock), photograph:
 - [ ] My bottle reads `C240533/1`: add it as a new catalogue version. This needs an intake change and a migration, and the migration needs your separate approval.
 - [ ] My bottle reads `C244837/1`: use the existing version.
 - [ ] Other: ______
-- [ ] I do not own it yet. Basic Wash stays blocked.
+- [x] I do not own it yet. Basic Wash stays blocked. *(Owner, 23 December 2026)*
 
 **D-01 conditioner version**
 - [ ] My bottle reads `C239429/2`: use the existing version.
 - [ ] Other: ______
-- [ ] I do not own it yet. Basic Wash stays blocked.
+- [x] I do not own it yet. Basic Wash stays blocked. *(Owner, 23 December 2026)*
 
 **The Z79329/2 correction.** Open the October back-label photo. It reads:
 - [ ] `C239429/2` (confirms the finding; correct the intake and add dated corrections)
