@@ -15,11 +15,15 @@ import { Button, styles } from '../ui';
 
 const CONFIRM_TEXT = 'DELETE MY ACCOUNT';
 
-export function DeletionScreen({ owner }: { owner: string }) {
-  return <OwnerDeletionScreen key={owner} owner={owner} />;
+// onCancelled is passed by the start-up gate, where the account is already
+// deleting: there is no delete form there, and the app reloads after a cancel.
+type Props = { owner: string; onCancelled?: () => void };
+
+export function DeletionScreen({ owner, onCancelled }: Props) {
+  return <OwnerDeletionScreen key={owner} owner={owner} onCancelled={onCancelled} />;
 }
 
-function OwnerDeletionScreen({ owner }: { owner: string }) {
+function OwnerDeletionScreen({ owner, onCancelled }: Props) {
   const [status, setStatus] = useState<DeletionStatus | null>(null);
   const [reason, setReason] = useState('');
   const [confirmText, setConfirmText] = useState('');
@@ -35,7 +39,8 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     return statusDeletion().then(next => {
       if (alive.current && request === generation.current) setStatus(next);
     }, (caught: unknown) => {
-      if (alive.current && request === generation.current) setError(recentAuthMessage((caught as { message?: string })?.message ?? 'Account status could not be loaded.'));
+      // A reload after a failed cancel keeps the cancel message; refresh() clears it first.
+      if (alive.current && request === generation.current) setError(previous => previous || recentAuthMessage((caught as { message?: string })?.message ?? 'Account status could not be loaded.'));
     }).finally(() => { if (alive.current && request === generation.current) setBusy(false); });
   }, []);
   const refresh = () => {
@@ -51,6 +56,11 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     void loadStatus();
     return invalidate;
   }, [loadStatus, invalidate]);
+  // At the start-up gate an active account has nothing to do here: a cancel
+  // whose response was lost, or one made on another device, lands on this.
+  useEffect(() => {
+    if (status?.accountStatus === 'active') onCancelled?.();
+  }, [status, onCancelled]);
 
   const request = async () => {
     if (confirmText !== CONFIRM_TEXT) {
@@ -87,6 +97,7 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     try {
       await cancelDeletion();
       if (!alive.current) return;
+      if (onCancelled) { onCancelled(); return; }
       pendingRequest.current = null;
       setRetryPending(false);
       setOperationId(Crypto.randomUUID());
@@ -94,7 +105,10 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
       setConfirmText('');
       await refresh();
     } catch (caught) {
-      if (alive.current) setError(deletionCancelMessage((caught as { message?: string })?.message ?? ''));
+      if (!alive.current) return;
+      setError(deletionCancelMessage((caught as { message?: string })?.message ?? ''));
+      // The server may have cancelled or purged regardless, so ask again.
+      if (onCancelled) await loadStatus();
     } finally { if (alive.current) setBusy(false); }
   };
 
@@ -107,7 +121,7 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     {status?.accountStatus === 'deleting' && <>
       <Button title={busy ? 'Working…' : 'Cancel deletion'} disabled={busy} onPress={() => void cancel()} />
     </>}
-    {(!status || status.accountStatus === 'active') && <>
+    {!onCancelled && (!status || status.accountStatus === 'active') && <>
       <View style={styles.card}>
         <Text style={styles.label}>Reason (optional, at most 500 characters)</Text>
         <TextInput accessibilityLabel="Reason for deletion" value={reason} onChangeText={setReason} editable={!retryPending} maxLength={500} multiline style={styles.input} />

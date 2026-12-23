@@ -28,6 +28,7 @@ import { planReminderSchedules } from '../../../packages/domain/src/index';
 import type { OwnedHeatItem } from './HeatCoachIntent';
 import { ExportScreen } from './screens/ExportScreen';
 import { DeletionScreen } from './screens/DeletionScreen';
+import { deletionStatusMessage, statusDeletion, type DeletionStatus } from './deletion-api';
 import { changeUsername, suggestUsernames, usernameErrorMessage, usernameHelperText, usernameIdeasLabel } from './settings-api';
 import { consentErrorMessage, consentPurposeLabel, listConsents, optionalPurposes, setConsent, type ConsentList, type ConsentPurpose } from './consent-api';
 import { clearServiceDrafts } from './service-form';
@@ -175,6 +176,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   const previousWeatherOwner = useRef<{ owner: string; controller: ReturnType<typeof createWeatherController> } | null>(null);
   const [profile, setProfile] = useState<{username: string}|null>(null);
   const [record, setRecord] = useState<PassportRecord|null>(null);
+  const [accountStatus, setAccountStatus] = useState<DeletionStatus['accountStatus']|'unknown'>('unknown');
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState({ notice, error: notice });
   const [destination, setDestination] = useState<DestinationId>(INITIAL_DESTINATION);
@@ -213,9 +215,13 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
       const response = await supabase!.from('profiles').select('username').maybeSingle();
       if (response.error) throw response.error;
       const next = response.data ? await loadPassport() : null;
-      return { profile: response.data, record: next };
+      // Row-level security hides a deleting account's profile, so a missing
+      // profile is not proof of a new account.
+      const status = response.data ? 'active' as const
+        : await statusDeletion().then(value => value.accountStatus, () => 'unknown' as const);
+      return { profile: response.data, record: next, status };
     },
-    apply: result => { setProfile(result.profile); setRecord(result.record); },
+    apply: result => { setProfile(result.profile); setRecord(result.record); setAccountStatus(result.status); },
     handleError: (caught, mode) => {
       if (mode === 'initial') setErrorState({ notice: initialNotice, error: saveErrorMessage(caught) });
       else setError(saveErrorMessage(caught));
@@ -330,6 +336,11 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   };
   if (!user.email_confirmed_at) return <Page><ReleaseStageBanner /><Text style={styles.title}>Confirm your email.</Text><Text style={styles.body}>Open your confirmation email, then sign in again to begin your private record.</Text><Button title="Sign out" onPress={() => void logout()}/></Page>;
   if (loading) return <Page><ReleaseStageBanner /><Text style={styles.title}>Opening your record…</Text><Text style={styles.subtitle}>Bringing your saved information together.</Text></Page>;
+  if (!profile && accountStatus !== 'active') return <Page><ReleaseStageBanner /><Text style={styles.title}>Your account.</Text>
+    {accountStatus === 'deleting' && <DeletionScreen owner={user.id} onCancelled={() => { setAccountStatus('unknown'); void refresh(); }} />}
+    {accountStatus === 'deleted' && <Text style={styles.body}>{deletionStatusMessage({ accountStatus, tombstoneExists: true, deletedAt: null, purgeCompletedAt: null, deletionReason: null })}</Text>}
+    {accountStatus === 'unknown' && <><Text style={styles.body}>Your account status could not be checked.</Text><Button title="Try again" disabled={busy} onPress={() => void refresh()}/></>}
+    {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<Button title="Sign out" secondary disabled={busy} onPress={() => void logout()}/></Page>;
   if (!profile) return <Page><ReleaseStageBanner /><Text style={styles.title}>Make it yours.</Text><View style={styles.card}><Text style={styles.body}>Choose a private username. Your email and username are never public profile listings.</Text><Field label="Username" value={username} onChangeText={changeUsername} autoCapitalize="none" maxLength={24}/><Text style={styles.subtitle}>3–24 letters, numbers or underscores.</Text><Field label="Optional personal suffix" value={usernameSuffix} onChangeText={changeUsernameSuffix} autoCapitalize="none" maxLength={24}/>
     {usernameStatus === 'checking' && <Text style={styles.subtitle}>Checking availability…</Text>}
     {usernameStatus === 'available' && <Text style={styles.subtitle}>@{normalizeUsernameInput(username)} is available.</Text>}

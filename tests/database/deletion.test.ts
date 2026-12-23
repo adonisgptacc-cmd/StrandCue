@@ -76,6 +76,20 @@ describe('account deletion lifecycle and tombstones', () => {
     expect((await db.query('select * from public.passport_revisions')).rows).toEqual([]);
   });
 
+  // What a restarted app sees: the profile row is hidden, so only
+  // deletion_status() tells a deleting account apart from a new one.
+  it('hides the profile of a deleting account while status and cancel stay reachable', async () => {
+    await complete(db);
+    await freshAuth(db, USER_A);
+    await deletionRequest(db);
+    expect((await db.query('select username from public.profiles')).rows).toEqual([]);
+    await expect(complete(db)).rejects.toThrow(/account-deleted/i);
+    const status = (await db.query<{ result: any }>('select public.deletion_status() result')).rows[0].result;
+    expect(status.accountStatus).toBe('deleting');
+    await db.query('select public.deletion_cancel()');
+    expect((await db.query('select username from public.profiles')).rows).toHaveLength(1);
+  });
+
   it('is idempotent on same operation key and payload', async () => {
     await complete(db);
     await freshAuth(db, USER_A);
