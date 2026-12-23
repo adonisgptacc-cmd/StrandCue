@@ -47,7 +47,7 @@ Its test-gap finding was closed with a test added after the review; product sour
 
 1. A withdrawn routine that is already running still lists its pending steps, including "Use X",
    waits and heat settings, under "Do not follow the rest of it". This predates the patch and was
-   outside the recorded defect. Hiding those lines is a separate choice.
+   outside the recorded defect. **Owner decision, 23 December 2026: keep as is.**
 2. Cue Check detail previously showed no product names, by a code comment rather than a written
    requirement. It now shows the catalogue name (not the owner's own shelf name, which may since
    have changed). Record ids are still never shown.
