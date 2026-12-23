@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   executionGetActive: vi.fn(),
   restoreAggregate: vi.fn(),
   preview: vi.fn(),
+  itemNames: vi.fn(),
   heatAssessment: vi.fn(),
   heatReviewedCopy: vi.fn(),
   nowIso: '2026-10-11T09:00:00.000Z',
@@ -73,7 +74,7 @@ vi.mock('../../apps/mobile/src/guidance/recommendation-run-api', () => ({
 }));
 vi.mock('../../apps/mobile/src/guidance/protocol-preview-model', () => ({
   buildProtocolPreview: mocks.preview,
-  planItemNames: () => new Map(),
+  planItemNames: mocks.itemNames,
 }));
 vi.mock('../../apps/mobile/src/heat-coach-api', () => ({
   getHeatCoachAssessment: mocks.heatAssessment,
@@ -343,6 +344,7 @@ beforeEach(() => {
   mocks.restoreAggregate.mockResolvedValue(null);
   mocks.executionGetActive.mockResolvedValue(null);
   mocks.preview.mockReturnValue(readyPreviewModel());
+  mocks.itemNames.mockReturnValue(new Map());
   mocks.heatAssessment.mockReset();
   mocks.heatReviewedCopy.mockReset();
 });
@@ -627,6 +629,8 @@ describe('today guidance states', () => {
     await press(renderer, EXECUTION_START_LABEL);
     expect(mocks.executionGetActive).toHaveBeenCalled();
     expect(mocks.executionStart).not.toHaveBeenCalled();
+    // The running routine is given names from this plan's own context.
+    expect(mocks.itemNames).toHaveBeenCalledWith(readyResult().input);
     mocks.executionStart.mockRejectedValue(new Error('source-changed'));
     await press(renderer, EXECUTION_START_LABEL);
     expect(mocks.executionStart).toHaveBeenCalledTimes(1);

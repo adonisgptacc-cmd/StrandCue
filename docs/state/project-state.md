@@ -1755,3 +1755,10 @@ Release **HOLD**. Nothing pushed, merged outward, deployed, dispatched or publis
 ### Release gates still closed
 
 Signed APK and device track (J01-01 to 22), Human A/B review of exact-version content and publication, hosted backend and migrations, TalkBack, large text and contrast review.
+
+### 2026-12-23: follow-up fixes
+
+- Running steps now name the planned product or tool.
+- A Passport answer with unclear dates is no longer reported as missing: the owner is sent to Journey, History to correct it. The same-day ambiguity itself is unchanged domain behaviour.
+- **Release order:** the app must ship before, or with, the `today-guidance` function. A build without `passport_fact_ambiguous` cannot parse a response that carries it.
+- Neither fix is in an APK or was checked on a device.

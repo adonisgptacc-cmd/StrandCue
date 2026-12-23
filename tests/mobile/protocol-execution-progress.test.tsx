@@ -2,6 +2,9 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { resolverItemFor } from '../../apps/mobile/src/guidance/guidance-gap-state';
+import { planItemNames } from '../../apps/mobile/src/guidance/protocol-preview-model';
+import { guidanceRouteTarget } from '../../apps/mobile/src/navigation';
 import { ExecutionProgress } from '../../apps/mobile/src/ProtocolExecutionProgress';
 
 function textContent(value: unknown): string {
@@ -108,5 +111,28 @@ describe('item names on the running routine', () => {
     })); });
     expect(textContent(renderer.toJSON()).replace(/\s+/g, ' ')).toContain('Use Owned shampoo.');
     await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('plan item names', () => {
+  it('never shows the placeholder given to an item saved without a name', () => {
+    const names = planItemNames({ products: [
+      { productId: 'a', name: 'Recorded item 11111111-1111-4111-8111-111111111111' },
+    ], tools: [{ toolId: 'b', name: 'Owned dryer' }] });
+    expect(names.get('a')).toBe('an item you saved');
+    expect(names.get('b')).toBe('Owned dryer');
+  });
+});
+
+describe('the gap for a Passport answer with unclear dates', () => {
+  it('sends the owner to History to correct it, never to add it again', () => {
+    const item = resolverItemFor({
+      kind: 'hair_profile', subject: 'naturalPattern', state: 'contradictory', destination: 'my_hair',
+      reason: 'passport_fact_ambiguous', subjectLabel: 'your natural hair pattern', detail: 'Dates overlap.',
+    });
+    expect(item.route).toBe('journey_history');
+    expect(item.primaryAction?.label).toBe('Fix your natural hair pattern in History');
+    expect(item.primaryAction?.label).not.toContain('Add');
+    expect(guidanceRouteTarget('journey_history')).toEqual({ destination: 'journey', journeyView: 'History' });
   });
 });

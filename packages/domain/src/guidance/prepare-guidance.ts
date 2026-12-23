@@ -385,7 +385,7 @@ function profileGaps(snapshot: GuidanceSnapshot, goal: GuidanceGoal): GuidanceGa
     if (value === undefined && (ambiguous.includes(fact) || (fact === 'pattern' && ambiguous.includes('naturalPattern')))) {
       gaps.push({
         kind: 'hair_profile',
-        detail: `Your entries for ${name} have overlapping or unknown dates, so we cannot tell which is current. In My Hair, open History and use Correct this entry so only one answer applies.`,
+        detail: `Your entries for ${name} have overlapping or unknown dates, so we cannot tell which is current. In Journey, open History and use Correct this entry so only one answer applies.`,
         subject: fact,
         state: 'contradictory',
         destination: 'my_hair',

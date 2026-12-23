@@ -424,6 +424,7 @@ describe('setup gaps', () => {
       reason: 'passport_fact_ambiguous', destination: 'my_hair',
     });
     expect(result.missing[0].detail).toContain('your natural hair pattern');
+    expect(result.missing[0].detail).toContain('In Journey, open History');
     expect(result.missing[0].detail).toContain('Correct this entry');
     expect(result.missing[0].detail).not.toMatch(/^Add /);
   });

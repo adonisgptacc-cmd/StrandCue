@@ -134,7 +134,6 @@ const GOAL_LABELS: Readonly<Record<string, string>> = {
 const ID_LIKE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const URL_LIKE = /https?:\/\/\S+/i;
 
-/** Strips record ids and urls from an owner-entered name so none ever reach the screen. */
 /** The plan context's own names for the items its steps use, safe to show. */
 export function planItemNames(context: unknown): ReadonlyMap<string, string> {
   const { products, tools } = (context ?? {}) as {
@@ -147,12 +146,15 @@ export function planItemNames(context: unknown): ReadonlyMap<string, string> {
   ]);
 }
 
+/** Strips record ids and urls from an owner-entered name so none ever reach the screen. */
 function safeDisplayName(name: string): string {
   const cleaned = String(name ?? '')
     .replace(ID_LIKE, '')
     .replace(URL_LIKE, '')
     .replace(/\s+/g, ' ')
     .trim();
+  // An item saved without a name arrives as a placeholder followed by its id.
+  if (cleaned === 'Recorded item') return 'an item you saved';
   return cleaned.length > 0 ? cleaned : 'an item you own';
 }
 

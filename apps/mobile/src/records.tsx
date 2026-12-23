@@ -354,6 +354,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     if (target === null) return;
     setDestination(target.destination);
     if (target.hairView !== undefined) setHairView(target.hairView);
+    if (target.journeyView !== undefined) setJourneyView(target.journeyView);
     setEditing(false);
     setTarget(undefined);
   };
