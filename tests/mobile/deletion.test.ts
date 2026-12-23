@@ -81,4 +81,9 @@ describe('deletion mobile boundary', () => {
     expect(fallback).not.toContain(raw);
     expect(deletionCancelMessage('')).toBe('Deletion could not be cancelled.');
   });
+
+  it('tells a stale session to retry the cancellation, not another deletion', () => {
+    expect(deletionCancelMessage('recent-auth-required')).toMatch(/cancel/i);
+    expect(deletionCancelMessage('recent-auth-required')).not.toMatch(/retry deletion/i);
+  });
 });

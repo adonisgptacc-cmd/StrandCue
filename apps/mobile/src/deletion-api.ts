@@ -63,7 +63,7 @@ export function recentAuthMessage(message: string): string {
 
 export function deletionCancelMessage(message: string): string {
   if (message.includes('recent-auth-required')) {
-    return 'For your security, sign out and sign in again, then retry deletion.';
+    return 'For your security, sign out and sign in again, then cancel the deletion.';
   }
   if (message.includes('deletion-not-in-progress')) {
     return 'There is no deletion in progress. The account is active.';
