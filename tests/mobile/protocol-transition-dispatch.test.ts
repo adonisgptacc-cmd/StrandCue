@@ -40,6 +40,8 @@ const PROTOCOL_RPC_MIGRATIONS = [
   'supabase/migrations/20261014211011_protocol_execution_bounds_integrity.sql',
   'supabase/migrations/20261029161302_revalidate_heat_binding_on_start.sql',
   'supabase/migrations/20261222130000_execution_replay_before_skew_check.sql',
+  'supabase/migrations/20261223090000_protocol_extra_use.sql',
+  'supabase/migrations/20261223100000_guidance_content_withdrawal.sql',
 ];
 
 // Codes those migrations raise that are deliberately outside the client

@@ -42,6 +42,7 @@ export type ArmedFlow =
   | { readonly flow: 'skip'; readonly stepId: string }
   | { readonly flow: 'substitute'; readonly stepId: string }
   | { readonly flow: 'modify'; readonly stepId: string }
+  | { readonly flow: 'extra' }
   | { readonly flow: 'abandon' };
 
 function nowIso(): string {
@@ -276,11 +277,11 @@ export function useProtocolExecutionController(
     }
   }, [ownerId, decisionRequestId, loadActiveExecution, initialExecution, initialRevision]);
 
-  // The substitute picker loads the owner's shelf when armed. Reading is
+  // The shelf picker (substitute, extra use) loads the owner's shelf when armed. Reading is
   // display-only: the server re-verifies the chosen item at command time.
   // (Resetting runs in `arm`, so this effect performs no synchronous set.)
   useEffect(() => {
-    if (armed === null || armed.flow !== 'substitute') return;
+    if (armed === null || (armed.flow !== 'substitute' && armed.flow !== 'extra')) return;
     let cancelled = false;
     void listUserProducts({ limit: 25 }).then(
       list => {
@@ -468,6 +469,15 @@ export function useProtocolExecutionController(
       return;
     }
     switch (armed.flow) {
+      case 'extra': {
+        const shelf = shelfItemId.trim();
+        if (shelf === '') {
+          setFormError(EXECUTION_SHELF_REQUIRED);
+          return;
+        }
+        confirmed({ kind: 'add-extra', item: { shelfItemId: shelf }, reason: trimmed });
+        break;
+      }
       case 'skip':
         confirmed({ kind: 'skip-step', stepId: armed.stepId, reason: trimmed });
         break;

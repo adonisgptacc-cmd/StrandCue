@@ -1764,3 +1764,21 @@ Signed APK and device track (J01-01 to 22), Human A/B review of exact-version co
 - Both fixes were checked on a local emulator with synthetic data (debug APK `18af5fe2…`, commit `1197199`); see the J-01 evidence `followup-2026-12-23`. Signed-device acceptance is still not run.
 - Gates on `d105216` (2026-12-23): all eight stages, PostgreSQL concurrency (74), live API (8) and Basic Wash wire (9) exit 0. Coverage run: 5,859 passed, 32 skipped; lines 94.1%, branches 85.13%.
 - "Start this plan" on the preview now starts the routine in one press, after the running-routine check (it used to open a second button with the same label). Checked on a local emulator with synthetic data (debug APK `77d6e203…`, commit `f3712d8`); see the second part of the `followup-2026-12-23` evidence.
+
+## 2026-12-23: Priority 1 local acceptance closed as far as this host allows (`bush/j01-acceptance-2026-12-23`)
+
+Release **HOLD**. Nothing pushed, merged, deployed, dispatched or published; no hosted resource changed.
+
+- Base `5b4b3e2`. Adds extra-use recording, deviations in a Cue Check, content withdrawal on open plans, and fixes to recovery links and large-text layout.
+- [Local acceptance](../verification/evidence/j01-acceptance-2026-12-23/README.md): 19 PASS, 3 PARTIAL (J01-18, 20, 22), 0 NOT RUN. Eight PASS rows are carried from 22 December. Synthetic content, disposable backend, emulator. Every signed case is NOT RUN.
+- [Gates](../verification/evidence/j01-acceptance-2026-12-23/verification-summary.txt).
+- [Successor ledger](../verification/2026-12-23-priority1-successor-ledger.md): 50.4% to 51.1% (39 implemented, 67 partial, 36 not started). The 22 December baseline and ledger are unchanged.
+- The final APK is a repackaged debug build, not a clean Gradle build (host memory).
+
+### Order and follow-ups
+
+- Apply `20261222120000`, `20261222130000`, `20261223090000` and `20261223100000` before shipping an app that uses them.
+- Older builds cannot read a routine that has an extra use.
+- A withdrawal is recorded by an operator in SQL; see the guidance content publication runbook.
+- The hosted Auth redirect allow-list probably needs `/auth/callback**`; see the asset links runbook. Needs its own approval.
+- Open: TalkBack listening and a human accessibility reviewer; signed build and OS link association; check-in detail lists steps as "Apply"; a withdrawn preview still shows its steps; unnamed catalogue-linked shelf items in the extra-use picker.

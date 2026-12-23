@@ -8,6 +8,8 @@ import {
   confirmSubstituteLabel,
   EXECUTION_CANCEL_LABEL,
   EXECUTION_CONFIRM_STOP_LABEL,
+  EXECUTION_EXTRA_CONFIRM_LABEL,
+  EXECUTION_REASON_EXTRA_LABEL,
   EXECUTION_DETAIL_MODIFY_LABEL,
   EXECUTION_REASON_ABANDON_LABEL,
   EXECUTION_REASON_MODIFY_LABEL,
@@ -29,7 +31,7 @@ export interface ExecutionDeviationFormProps {
   readonly onDetail: (value: string) => void;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
-  /** The shelf picker, rendered inside the substitute flow. */
+  /** The shelf picker, rendered inside the substitute and extra-use flows. */
   readonly substitutionSlot?: React.ReactNode;
 }
 
@@ -72,6 +74,32 @@ export function ExecutionDeviationForm({
     </View>;
   }
   if (execution === null) return null;
+  if (armed.flow === 'extra') {
+    return <View style={styles.notice}>
+      <Field
+        label={EXECUTION_REASON_EXTRA_LABEL}
+        value={reason}
+        onChangeText={onReason}
+        placeholder="A short note for your record"
+      />
+      {substitutionSlot}
+      {formError !== null && (
+        <Text accessibilityRole="alert" style={styles.error}>{formError}</Text>
+      )}
+      <Button
+        title={EXECUTION_EXTRA_CONFIRM_LABEL}
+        accessibilityLabel={EXECUTION_EXTRA_CONFIRM_LABEL}
+        onPress={onConfirm}
+        disabled={busy}
+      />
+      <Button
+        title={EXECUTION_CANCEL_LABEL}
+        accessibilityLabel={EXECUTION_CANCEL_LABEL}
+        secondary
+        onPress={onCancel}
+      />
+    </View>;
+  }
   return <View style={styles.notice}>
     {armed.flow !== 'complete' && (
       <Field

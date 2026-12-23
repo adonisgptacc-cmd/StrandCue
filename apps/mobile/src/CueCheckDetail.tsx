@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { Text, View } from 'react-native';
 
-import type { CueCheckDetail as DetailRecord, CueCheckReceipt } from './cue-check-api';
+import type { CueCheckApi, CueCheckDetail as DetailRecord, CueCheckReceipt } from './cue-check-api';
 import { CueCheckAnswers } from './CueCheckAnswers';
+import { CueCheckChanges } from './CueCheckChanges';
 import { CueCheckTimeline } from './CueCheckTimeline';
 import { goalLabel, routineLabel, timingLabel } from './cue-check-copy';
 import { formatWhen } from './cue-check-records';
@@ -21,6 +22,7 @@ export interface CueCheckDetailProps {
   readonly onRemove: () => void;
   readonly onBack: () => void;
   readonly onAddLater: () => void;
+  readonly loadChanges?: CueCheckApi['getExecutionChanges'];
 }
 
 /**
@@ -28,7 +30,7 @@ export interface CueCheckDetailProps {
  * owner confirmed, and the history of changes. Planned-but-unconfirmed steps
  * never appear, product identity is never shown, and nothing is interpreted.
  */
-export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false, onReloadHistory, onCorrect, onRemove, onBack, onAddLater }: CueCheckDetailProps) {
+export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false, onReloadHistory, onCorrect, onRemove, onBack, onAddLater, loadChanges }: CueCheckDetailProps) {
   const headingRef = useRef<unknown>(null);
   // Focus the heading when the record opens, so the screen reader does not
   // stay on the list row that was just replaced.
@@ -54,6 +56,7 @@ export function CueCheckDetail({ detail, canAddLater, historyUnavailable = false
         ? <Text style={styles.body}>No completed step was recorded for this routine.</Text>
         : detail.confirmedSteps.map(step => <Text key={step.stepId} style={styles.body}>{`${step.position}. ${stepActionLabel(step.action)}`}</Text>)}
     </View>
+    {loadChanges !== undefined && <CueCheckChanges executionId={detail.executionId} load={loadChanges} />}
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.heading}>History of this check-in</Text>
       {revisions === null && !historyUnavailable && <Text accessibilityLiveRegion="polite" style={styles.body}>Loading the full history…</Text>}

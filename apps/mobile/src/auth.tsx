@@ -3,7 +3,7 @@ import { AppState, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import type { User } from '@supabase/supabase-js';
 import { RECOVERY_ACTIVE_KEY, RECOVERY_KEY, secureStorage, supabase } from './client';
-import { authNeedsLoading, isApprovedAuthCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
+import { authNeedsLoading, isApprovedAuthCallback, isRefusedRecoveryCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import { transitionServiceDraftOwner } from './service-form';
 import { clearReminderOwnerState } from './reminder-owner-lifecycle';
@@ -55,6 +55,9 @@ export async function completeRecoveryCallback(options: {
   auth: RecoveryAuth;
   removeRecoveryMarker: () => Promise<void>;
 }): Promise<RecoveryOutcome> {
+  // Tapping an old, refused email must not cancel a newer request that is still
+  // waiting on this device.
+  if (options.pending && isRefusedRecoveryCallback(options.url)) return {status: 'failed', reason: 'expired'};
   const callback = parseRecoveryCallback(options.url, options.pending);
   if (!callback) {
     await options.removeRecoveryMarker();

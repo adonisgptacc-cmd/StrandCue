@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   transition: vi.fn(),
   getActive: vi.fn(),
+  isWithdrawn: vi.fn(),
   uuidCounter: { value: 0 },
   server: { execution: null as unknown, revision: 0 },
 }));
@@ -44,6 +45,7 @@ vi.mock('../../apps/mobile/src/guidance/protocol-execution-api', () => ({
   startProtocolExecution: mocks.start,
   transitionProtocolExecution: mocks.transition,
   getActiveProtocolExecution: mocks.getActive,
+  isGuidanceRunWithdrawn: mocks.isWithdrawn,
 }));
 
 const shelfMocks = vi.hoisted(() => ({
@@ -270,6 +272,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.uuidCounter.value = 0;
   mocks.getActive.mockResolvedValue(null);
+  mocks.isWithdrawn.mockResolvedValue(false);
   mocks.start.mockResolvedValue(receiptFixture());
   shelfMocks.list.mockResolvedValue(shelfListFixture());
   shelfMocks.detail.mockResolvedValue(shelfDetailFixture());
@@ -931,6 +934,27 @@ describe('protocol execution surface', () => {
     });
   });
 
+  it('records an extra use from the routine screen, naming an owned shelf item', async () => {
+    const renderer = await render();
+    await start(renderer);
+    await press(renderer, 'Add something extra you used');
+    await flushShelf();
+    await press(renderer, 'Use Gentle Shampoo (Available)');
+    await flushShelf();
+    await type(renderer, 'Why you used it', 'ends still dry');
+    await press(renderer, 'Record extra use');
+    await flushShelf();
+    expect(mocks.transition).toHaveBeenCalledTimes(1);
+    expect((mocks.transition.mock.calls[0][0] as { command: unknown }).command).toEqual({
+      kind: 'add-extra',
+      item: { shelfItemId: SHELF_ITEM_ID },
+      reason: 'ends still dry',
+    });
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
   it.each([
     ['text-too-large', 'too long'],
     ['unowned-substitution', 'only a product you own'],
@@ -1027,4 +1051,39 @@ describe('protocol execution surface', () => {
         : step)),
     };
   }
+});
+
+describe('content withdrawn while the plan is open', () => {
+  it('never traps the owner behind a retry: the routine can still be stopped', async () => {
+    const renderer = await render();
+    await start(renderer);
+    mocks.transition.mockRejectedValueOnce(new Error('content-withdrawn'));
+    mocks.isWithdrawn.mockResolvedValue(true);
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    await flushShelf();
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    expect(hasButton(renderer, 'Mark done: Step 1')).toBe(false);
+    expect(text(renderer)).toContain('this plan is out of date');
+    await press(renderer, 'Stop this plan');
+    await type(renderer, 'Reason for stopping', 'guidance changed');
+    await press(renderer, 'Confirm stop');
+    await flushShelf();
+    expect((mocks.server.execution as { status: string }).status).toBe('abandoned');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('explains a refused start instead of offering it again', async () => {
+    const renderer = await render();
+    mocks.start.mockRejectedValue(new Error('content-withdrawn'));
+    mocks.isWithdrawn.mockResolvedValue(true);
+    await press(renderer, 'Start this plan');
+    await flushShelf();
+    expect(text(renderer)).toContain('this plan is out of date');
+    expect(text(renderer)).not.toContain('stop this routine');
+    expect(text(renderer)).not.toContain('already confirmed');
+    expect(hasButton(renderer, 'Start this plan')).toBe(false);
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
 });

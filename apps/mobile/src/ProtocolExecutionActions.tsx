@@ -1,8 +1,9 @@
 import { Text, View } from 'react-native';
 
-import type { ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
+import { MAX_EXTRA_USES, type ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
 import {
   EXECUTION_ABANDON_LABEL,
+  EXECUTION_EXTRA_LABEL,
   EXECUTION_FINISH_HINT,
   EXECUTION_FINISH_LABEL,
   EXECUTION_PAUSE_LABEL,
@@ -22,6 +23,9 @@ export interface ExecutionActionsProps {
   readonly onResume: () => void;
   readonly onFinish: () => void;
   readonly onArmAbandon: () => void;
+  readonly onArmExtra: () => void;
+  /** Withdrawn content: nothing may continue the plan, only hold or end it. */
+  readonly withdrawn?: boolean;
   readonly onRetry: () => void;
 }
 
@@ -35,6 +39,8 @@ export function ExecutionActions({
   onResume,
   onFinish,
   onArmAbandon,
+  onArmExtra,
+  withdrawn = false,
   onRetry,
 }: ExecutionActionsProps) {
   const pendingSteps = execution.steps.filter(step => step.state === 'pending');
@@ -66,7 +72,7 @@ export function ExecutionActions({
             onPress={onPause}
           />
         )}
-        {execution.status === 'paused' && (
+        {execution.status === 'paused' && !withdrawn && (
           <Button
             title={EXECUTION_RESUME_LABEL}
             accessibilityLabel={EXECUTION_RESUME_LABEL}
@@ -85,6 +91,15 @@ export function ExecutionActions({
         )}
         {pendingSteps.length > 0 && execution.status === 'in_progress' && (
           <Text style={styles.body}>{EXECUTION_FINISH_HINT}</Text>
+        )}
+        {execution.status === 'in_progress' && !saveFailed && (execution.extras?.length ?? 0) < MAX_EXTRA_USES && (
+          <Button
+            title={EXECUTION_EXTRA_LABEL}
+            accessibilityLabel={EXECUTION_EXTRA_LABEL}
+            secondary
+            disabled={busy}
+            onPress={onArmExtra}
+          />
         )}
         <Button
           title={EXECUTION_ABANDON_LABEL}

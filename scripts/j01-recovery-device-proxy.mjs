@@ -22,6 +22,10 @@
  *                                                 never sends the nonce header)
  *   { "mode": "offline", "dropNonce": null }      every connection is destroyed
  *                                                 (simulated network loss)
+ *   { "mode": "normal",  "delayPath": "<part>",   responses for paths containing
+ *     "delayMs": 20000 }                          <part> are held that long, so a
+ *                                                 request can stay pending while
+ *                                                 the owner signs out
  *
  * The nonce header is stripped before forwarding; the server never sees it.
  * Loopback origins only — no hosted target is ever accepted. No credentials are
@@ -103,9 +107,20 @@ const proxy = createServer((req, res) => {
         res.destroy();
         return;
       }
-      logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'forwarded', upstreamStatus: upRes.statusCode, ...operation() });
-      res.writeHead(upRes.statusCode, upRes.headers);
-      res.end(Buffer.concat(chunks));
+      const deliver = outcome => {
+        logLine({ method: req.method, path: req.url.split('?')[0], outcome, upstreamStatus: upRes.statusCode, ...operation() });
+        if (res.destroyed) return;
+        res.writeHead(upRes.statusCode, upRes.headers);
+        res.end(Buffer.concat(chunks));
+      };
+      const delayed = typeof control.delayPath === 'string' && control.delayPath.length > 0
+        && String(req.url).includes(control.delayPath) && Number(control.delayMs) > 0;
+      if (!delayed) {
+        deliver('forwarded');
+        return;
+      }
+      logLine({ method: req.method, path: req.url.split('?')[0], outcome: 'held', upstreamStatus: upRes.statusCode, ...operation() });
+      setTimeout(() => deliver(res.destroyed ? 'delivered-after-client-left' : 'delivered-late'), Math.min(Number(control.delayMs), 120_000));
     });
   });
   upstream.on('error', err => {

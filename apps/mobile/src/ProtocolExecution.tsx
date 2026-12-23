@@ -4,6 +4,8 @@ import { Text, View } from 'react-native';
 import type { ProtocolDecision, ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
 import {
   EXECUTION_BOUNDARY,
+  EXECUTION_CONTENT_WITHDRAWN,
+  EXECUTION_CONTENT_WITHDRAWN_BEFORE_START,
   EXECUTION_LOADING_LABEL,
   EXECUTION_LOAD_FAILED,
   EXECUTION_RELOAD_LABEL,
@@ -14,6 +16,7 @@ import {
 } from './guidance/guidance-copy';
 import { Button, styles } from './ui';
 import { useProtocolExecutionController } from './useProtocolExecutionController';
+import { useContentWithdrawn } from './guidance/use-content-withdrawn';
 import { ExecutionProgress } from './ProtocolExecutionProgress';
 import { ExecutionActions } from './ProtocolExecutionActions';
 import { ExecutionDeviationForm } from './ProtocolExecutionDeviationForm';
@@ -95,6 +98,12 @@ export interface TerminalAbandonReceipt {
 export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
+  // Asked again after every saved action and every refusal, so a withdrawal
+  // that lands while the plan is open is explained at the next tap.
+  const withdrawn = useContentWithdrawn(ownerId, decision.requestId, `${ui.revision}:${ui.error}`);
+  const withdrawnNotice = withdrawn
+    ? <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN}</Text>
+    : null;
   // The press that opened this surface is honoured by the first answer of the
   // running-routine check and no later one: a failed check, a routine already
   // running or a refused start all wait for another press.
@@ -203,6 +212,15 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
     </View>;
   }
 
+  // An unconfirmed start keeps its retry: it replays if it already committed.
+  if (withdrawn && ui.phase === 'idle') {
+    return <View style={styles.card}>
+      <Text style={styles.heading}>Follow this plan</Text>
+      <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN_BEFORE_START}</Text>
+      <Text style={styles.subtitle}>{EXECUTION_BOUNDARY}</Text>
+    </View>;
+  }
+
   if (ui.phase === 'idle' || (ui.phase === 'save_failed' && ui.execution === null && ui.startRequest !== null && ui.pending === null)) {
     return <View style={styles.card}>
       <Text style={styles.heading}>Follow this plan</Text>
@@ -231,7 +249,9 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
   }
 
   return <View style={styles.card}>
+    {!controller.terminal && withdrawnNotice}
     <ExecutionProgress
+      withdrawn={withdrawn}
       itemNames={itemNames}
       execution={execution}
       busy={controller.busy}
@@ -239,7 +259,7 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       actionsHidden={ui.phase === 'save_failed'}
       stepsHeadingRef={controller.stepsHeadingRef}
       onArmStep={controller.arm}
-      stepFormSlot={armed !== null && armed.flow !== 'abandon' && ui.phase !== 'save_failed' && (
+      stepFormSlot={armed !== null && armed.flow !== 'abandon' && armed.flow !== 'extra' && ui.phase !== 'save_failed' && (
         <ExecutionDeviationForm
           armed={armed}
           execution={execution}
@@ -281,6 +301,8 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
         controller.beginTransition({ kind: 'complete' });
       }}
       onArmAbandon={() => controller.arm({ flow: 'abandon' })}
+      onArmExtra={() => controller.arm({ flow: 'extra' })}
+      withdrawn={withdrawn}
       onRetry={() => void controller.handleRetry()}
     />
 
@@ -288,6 +310,29 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       <CueCheckEntryPoint
         execution={{ executionId: execution.executionId, status: execution.status }}
         onOpen={onOpenCueCheck}
+      />
+    )}
+
+    {armed !== null && armed.flow === 'extra' && !controller.terminal && ui.phase !== 'save_failed' && (
+      <ExecutionDeviationForm
+        armed={armed}
+        execution={execution}
+        reason={controller.reason}
+        detail={controller.detail}
+        formError={controller.formError}
+        busy={controller.busy}
+        onReason={controller.setReason}
+        onDetail={controller.setDetail}
+        onConfirm={controller.confirmArmed}
+        onCancel={controller.cancelArmed}
+        substitutionSlot={<ExecutionSubstitutionPicker
+          shelfItems={controller.shelfItems}
+          shelfError={controller.shelfError}
+          shelfItemId={controller.shelfItemId}
+          shelfDetail={controller.shelfDetail}
+          busy={controller.busy}
+          onSelect={controller.selectShelfItem}
+        />}
       />
     )}
 

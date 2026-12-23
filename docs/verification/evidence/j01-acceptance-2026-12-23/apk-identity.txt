@@ -1,0 +1,25 @@
+Final APK for the Priority 1 local run of 2026-12-23 (app-c6)
+
+base commit            5b4b3e23cfe452f76465878a2f878850fa4b59d0 plus the change set committed with this file
+source tree            749ae154e63b0f7dfac9e211ed974aafe16a2706
+apps tree              5e153c41fdf16c0af90d7e4e97c149026a87c215
+packages tree          461ac7f274af4e38fe215455eb20b9df4116bd2e
+APK SHA-256            f600c1ba78f2bd17f6acf070718d4fc7ed24d2469470bd70b09e4e3479127b2e (equals the installed copy)
+bundle SHA-256         6a9c5326db8bbf3e75f97d4c6272c51ec19255935279d321e8d10c76d4b054ef
+bytes                  79571347
+package                za.co.strandcue.app versionCode 1 versionName 0.1.0, targetSdk 36, native x86_64
+signer SHA-256         2c4e3cdcddc5bd4dde084b5fef4a8922f00d34f59ded3a9dd95d6a5c4f1deb40 (V3, throwaway debug key)
+
+Source tree: the working tree without docs/verification/evidence.
+
+HOW IT WAS BUILT - read before relying on it
+This is a repackaged debug APK, not a clean Gradle build. The JavaScript bundle was
+built from the source tree above with the synthetic test-only content overlay and
+put into the native shell of an earlier debug APK (built 2026-12-22 15:36 local,
+after the last package-lock change; package.json and app.json are unchanged since).
+Clean Gradle builds under WSL failed on this host for lack of memory. The signer
+therefore differs from the 22 December APKs.
+
+Earlier builds used for some cases (same method)
+  app-c2  f6c96a1fc0342d5b08de16aa5678dc9096642acb84ca41f37a5ee9271c998869   J01-03, 10, 14, 15
+  app-c4  d4f2efcf86311d1ecd2c7b22c8f97574c7524ad6eb734ba6943a8896beb2f38b   J01-19, 20

@@ -454,12 +454,21 @@ export const EXECUTION_REASON_SKIP_LABEL = 'Reason for skipping';
 export const EXECUTION_REASON_SUBSTITUTE_LABEL = 'Reason for substituting';
 export const EXECUTION_REASON_MODIFY_LABEL = 'Reason for changing';
 export const EXECUTION_DETAIL_MODIFY_LABEL = 'What changed';
+export const EXECUTION_EXTRA_LABEL = 'Add something extra you used';
+export const EXECUTION_REASON_EXTRA_LABEL = 'Why you used it';
+export const EXECUTION_EXTRA_CONFIRM_LABEL = 'Record extra use';
+export const extraUseSummary = (name: string | null | undefined, reason: string): string =>
+  `Also used ${name ?? 'something from your shelf'}: ${reason}`;
+export const EXECUTION_CONTENT_WITHDRAWN_BEFORE_START =
+  'This plan is out of date: its guidance was withdrawn or changed after it was prepared. Do not follow it. Start a new check-in for a current plan.';
+export const EXECUTION_CONTENT_WITHDRAWN =
+  'This plan is out of date: its guidance was withdrawn or changed after it was prepared. Do not follow the rest of it. What you already confirmed is kept.';
 export const EXECUTION_SHELF_PICKER_LABEL = 'Choose from your shelf';
 export const EXECUTION_SHELF_ITEM_HELP =
   'Choose a product you own from your shelf. Only items on your shelf are accepted; anything else is rejected.';
 export const EXECUTION_SHELF_LOADING = 'Loading your shelf...';
 export const EXECUTION_SHELF_EMPTY =
-  'Your shelf is empty. Add a product to your shelf before substituting.';
+  'Your shelf is empty. Add a product to your shelf first.';
 export const EXECUTION_SHELF_LOAD_FAILED =
   'Your shelf could not be loaded. Check your connection and try again.';
 export const EXECUTION_SHELF_REQUIRED =

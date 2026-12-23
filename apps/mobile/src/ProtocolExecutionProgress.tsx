@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import type { ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
 import {
   EXECUTION_ACTUAL_HEADING,
+  extraUseSummary,
   EXECUTION_NOTHING_CONFIRMED,
   EXECUTION_PLANNED_HEADING,
   EXECUTION_STATUS_LABELS,
@@ -48,6 +49,8 @@ export interface ExecutionProgressProps {
   readonly stepFormSlot?: ReactNode;
   /** Names for the planned product or tool ids, from the plan's own context. */
   readonly itemNames?: ReadonlyMap<string, string>;
+  /** Withdrawn content: a planned step can be skipped but not followed. */
+  readonly withdrawn?: boolean;
 }
 
 export function ExecutionProgress({
@@ -59,7 +62,9 @@ export function ExecutionProgress({
   onArmStep,
   stepFormSlot,
   itemNames,
+  withdrawn = false,
 }: ExecutionProgressProps) {
+  const extras = execution.extras ?? [];
   const itemName = (planned: { productId: string | null; toolId: string | null }) =>
     itemNames?.get(planned.productId ?? planned.toolId ?? '');
   const ordered = [...execution.steps].sort((left, right) => left.position - right.position);
@@ -93,13 +98,13 @@ export function ExecutionProgress({
         </>}
         {!terminal && step.state === 'pending' && !actionsHidden && (
           <View style={{ gap: 8 }}>
-            <Button
+            {!withdrawn && <Button
               title={markDoneLabel(step.position)}
               accessibilityLabel={markDoneLabel(step.position)}
               secondary
               disabled={busy}
               onPress={() => onArmStep({ flow: 'complete', stepId: step.stepId })}
-            />
+            />}
             <Button
               title={skipLabel(step.position)}
               accessibilityLabel={skipLabel(step.position)}
@@ -107,20 +112,20 @@ export function ExecutionProgress({
               disabled={busy}
               onPress={() => onArmStep({ flow: 'skip', stepId: step.stepId })}
             />
-            <Button
+            {!withdrawn && <Button
               title={substituteLabel(step.position)}
               accessibilityLabel={substituteLabel(step.position)}
               secondary
               disabled={busy}
               onPress={() => onArmStep({ flow: 'substitute', stepId: step.stepId })}
-            />
-            <Button
+            />}
+            {!withdrawn && <Button
               title={modifyLabel(step.position)}
               accessibilityLabel={modifyLabel(step.position)}
               secondary
               disabled={busy}
               onPress={() => onArmStep({ flow: 'modify', stepId: step.stepId })}
-            />
+            />}
           </View>
         )}
       </View>
@@ -131,11 +136,14 @@ export function ExecutionProgress({
     <Text style={styles.heading} accessibilityRole="header" accessibilityLabel={EXECUTION_ACTUAL_HEADING}>
       {EXECUTION_ACTUAL_HEADING}
     </Text>
-    {handledSteps.length === 0
+    {handledSteps.length === 0 && extras.length === 0
       ? <Text style={styles.body}>{EXECUTION_NOTHING_CONFIRMED}</Text>
       : handledSteps.map(step => (
         <Text key={step.stepId} style={styles.body}>{deviationSummary(step) ?? stepLabel(step.position)}</Text>
       ))}
+    {extras.map((extra, index) => (
+      <Text key={`extra-${index}`} style={styles.body}>{extraUseSummary(extra.itemName, extra.reason)}</Text>
+    ))}
     {execution.closeReason !== null && (
       <Text style={styles.body}>{`Stopped: ${execution.closeReason}`}</Text>
     )}

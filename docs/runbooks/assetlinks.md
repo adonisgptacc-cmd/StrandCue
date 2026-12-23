@@ -120,6 +120,10 @@ authorization.
    wildcard form `https://strandcue.adonisgptacc.workers.dev/auth/callback**`
    instead. The wildcard stays on the app's own origin and the app-side
    predicate is unchanged either way.
+   Local check, 2026-12-23: the local Supabase Auth server did **not** match the
+   exact entry once `sb_flow_id` was appended. The recovery link fell back to the
+   Site URL and never reached the app. `supabase/config.toml` now carries the
+   wildcard form; expect the hosted project to need it too.
 2. Confirm the association is live with `npm run check:release-links` and a
    reviewed `STRANDCUE_ANDROID_CERT_SHA256`.
 3. Rebuild the signed Android build and check that
