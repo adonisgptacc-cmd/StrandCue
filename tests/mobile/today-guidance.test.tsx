@@ -73,6 +73,7 @@ vi.mock('../../apps/mobile/src/guidance/recommendation-run-api', () => ({
 }));
 vi.mock('../../apps/mobile/src/guidance/protocol-preview-model', () => ({
   buildProtocolPreview: mocks.preview,
+  planItemNames: () => new Map(),
 }));
 vi.mock('../../apps/mobile/src/heat-coach-api', () => ({
   getHeatCoachAssessment: mocks.heatAssessment,

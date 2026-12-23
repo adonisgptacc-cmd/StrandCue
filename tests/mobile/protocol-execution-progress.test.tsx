@@ -91,3 +91,22 @@ describe('a planned wait on the running routine', () => {
     await act(async () => { renderer.unmount(); });
   });
 });
+
+describe('item names on the running routine', () => {
+  it('names the planned product on its step', async () => {
+    const step = {
+      stepId: 'step-1', position: 1,
+      planned: { stepId: 'step-1', position: 1, action: 'apply', productId: 'product-1', productVersionId: 'v1',
+        toolId: null, toolVersionId: null, waitSeconds: null, rinse: null, reasons: [] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+      itemNames: new Map([['product-1', 'Owned shampoo']]),
+    })); });
+    expect(textContent(renderer.toJSON()).replace(/\s+/g, ' ')).toContain('Use Owned shampoo.');
+    await act(async () => { renderer.unmount(); });
+  });
+});

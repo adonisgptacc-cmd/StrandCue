@@ -414,6 +414,20 @@ describe('setup gaps', () => {
     expect(result.missing[0].subject).toBe('naturalPattern');
   });
 
+  it('says a recorded answer is unclear, not missing, when its dates overlap', () => {
+    const result = prepare(snapshot({ passportFacts: {}, ambiguousPassportFacts: ['naturalPattern'] }));
+    expect(result.status).toBe('needs_setup');
+    if (result.status !== 'needs_setup') return;
+    expect(result.missing).toHaveLength(1);
+    expect(result.missing[0]).toMatchObject({
+      kind: 'hair_profile', subject: 'naturalPattern', state: 'contradictory',
+      reason: 'passport_fact_ambiguous', destination: 'my_hair',
+    });
+    expect(result.missing[0].detail).toContain('your natural hair pattern');
+    expect(result.missing[0].detail).toContain('Correct this entry');
+    expect(result.missing[0].detail).not.toMatch(/^Add /);
+  });
+
   it('reports unknown chemical-service presence as a service_presence gap', () => {
     const withService = snapshot({
       services: [

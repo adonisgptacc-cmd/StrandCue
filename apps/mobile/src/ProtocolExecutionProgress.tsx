@@ -46,6 +46,8 @@ export interface ExecutionProgressProps {
   readonly onArmStep: (flow: ArmedFlow) => void;
   /** The armed step-flow form, rendered between planned steps and actuals. */
   readonly stepFormSlot?: ReactNode;
+  /** Names for the planned product or tool ids, from the plan's own context. */
+  readonly itemNames?: ReadonlyMap<string, string>;
 }
 
 export function ExecutionProgress({
@@ -56,7 +58,10 @@ export function ExecutionProgress({
   stepsHeadingRef,
   onArmStep,
   stepFormSlot,
+  itemNames,
 }: ExecutionProgressProps) {
+  const itemName = (planned: { productId: string | null; toolId: string | null }) =>
+    itemNames?.get(planned.productId ?? planned.toolId ?? '');
   const ordered = [...execution.steps].sort((left, right) => left.position - right.position);
   const handledSteps = execution.steps.filter(step => step.state !== 'pending');
   return <>
@@ -74,6 +79,7 @@ export function ExecutionProgress({
       <View key={step.stepId} style={styles.notice}>
         <Text style={styles.label}>{stepLabel(step.position)}</Text>
         <Text style={styles.body}>{stepActionLabel(step.planned.action)}</Text>
+        {itemName(step.planned) !== undefined && <Text style={styles.body}>{`Use ${itemName(step.planned)}.`}</Text>}
         {step.planned.waitSeconds !== null && <Text style={styles.body}>{`Wait ${step.planned.waitSeconds} seconds.`}</Text>}
         {step.planned.heatPrescription !== undefined && <>
           <Text style={styles.body}>Method: {step.planned.heatPrescription.method.replaceAll('-', ' ')}</Text>

@@ -32,7 +32,7 @@ interface ServiceSourceSummary {
  * enforce the same owner on all reads before calling this function.
  */
 export interface GuidanceSnapshotSources {
-  readonly loadPassport: (asOf: string) => Promise<{ projection: { values: unknown } } | null>;
+  readonly loadPassport: (asOf: string) => Promise<{ projection: { values: unknown; ambiguousFields?: unknown } } | null>;
   readonly loadServices: (asOf: string, options: { limit: number; cursor: never }) => Promise<Page<ServiceSourceSummary>>;
   readonly listGuidanceActivityHistories: (
     effectiveAsOf: string,
@@ -176,15 +176,16 @@ async function loadPassportFacts(
   asOfDate: string,
   loadPassport: GuidanceSnapshotSources['loadPassport'],
   signal?: AbortSignal,
-): Promise<{ facts: FactRecord; completeness: GuidanceSourceCompleteness }> {
+): Promise<{ facts: FactRecord; ambiguous: string[]; completeness: GuidanceSourceCompleteness }> {
   try {
     throwIfAborted(signal);
     const record = await loadPassport(asOfDate);
-    if (record === null) return { facts: {}, completeness: 'missing' };
-    return { facts: scalarFacts(record.projection.values), completeness: 'complete' };
+    if (record === null) return { facts: {}, ambiguous: [], completeness: 'missing' };
+    const ambiguous = Object.keys(record.projection.ambiguousFields ?? {}).sort();
+    return { facts: scalarFacts(record.projection.values), ambiguous, completeness: 'complete' };
   } catch (error) {
     if (isAbort(error)) throw error;
-    return { facts: {}, completeness: 'failed' };
+    return { facts: {}, ambiguous: [], completeness: 'failed' };
   }
 }
 
@@ -375,6 +376,7 @@ export async function loadGuidanceSnapshotFromSources(
     asOf,
     loadedAt,
     passportFacts: passport.facts,
+    ...(passport.ambiguous.length > 0 ? { ambiguousPassportFacts: passport.ambiguous } : {}),
     services: services.items,
     activities: activities.items,
     products: products.items,

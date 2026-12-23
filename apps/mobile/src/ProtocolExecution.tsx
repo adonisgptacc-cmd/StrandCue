@@ -63,6 +63,8 @@ export interface ProtocolExecutionProps {
    * match it. `null` while no routine exists for this owner and run.
    */
   readonly onStatusChange?: (status: ProtocolExecutionRecord['status'] | null) => void;
+  /** Names for the items the plan's steps use. */
+  readonly itemNames?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -85,7 +87,7 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange }: ProtocolExecutionProps) {
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
   // Fix G terminal-abandon gate: notify the parent at most once per
@@ -216,6 +218,7 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
 
   return <View style={styles.card}>
     <ExecutionProgress
+      itemNames={itemNames}
       execution={execution}
       busy={controller.busy}
       terminal={controller.terminal}

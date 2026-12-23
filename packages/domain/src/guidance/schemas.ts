@@ -223,6 +223,9 @@ export const GuidanceSnapshotSchema = frozen(
       asOf: IsoTimestampSchema,
       loadedAt: IsoTimestampSchema,
       passportFacts: factRecordSchema,
+      // Answers recorded with dates that cannot be put in order. Absent when
+      // there are none, so earlier snapshots are unchanged.
+      ambiguousPassportFacts: z.array(nonEmptyString).optional(),
       services: z.array(GuidanceServiceFactSchema),
       activities: z.array(GuidanceActivityFactSchema),
       products: z.array(GuidanceSourceItemSchema),
@@ -504,6 +507,7 @@ export const GuidanceGapStateSchema = z.enum([
 export const GuidanceGapReasonSchema = z.enum([
   'passport_fact_missing',
   'passport_fact_unknown',
+  'passport_fact_ambiguous',
   'service_presence_unknown',
   'service_presence_conflicting',
   'service_effect_unsupported',

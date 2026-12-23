@@ -764,3 +764,25 @@ describe('Today headline follows the routine state', () => {
     await act(async () => { renderer.unmount(); });
   });
 });
+
+describe('a restored routine names what each step uses', () => {
+  it('takes the name from the stored plan context', async () => {
+    const context = {
+      ...recommendationContext(),
+      products: [{ productId: 'product-1', versionId: 'version-1', name: 'Owned shampoo', unknownCapabilities: [],
+        available: true, owned: true, verifiedCapabilities: ['cleanse'] }],
+    };
+    const execution = executionSnapshot();
+    const steps = execution.steps as { planned: Record<string, unknown> }[];
+    steps[0].planned = { ...steps[0].planned, productId: 'product-1', productVersionId: 'version-1' };
+    const stored = receipt({ execution });
+    const decision = storedDecision();
+    decision.steps[0] = { ...decision.steps[0], productId: 'product-1' as never, productVersionId: 'version-1' as never };
+    mocks.restoreAggregate.mockResolvedValue(bundle({
+      execution: stored, storedDecision: decision, run: runRow({ input: context, decision }),
+    }));
+    mocks.executionGetActive.mockResolvedValue(stored);
+    const renderer = await mountToday();
+    expect(text(renderer)).toContain('use owned shampoo.');
+  });
+});

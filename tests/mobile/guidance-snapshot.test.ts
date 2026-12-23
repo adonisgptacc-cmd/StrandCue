@@ -804,3 +804,23 @@ describe('task 3.1: what the snapshot copies for the prepared input', () => {
     expect(apiMocks.savePassport).not.toHaveBeenCalled();
   });
 });
+
+describe('guidance snapshot ambiguous Passport answers', () => {
+  const record = (ambiguousFields: Record<string, unknown>) => ({
+    passportId: 'passport-1', revision: 3, revisions: [],
+    projection: { asOf: AS_OF_DATE, values: {}, ambiguousFields, appliedRevisionIds: [], supersededRevisionIds: [] },
+  });
+
+  it('keeps which answers are ambiguous instead of reading them as never given', async () => {
+    apiMocks.loadPassport.mockResolvedValue(record({ naturalPattern: { reason: 'overlapping-effective-intervals' } }));
+    const snapshot = (await load()) as Record<string, any>;
+    expect(snapshot.passportFacts).toEqual({});
+    expect(snapshot.ambiguousPassportFacts).toEqual(['naturalPattern']);
+  });
+
+  it('adds nothing to a snapshot with no ambiguity, so stored fingerprints do not move', async () => {
+    apiMocks.loadPassport.mockResolvedValue(record({}));
+    const snapshot = (await load()) as Record<string, any>;
+    expect('ambiguousPassportFacts' in snapshot).toBe(false);
+  });
+});

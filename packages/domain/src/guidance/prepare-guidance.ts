@@ -379,6 +379,21 @@ function profileGaps(snapshot: GuidanceSnapshot, goal: GuidanceGoal): GuidanceGa
     const name = Object.hasOwn(PROFILE_FACT_NAMES, fact)
       ? PROFILE_FACT_NAMES[fact]
       : 'an answer this goal needs';
+    const ambiguous = snapshot.ambiguousPassportFacts ?? [];
+    // Recorded, but the dates cannot say which answer is current. Asking the
+    // owner to add it again only creates another competing entry.
+    if (value === undefined && (ambiguous.includes(fact) || (fact === 'pattern' && ambiguous.includes('naturalPattern')))) {
+      gaps.push({
+        kind: 'hair_profile',
+        detail: `Your entries for ${name} have overlapping or unknown dates, so we cannot tell which is current. In My Hair, open History and use Correct this entry so only one answer applies.`,
+        subject: fact,
+        state: 'contradictory',
+        destination: 'my_hair',
+        reason: 'passport_fact_ambiguous',
+        subjectLabel: name,
+      });
+      continue;
+    }
     if (value === undefined || value === null) {
       gaps.push({
         kind: 'hair_profile',

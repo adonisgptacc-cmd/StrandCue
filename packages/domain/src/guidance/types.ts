@@ -121,6 +121,7 @@ export interface GuidanceSnapshot {
   readonly asOf: string;
   readonly loadedAt: string;
   readonly passportFacts: Readonly<Record<string, FactValue>>;
+  readonly ambiguousPassportFacts?: readonly string[];
   readonly services: readonly GuidanceServiceFact[];
   readonly activities: readonly GuidanceActivityFact[];
   readonly products: readonly GuidanceSourceItem[];
@@ -216,6 +217,7 @@ export type GuidanceGapState =
 export type GuidanceGapReason =
   | 'passport_fact_missing'
   | 'passport_fact_unknown'
+  | 'passport_fact_ambiguous'
   | 'service_presence_unknown'
   | 'service_presence_conflicting'
   | 'service_effect_unsupported'

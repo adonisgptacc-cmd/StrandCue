@@ -31,7 +31,7 @@ import {
   START_OVER_LABEL,
   statusTitle,
 } from './guidance/guidance-copy';
-import { buildProtocolPreview, type ProtocolPreviewModel } from './guidance/protocol-preview-model';
+import { buildProtocolPreview, planItemNames, type ProtocolPreviewModel } from './guidance/protocol-preview-model';
 import { CURRENT_REVIEWED_BUNDLE } from './guidance/reviewed-bundle';
 import { CHECKED_IN_EVIDENCE_REGISTRY } from './guidance/evidence-registry';
 import { ProtocolPreview } from './ProtocolPreview';
@@ -564,6 +564,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           key={ownerId}
           ownerId={ownerId}
           decision={restore.decision}
+          itemNames={planItemNames(restore.run?.input)}
           initialExecution={restore.execution}
           initialRevision={restore.revision ?? undefined}
           onTerminalAbandoned={handleTerminalAbandoned}
@@ -671,6 +672,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             key={`${ownerId}:${result.receipt.id}`}
             ownerId={ownerId}
             decision={result.decision}
+            itemNames={planItemNames(result.input)}
             onOpenCueCheck={onCueCheck}
             onStatusChange={setRoutineStatus}
           />
