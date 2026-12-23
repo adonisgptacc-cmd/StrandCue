@@ -1763,3 +1763,4 @@ Signed APK and device track (J01-01 to 22), Human A/B review of exact-version co
 - **Release order:** the app must ship before, or with, the `today-guidance` function. A build without `passport_fact_ambiguous` cannot parse a response that carries it.
 - Both fixes were checked on a local emulator with synthetic data (debug APK `18af5fe2…`, commit `1197199`); see the J-01 evidence `followup-2026-12-23`. Signed-device acceptance is still not run.
 - Gates on `d105216` (2026-12-23): all eight stages, PostgreSQL concurrency (74), live API (8) and Basic Wash wire (9) exit 0. Coverage run: 5,859 passed, 32 skipped; lines 94.1%, branches 85.13%.
+- "Start this plan" on the preview now starts the routine in one press, after the running-routine check (it used to open a second button with the same label). Component tests only; not in an APK or checked on a device. The `followup-2026-12-23` evidence predates this change.

@@ -538,3 +538,33 @@ describe('protocol execution decision swap (Task 15 fix round 1)', () => {
     });
   });
 });
+
+describe('opening the routine from the preview press', () => {
+  const open = async () => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(ProtocolExecution, {
+        ownerId: OWNER, decision: readyDecision(), startOnOpen: true,
+      }));
+    });
+    return renderer;
+  };
+
+  it('shows a routine that is already running and starts nothing', async () => {
+    mocks.start.mockReset();
+    mocks.getActive.mockReset().mockResolvedValue(receiptFixture());
+    const renderer = await open();
+    expect(mocks.start).not.toHaveBeenCalled();
+    expect(JSON.stringify(renderer.toJSON())).toContain('Planned steps');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('starts exactly once when nothing is running', async () => {
+    mocks.start.mockReset().mockResolvedValue(receiptFixture());
+    mocks.getActive.mockReset().mockResolvedValue(null);
+    const renderer = await open();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(renderer.toJSON())).toContain('Planned steps');
+    await act(async () => { renderer.unmount(); });
+  });
+});

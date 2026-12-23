@@ -11,6 +11,7 @@ import {
   CHECK_IN_CONTINUE_LABEL,
   CHECK_IN_START_LABEL,
   CHECK_IN_SUMMARY_HEADING,
+  EXECUTION_RELOAD_LABEL,
   EXECUTION_START_LABEL,
   START_OVER_LABEL,
   TIME_INPUT_LABEL,
@@ -617,24 +618,41 @@ describe('today guidance states', () => {
     await act(async () => { renderer.unmount(); });
   });
 
-  it('offers start only for a matching trusted server receipt', async () => {
+  it('offers start only for a matching trusted server receipt, and starts on one press', async () => {
     mocks.generate.mockResolvedValue(readyResult({
       receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
     }));
+    mocks.executionStart.mockRejectedValue(new Error('source-changed'));
     const renderer = await render();
     await generate(renderer);
     expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(true);
     expect(mocks.recordRun).not.toHaveBeenCalled();
     expect(mocks.executionStart).not.toHaveBeenCalled();
     await press(renderer, EXECUTION_START_LABEL);
+    // Looked for a running routine first, then started this plan once.
     expect(mocks.executionGetActive).toHaveBeenCalled();
-    expect(mocks.executionStart).not.toHaveBeenCalled();
-    // The running routine is given names from this plan's own context.
-    expect(mocks.itemNames).toHaveBeenCalledWith(readyResult().input);
-    mocks.executionStart.mockRejectedValue(new Error('source-changed'));
-    await press(renderer, EXECUTION_START_LABEL);
     expect(mocks.executionStart).toHaveBeenCalledTimes(1);
     expect(mocks.executionStart.mock.calls[0][0].recommendationRunId).toBe('request-1');
+    // A refused start is never repeated without another press.
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.executionStart).toHaveBeenCalledTimes(1);
+    // The running routine is given names from this plan's own context.
+    expect(mocks.itemNames).toHaveBeenCalledWith(readyResult().input);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('does not start on its own when the running-routine check fails', async () => {
+    mocks.generate.mockResolvedValue(readyResult({
+      receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
+    }));
+    mocks.executionGetActive.mockRejectedValueOnce(new Error('network'));
+    const renderer = await render();
+    await generate(renderer);
+    await press(renderer, EXECUTION_START_LABEL);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    await press(renderer, EXECUTION_RELOAD_LABEL);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(true);
     await act(async () => { renderer.unmount(); });
   });
 

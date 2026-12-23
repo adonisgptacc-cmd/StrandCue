@@ -673,6 +673,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             ownerId={ownerId}
             decision={result.decision}
             itemNames={planItemNames(result.input)}
+            startOnOpen
             onOpenCueCheck={onCueCheck}
             onStatusChange={setRoutineStatus}
           />

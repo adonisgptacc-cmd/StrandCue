@@ -63,6 +63,11 @@ export interface ProtocolExecutionProps {
    * match it. `null` while no routine exists for this owner and run.
    */
   readonly onStatusChange?: (status: ProtocolExecutionRecord['status'] | null) => void;
+  /**
+   * The owner already pressed Start to open this surface: start once, as soon
+   * as the running-routine check finds nothing. Read on mount only.
+   */
+  readonly startOnOpen?: boolean;
   /** Names for the items the plan's steps use. */
   readonly itemNames?: ReadonlyMap<string, string>;
 }
@@ -87,9 +92,18 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames }: ProtocolExecutionProps) {
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
+  // The press that opened this surface is honoured by the first answer of the
+  // running-routine check and no later one: a failed check, a routine already
+  // running or a refused start all wait for another press.
+  const startPending = useRef(startOnOpen === true);
+  useEffect(() => {
+    if (!startPending.current || ui.phase === 'loading' || !controller.ownerMatches || !controller.runAgrees) return;
+    startPending.current = false;
+    if (ui.phase === 'idle' && ui.error === null) void controller.handleStart();
+  });
   // Fix G terminal-abandon gate: notify the parent at most once per
   // abandoned execution, and only from authoritative server state. While a
   // transition is in flight (`saving` with a pending operation) `ui.execution`
