@@ -6,8 +6,8 @@ Worktree `.worktrees/sprint-privacy`, branch `sprint/2026-12-23-privacy`, base
 
 ## Status
 
-The mobile fixes and their tests are committed locally with this receipt. Not
-pushed, merged or deployed. No migration was written.
+The mobile fixes and their tests are committed locally. Not pushed, merged or
+deployed. A migration is drafted under `docs/` and waits for approval.
 
 ## Fixed (unprotected mobile code)
 
@@ -73,100 +73,37 @@ Still open from the second review, all low and not fixed:
 5. A `setItem` failure after a receipt shows the raw storage error.
 6. After an expired or not-ready error the card still offers "Download export".
 
-## For the integrator: cancellation looks unreachable (shared file, not edited)
+## Deletion cancellation after a restart (fixed, second commit series)
 
-`apps/mobile/src/records.tsx` loads `profiles`, and `profile_read` hides a
-deleting account. The app then shows username setup, and `DeletionScreen` is
-only reachable past it. "Create my private profile" calls `complete_account`,
-which refuses because a tombstone exists. So after a restart or reload, "Cancel
-deletion" cannot be reached. Read from source; not reproduced on a device. It
-needs an owner-scoped `deletion_status()` check before the setup screen.
+Reproduced against 6e7d13b: with the profile hidden by row-level security and
+`deletion_status()` answering `deleting`, a freshly started app showed username
+setup, and `complete_account` refuses with `account-deleted`. A database test
+confirms the server still allows `deletion_cancel()`. Not reproduced on a device. Still open and low: a purge can leave a stale "Sign in
+again and retry" line beside the deleted notice, and a cancel on another device
+between the two start-up queries shows setup until a restart.
 
-## Approval request: one forward migration (protected, not written)
+Fix: with no readable profile, `records.tsx` asks `deletion_status()` and shows a
+gate with cancel (or the purged notice, or retry) and sign-out. It never offers
+username setup until the status is known to be active. `DeletionScreen` shows no
+delete form at the gate and reloads status after a failed cancel. The J-01 UI
+lane confirmed it has not edited `records.tsx` and does not plan to.
 
-Scope requested: one new file under `supabase/migrations/`, applied to local
-disposable databases only. Nothing hosted.
+Two username tests in `component-state.test.ts` now answer `deletion_status`
+separately; their assertions count only `username_options` calls.
 
-### A. The JSON export ceiling measures compressed bytes
+| Check | Result |
+|---|---|
+| Restart tests before the fix | 4 fail, 1 passes (new account) |
+| Three tests for review findings, before those fixes | 3 fail, 5 pass |
+| `tests/mobile` plus deletion, export, migration and privacy database tests | 136 files, 2128 tests pass (run before the offline-cancel change) |
+| Offline-cancel message test (from the second pass), before its fix | 1 fails; all deletion, component-state and release-stage tests pass after |
+| `npm run typecheck`, `npm run lint` | exit 0 |
+| Independent review | First pass: draft OK, fix not OK (dead end after a lost cancel response; failed profile query still showed setup). Both fixed; second pass OK to commit |
 
-`20261114140000_export_size_guard.sql` compares `pg_column_size(document)` with
-50 MB. For a stored document that is the compressed size. A local probe measured
-a 5,128,903-byte document as 84,833. The existing test sets the limit to 0 MB, so
-it cannot see this. How far the real ceiling is above 50 MB depends on how well
-the data compresses.
+## Migration approval (protected, not applied)
 
-### B. CSV has no ceiling
-
-The migration comment and `docs/runbooks/export-governance.md` say CSV is
-"streamed per-table". It is not: `export_build_csv` builds every file in memory
-and stores them in one jsonb value.
-
-### C. The ceiling fails open
-
-`get_max_export_size_bytes()` returns NULL when the config row is missing, so no
-limit applies.
-
-Proposed change to `strandcue_private.request_export` (keep the rest, including
-`search_path` and grants):
-
-```sql
-if v_uid is not null then
-  v_job := (v_result ->> 'jobId')::uuid;
-  select document into v_document from public.export_jobs where id = v_job and owner = v_uid;
-  if v_document is not null and octet_length(v_document::text)
-       > coalesce(strandcue_private.get_max_export_size_bytes(), 52428800) then
-    raise exception 'payload-too-large' using errcode = 'P0001';
-  end if;
-end if;
-```
-
-The raise rolls the whole call back, so the two `delete` statements are dead
-code. Drop them, and revoke the `delete` grants on `export_jobs` and
-`export_operations` and the unused `strandcue_config` write grant and policy that
-the guard migration added.
-
-### D. A deleting account can still read three child tables
-
-The select policies on `activity_products`, `activity_tools` and
-`activity_heat_events` check the owner but not `account_status = 'active'`.
-P1-PRIV-03 requires access to be blocked at once. An unexpired session can still
-read its own rows directly. Other owners' rows stay hidden. Add the same
-`exists(... account_status = 'active')` predicate that `activity_read` has.
-
-### Test plan (write first, watch fail, then migrate)
-
-```ts
-// tests/database/export-size-guard.test.ts
-it.each(['json', 'csv'])('measures serialized %s bytes, not compressed storage', async (format) => {
-  await complete(db);
-  await db.exec('set session authorization postgres');
-  await db.exec(`insert into public.consent_records(user_id, purpose, granted)
-    select '${USER_A}', 'product_analytics', true from generate_series(1, 20000)`);
-  await setExportSizeConfig(db, 1);
-  await freshAuth(db, USER_A);
-  await expect(exportRequest(db, crypto.randomUUID(), format)).rejects.toThrow(/payload-too-large/);
-  expect((await db.query('select * from public.export_jobs')).rows).toEqual([]);
-});
-
-// tests/database/deletion.test.ts
-it('requires an active account on every owner read policy', async () => {
-  await db.exec('set session authorization postgres');
-  const open = await db.query<{ tablename: string }>(
-    `select distinct tablename from pg_policies where schemaname = 'public'
-       and 'authenticated' = any(roles) and cmd in ('SELECT', 'ALL')
-       and qual <> 'true' and qual not like '%account_status%' order by 1`);
-  // Consent history and the tombstone stay readable by design.
-  expect(open.rows.map(r => r.tablename)).toEqual(['consent_records', 'deletion_tombstones']);
-});
-```
-
-Also add the case where the config row is absent. Then run
-`tests/database/export*.test.ts`, `deletion.test.ts`, the retention tests and the
-PostgreSQL owner-isolation script.
-
-Rollback: the change is one function body, three policies and grant removals. A
-disposable database replays from scratch; a later forward migration restores the
-previous definitions.
+The request, SQL, rollback and tests are in
+[2026-12-23-privacy-migration/approval.md](2026-12-23-privacy-migration/approval.md).
 
 ## Owner decisions
 
@@ -213,7 +150,7 @@ All NOT RUN by this lane.
 - Revoked and expired sessions were reviewed from source only; no new test.
 - The `SECURITY DEFINER` check for item D was a static catalogue query against a
   local database at migration 20261114140000, not a behavioural test of every RPC.
-- Database tests were not run; no database or migration file changed.
+- The full database folder was not run; no migration file changed.
 - `.assistant/audits/` is a protected path, so this receipt is the T3 record.
 
 ## Proposed merge order
