@@ -21,3 +21,13 @@ both labelled "Start this plan". The first opens the routine panel; the second s
 
 Not checked here: an item saved without a name, a tool step, and the server-side `today-guidance`
 refusal path for an older app build.
+
+## Later the same day: one-tap start
+
+The two-tap start above was changed in `f3712d8568386d53244666e293ad52988323b512` and checked on a
+new debug APK (SHA-256 `77d6e203d66b78851e4c886cbff3d516f1eb121b7023d817c9870302bdf3c41b`), on a
+reset stack with the same setup.
+
+One tap on the preview's "Start this plan" (`05`): the app read the active routine at
+10:09:13.965Z, started at 10:09:14.683Z, and showed the steps (`06`). Executions went from 0 to 1.
+The cases where a routine is already running or the check fails were covered by component tests only.
