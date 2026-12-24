@@ -228,3 +228,16 @@ describeIntegration('Android local build preflight — integration test', () => 
     expect(formatAndroidLocalPreflight(checkAndroidLocalPreflight(facts))).toMatch(/^ANDROID-LOCAL-(PASS|HOLD) /);
   });
 });
+it('checks the pinned sprint source in explicit sprint mode', () => {
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  try {
+    const source = '005a7a3cdc26da0abc4a1cb7f59d8750c50f856d';
+    const args = ['--scratch', 'C:/scb/sprint-005a7a3', '--sprint'];
+    expect(runAndroidLocalPreflightCli(args, () => ({ ...ready(), sourceSha: source }))).toBe(0);
+    expect(write).toHaveBeenLastCalledWith(expect.stringContaining('source=' + source));
+    expect(runAndroidLocalPreflightCli(args, ready)).toBe(1);
+    expect(write).toHaveBeenLastCalledWith('ANDROID-LOCAL-HOLD SOURCE_SHA_MISMATCH\n');
+  } finally {
+    write.mockRestore();
+  }
+});

@@ -1782,3 +1782,9 @@ Release **HOLD**. Nothing pushed, merged, deployed, dispatched or published; no 
 - A withdrawal is recorded by an operator in SQL; see the guidance content publication runbook.
 - The hosted Auth redirect allow-list probably needs `/auth/callback**`; see the asset links runbook. Needs its own approval.
 - Open: TalkBack listening and a human accessibility reviewer; signed build and OS link association; check-in detail lists steps as "Apply"; a withdrawn preview still shows its steps; unnamed catalogue-linked shelf items in the extra-use picker.
+
+## 24 December 2026 Sprint Android check preparation
+
+The sprint Android preflight and APK verifier select application source 005a7a3 in explicit sprint mode. The earlier alpha workflow retains its existing artifact pin. The sprint APK requires independently reviewed bundle and artifact identity and rejects debuggable builds, cleartext allowances and custom network security configurations.
+
+Node 24.22.3 tooling checks passed with 143 tests and one environment-specific skip. Typecheck, scoped lint and dependency policy passed. Artifact and device acceptance remain pending. No signing or deployment was performed.

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SPRINT_SOURCE_SHA } from './android-local-preflight.ts';
 import {
   verifyAndroidArtifactCli,
   type AndroidArtifactCliDependencies,
@@ -26,7 +27,7 @@ const requiredStringFields = [
 const sha256Pattern = /^[a-f0-9]{64}$/i;
 
 /** Validates an explicit identity record and returns the expectation the shared verifier consumes. */
-export function parseCandidateExpectation(value: unknown): AndroidArtifactExpectation {
+export function parseCandidateExpectation(value: unknown, sprint = false): AndroidArtifactExpectation {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('CANDIDATE_IDENTITY_INVALID');
   }
@@ -46,8 +47,15 @@ export function parseCandidateExpectation(value: unknown): AndroidArtifactExpect
   if (typeof record.apkSha256 !== 'string' || !sha256Pattern.test(record.apkSha256.trim())) {
     incomplete.push('apkSha256');
   }
+  const bundleSha256 = typeof record.bundleSha256 === 'string' ? record.bundleSha256.trim().toLowerCase() : '';
+  const isSprintSource = typeof record.sourceCommit === 'string' && record.sourceCommit.toLowerCase() === SPRINT_SOURCE_SHA;
+  if ((sprint || isSprintSource) && !sha256Pattern.test(bundleSha256)) incomplete.push('bundleSha256');
   if (incomplete.length > 0) throw new Error(`CANDIDATE_IDENTITY_INCOMPLETE:${incomplete.join(',')}`);
+  if (sprint && !isSprintSource) {
+    throw new Error('SPRINT_SOURCE_MISMATCH');
+  }
   return {
+    ...(isSprintSource ? { releaseBundleSha256: bundleSha256 } : {}),
     packageName: record.packageName as string,
     sourceCommit: record.sourceCommit as string,
     inputApkSha256: record.inputApkSha256 as string,
@@ -67,6 +75,7 @@ export function verifyAndroidCandidateCli(
   identityPath: string | undefined,
   env: Partial<NodeJS.ProcessEnv> = process.env,
   dependencies: CandidateExpectationCliDependencies = {},
+  sprint = false,
 ): AndroidArtifactCliResult {
   if (!apkPath) {
     return { exitCode: 2, stdout: '', stderr: 'ANDROID-ARTIFACT-HOLD:APK_PATH_REQUIRED\n' };
@@ -77,9 +86,9 @@ export function verifyAndroidCandidateCli(
   let expected: AndroidArtifactExpectation;
   try {
     const readIdentity = dependencies.readIdentity ?? ((path: string) => readFileSync(path, 'utf8'));
-    expected = parseCandidateExpectation(JSON.parse(readIdentity(identityPath)));
+    expected = parseCandidateExpectation(JSON.parse(readIdentity(identityPath)), sprint);
   } catch (error) {
-    const code = error instanceof Error && /^CANDIDATE_IDENTITY_(?:INVALID|INCOMPLETE(?::[a-zA-Z0-9,]+)?)$/.test(error.message)
+    const code = error instanceof Error && /^(?:SPRINT_SOURCE_MISMATCH|CANDIDATE_IDENTITY_(?:INVALID|INCOMPLETE(?::[a-zA-Z0-9,]+)?))$/.test(error.message)
       ? error.message
       : 'CANDIDATE_IDENTITY_INVALID';
     return { exitCode: 2, stdout: '', stderr: `ANDROID-CANDIDATE-HOLD:${code}\n` };
@@ -89,7 +98,10 @@ export function verifyAndroidCandidateCli(
 
 const invokedPath = process.argv[1] ? resolve(process.argv[1]) : '';
 if (invokedPath && invokedPath === resolve(fileURLToPath(import.meta.url))) {
-  const result = verifyAndroidCandidateCli(process.argv[2], process.argv[3], process.env);
+  const [apkPath, identityPath, mode, ...extra] = process.argv.slice(2);
+  const result = extra.length > 0 || (mode !== undefined && mode !== '--sprint')
+    ? { exitCode: 2, stdout: '', stderr: 'ANDROID-CANDIDATE-HOLD:CLI_ARGUMENT\n' }
+    : verifyAndroidCandidateCli(apkPath, identityPath, process.env, {}, mode === '--sprint');
   if (result.stdout) process.stdout.write(result.stdout);
   if (result.stderr) process.stderr.write(result.stderr);
   process.exitCode = result.exitCode;

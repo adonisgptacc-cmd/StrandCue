@@ -369,3 +369,61 @@ describe('candidate ABI profile handling', () => {
       : entry)) }, profile).errors).toContain('NATIVE_ZIP_ALIGNMENT_MISMATCH');
   });
 });
+
+describe('sprint APK verification', () => {
+  const sourceCommit = '005a7a3cdc26da0abc4a1cb7f59d8750c50f856d';
+  const bundleSha256 = '1'.repeat(64);
+  const cleanManifest = 'E: application\n  A: android:extractNativeLibs=(type 0x12)0x0';
+  const verify = (
+    manifest: string, actualBundle = bundleSha256, identity: Record<string, unknown> = {},
+    targetSdk = '36', bundleEntries = ['assets/index.android.bundle'],
+  ) =>
+    verifyAndroidCandidateCli('candidate.apk', 'identity.json', {
+      STRANDCUE_AAPT: 'aapt', STRANDCUE_APKSIGNER: 'apksigner', STRANDCUE_ZIPALIGN: 'zipalign',
+      STRANDCUE_JAR: 'jar', STRANDCUE_JAVA: 'java',
+    }, {
+      readIdentity: () => JSON.stringify({ ...profile, sourceCommit, bundleSha256, ...identity }),
+      runCommand: (_command, args) => args[0] === '-c' ? 'Verification successful.'
+        : args.includes('badging') ? "package: name='za.co.strandcue.app' versionCode='1' versionName='0.1.0'"
+          + (targetSdk ? "\ntargetSdkVersion:'" + targetSdk + "'" : '')
+        : args.includes('xmltree') ? manifest
+        : args.includes('verify') ? `Number of signers: 1\nSigner #1 certificate SHA-256 digest: ${profile.signerSha256}`
+        : [...zipEntries().map(({ name }) => name), ...bundleEntries].join('\n'),
+      readText: () => JSON.stringify({ sourceCommit, inputApkSha256: profile.inputApkSha256, signedApkSha256: profile.apkSha256 }),
+      hashFile: (path) => path.endsWith('index.android.bundle') ? actualBundle : profile.apkSha256,
+      inspectNativeManifest: () => profile.nativeManifestSha256,
+      inspectNativeZipEntries: zipEntries,
+    }, true);
+
+  it('accepts the current source and matching bundle', () => {
+    expect(verify(cleanManifest).exitCode).toBe(0);
+  });
+
+  it('requires a reviewed bundle for the sprint source without the mode flag', () => {
+    expect(() => parseCandidateExpectation({ ...profile, sourceCommit })).toThrow('bundleSha256');
+    expect(parseCandidateExpectation({ ...profile, sourceCommit, bundleSha256 }).releaseBundleSha256).toBe(bundleSha256);
+  });
+
+  it.each(['', '27'])('holds without a target SDK of at least 28 (%s)', (targetSdk) => {
+    expect(verify(cleanManifest, bundleSha256, {}, targetSdk).stderr).toContain('RELEASE_MANIFEST_POLICY');
+  });
+
+  it.each([0, 2])('holds when the APK contains %i bundle entries', (entryCount) => {
+    const entries = Array<string>(entryCount).fill('assets/index.android.bundle');
+    expect(verify(cleanManifest, bundleSha256, {}, '36', entries).stderr).toContain('BUNDLE_ENTRY_INVALID');
+  });
+
+  it.each([
+    ['android:debuggable=(type 0x12)0xffffffff', 'RELEASE_MANIFEST_POLICY'],
+    ['android:usesCleartextTraffic=(type 0x12)0xffffffff', 'RELEASE_MANIFEST_POLICY'],
+    ['android:networkSecurityConfig=@0x7f010001', 'RELEASE_MANIFEST_POLICY'],
+  ])('holds for %s', (attribute, code) => {
+    expect(verify(cleanManifest + '\n  A: ' + attribute).stderr).toContain(code);
+  });
+
+  it('holds if release evidence is missing or belongs to another build', () => {
+    expect(verify(cleanManifest, '2'.repeat(64)).stderr).toContain('BUNDLE_HASH_MISMATCH');
+    expect(verify(cleanManifest, bundleSha256, { bundleSha256: null }).stderr).toContain('bundleSha256');
+    expect(verify(cleanManifest, bundleSha256, { sourceCommit: profile.sourceCommit }).stderr).toContain('SPRINT_SOURCE_MISMATCH');
+  });
+});

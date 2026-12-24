@@ -46,6 +46,8 @@ export interface AndroidArtifactExpectation {
   nativeLibraryNames?: readonly string[];
   /** Expected signed APK SHA-256. When unset, only the hash format is validated (legacy behaviour). */
   apkSha256?: string;
+  /** Hash recorded from an independently reviewed release bundle. */
+  releaseBundleSha256?: string;
 }
 
 export interface AndroidArtifactVerification {
@@ -436,6 +438,11 @@ export function verifyAndroidArtifactCli(
         stderr: `ANDROID-ARTIFACT-HOLD:${verification.errors.join(',')}${signerEvidence}\n`,
       };
     }
+    if (expected.releaseBundleSha256) {
+      const targetSdk = [...badging.matchAll(/^targetSdkVersion:'(\d+)'\s*$/gm)];
+      if (targetSdk.length !== 1 || Number(targetSdk[0][1]) < 28) throw new Error('RELEASE_MANIFEST_POLICY');
+      verifyReleaseBundle(manifestTree, archiveListing, absoluteApk, jar, expected.releaseBundleSha256, runCommand, hashFile);
+    }
     return {
       exitCode: 0,
       stdout: `ANDROID-ARTIFACT-PASS package=${metadata.packageName} version=${metadata.versionName} source=${metadata.sourceCommit} abi=${metadata.abi.join(',')} signers=${metadata.signerCount} signerObserved=${metadata.signerSha256} signerExpected=${expected.signerSha256} nativeManifestSha256=${nativeManifestHash} apkSha256=${metadata.apkSha256}\n`,
@@ -443,10 +450,45 @@ export function verifyAndroidArtifactCli(
     };
   } catch (error) {
     const code = error instanceof Error && (/^TOOL_MISSING:(?:AAPT|APKSIGNER|ZIPALIGN|JAVA|JAR|READELF)$/.test(error.message)
-      || ['ZIPALIGN_OUTPUT_MISSING', 'ABI_SET_MISMATCH', 'NATIVE_MANIFEST_MISMATCH', 'NATIVE_MANIFEST_PARSE'].includes(error.message))
+      || ['ZIPALIGN_OUTPUT_MISSING', 'ABI_SET_MISMATCH', 'NATIVE_MANIFEST_MISMATCH', 'NATIVE_MANIFEST_PARSE',
+        'RELEASE_MANIFEST_POLICY', 'BUNDLE_ENTRY_INVALID', 'BUNDLE_HASH_MISMATCH'].includes(error.message))
       ? error.message
       : 'INSPECTION_FAILED';
     return { exitCode: 1, stdout: '', stderr: `ANDROID-ARTIFACT-HOLD:${code}\n` };
+  }
+}
+
+function verifyReleaseBundle(
+  manifestTree: string,
+  archiveListing: string,
+  apk: string,
+  jar: string,
+  expectedHash: string,
+  runCommand: typeof run,
+  hashFile: (path: string) => string,
+): void {
+  const attributes = (name: string) => manifestTree.split(/\r?\n/)
+    .filter(line => line.includes('android:' + name + '(') || line.includes('android:' + name + '='));
+  const safeBoolean = (name: string) => {
+    const matches = attributes(name);
+    return matches.length === 0 || (matches.length === 1 && /\(type 0x12\)0x0\s*$/.test(matches[0]));
+  };
+  if (!/^\s*E: application(?:\s|$)/m.test(manifestTree)
+    || !safeBoolean('debuggable') || !safeBoolean('usesCleartextTraffic')
+    || attributes('networkSecurityConfig').length > 0) throw new Error('RELEASE_MANIFEST_POLICY');
+
+  const bundle = 'assets/index.android.bundle';
+  if (archiveListing.split(/\r?\n/).filter(entry => entry === bundle).length !== 1) {
+    throw new Error('BUNDLE_ENTRY_INVALID');
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'strandcue-release-bundle-'));
+  try {
+    runCommand(jar, ['xf', apk, bundle], directory);
+    if (normalizeSha256(hashFile(join(directory, bundle))) !== expectedHash) {
+      throw new Error('BUNDLE_HASH_MISMATCH');
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
