@@ -24,10 +24,9 @@ Sources are in [the 20 December review folder](../product/research/physical-labe
 | Original packet, 21 questions | Human A, entered as "Lynnette adonis", 21.12.26 18:00 | Accept/adopt on all 21 | Overall decision, signature, time zone, reasons (evidence fields read "nothing") |
 | Original packet, 21 questions | Human B, "Marion", 2026.12.21 | Accept/adopt on all 21 | Overall decision, signature, time, time zone, reasons |
 | Manufacturer addendum, 6 sections | Human A, "Lynette Adonis", signed LSA, 21.12.26 18:34 | Agree on all six, Accept overall | Time zone, reasons; manufacturer response "none" |
-| Manufacturer addendum | Human B | **Not received** | Everything |
+| Manufacturer addendum | Marion Adonis, signed Marion, 24.12.26 16:03 SAST | Agree on all six, Accept overall | All reasons blank, manufacturer response blank, Elvive ownership lacks exact versions |
 
-The packet Human A and B answered predates the manufacturer comparison. Only Human A has
-seen that comparison. Human A's name is spelled two ways and needs one confirmed spelling.
+The packet Human A and B answered predates the manufacturer comparison. Both returned addenda record answers to that comparison. Human A's name is spelled two ways and needs one confirmed spelling.
 Human A is also the person named as product owner, so only Human B is independent of the
 ownership claim.
 
@@ -35,7 +34,7 @@ ownership claim.
 
 | Topic | Resolved | Unresolved |
 | --- | --- | --- |
-| Exact shampoo version | Both accepted the photographed candidate: 350 ml, EAN 3600542342933, F.I.L. C240533/1. A agreed to keep it apart from web `C244837/1` | B has not seen that comparison. No confirmation that the owned bottle is this version |
+| Exact shampoo version | Both accepted the photographed candidate: 350 ml, EAN 3600542342933, F.I.L. C240533/1. A agreed to keep it apart from web `C244837/1` | B now agrees to keep the candidates separate. No ingredient comparison or confirmation of an owned bottle version supplied |
 | Exact conditioner version | Both accepted 350 ml, EAN 3600542342896, F.I.L. C239429/2 | Same ownership confirmation. Earlier `Z79329/2` record stays separate |
 | Manufacturer directions, shampoo | Package text "Squeeze, lather, rinse thoroughly" accepted by both | Named source to publish from (package or manufacturer page) |
 | Manufacturer directions, conditioner | Completed 24 December. Both signed forms select package source P and “Squeeze, lather, rinse thoroughly”, with reasons | No timing or wet-hair instruction adopted. Final packet and publication gates remain open |
@@ -64,7 +63,7 @@ Nothing below is applied. It becomes a change set only when section A is complet
    separately, in writing and with a reason, adopt one named source's exact wording. Use the
    [blank decision form](../product/research/physical-labels/2026-12-20-product-review/conditioner-direction-decision.md).
    **Completed 24 December.** Both returned forms meet the agreed source, wording, reason, signature and date requirements. See the [decision receipt](../product/research/physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24/README.md).
-2. **Human B addendum** on binding `c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d`.
+2. **Human B addendum received 24 December.** Six Agree marks, Accept overall, signed and dated. Reasons and additional evidence remain blank. Historical comparison binding `c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d`.
 3. **Owner possession:** for each bottle, F.I.L. code and barcode read from the bottle, with a
    date and time zone.
 4. **A final packet** containing the resolved wording, one digest, and both reviewers' signed
@@ -100,3 +99,7 @@ authorize a push, deployment, signed build or release.
 ## 24 December returned conditioner forms
 
 Both source forms are archived with hashes and literal decision transcriptions. D-02 is complete. Both reviewers deny bottle ownership. Marion supplies a date and SAST with no signing time. The agreed decision rule is met. Human B manufacturer addendum, exact-version ownership, final packet signatures and publication remain open. Publication, signing and deployment remain on hold.
+
+## 24 December Human B manufacturer addendum received
+
+[Returned form and receipt](../product/research/physical-labels/2026-12-20-product-review/human-reviews/marion-manufacturer-addendum-2026-12-24/README.md). Marion names Elvive shampoo and conditioner as owned, without versions. This supplies no Garnier ownership confirmation. The addendum receipt gate is complete. Exact evidence and final packet approvals remain open.

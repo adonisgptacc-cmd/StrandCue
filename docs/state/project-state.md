@@ -1792,3 +1792,7 @@ Node 24.22.3 tooling checks passed with 143 tests and one environment-specific s
 ## 24 December 2026 Returned conditioner decisions
 
 Archived Lynette and Marion source DOCX files and hashes in docs/product/research/physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24. Both select package P and the same exact direction. D-02 completed and Basic Wash checklist updated. Marion omitted signing time, with date and SAST supplied. Both deny ownership. Human B manufacturer addendum and remaining Basic Wash gates stay open. Publication, signing and deployment hold.
+
+## 24 December 2026 Marion manufacturer addendum
+
+Archived returned DOCX and hash with receipt under human-reviews/marion-manufacturer-addendum-2026-12-24. Six Agree marks and Accept overall, signed Marion Adonis, 16:03 SAST. Reasons and manufacturer response blank. Ownership names only Elvive shampoo and conditioner without versions. Checklist marks addendum received. Basic Wash ownership, evidence and final packet gates remain open. Publication, signing and deployment hold.

@@ -47,7 +47,7 @@ Marion omitted the signing time, while supplying date and SAST.
 [Returned forms and decision receipt](../physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24/README.md)
 
 - [x] Matching source, wording, reasons, signatures and dates received.
-- [ ] Human B manufacturer addendum received.
+- [x] Human B manufacturer addendum received, signed 24 December 2026 at 16:03 SAST. Six Agree marks and Accept overall. Reasons remain blank. See the [receipt](../physical-labels/2026-12-20-product-review/human-reviews/marion-manufacturer-addendum-2026-12-24/README.md).
 - [ ] Owner bottles and exact versions confirmed.
 - [ ] Final packet reviewed and signed by both people.
 - [ ] Evidence, capability mappings and rule approved.
