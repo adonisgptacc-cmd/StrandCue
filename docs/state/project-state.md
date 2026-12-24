@@ -1788,3 +1788,7 @@ Release **HOLD**. Nothing pushed, merged, deployed, dispatched or published; no 
 The sprint Android preflight and APK verifier select application source 005a7a3 in explicit sprint mode. The earlier alpha workflow retains its existing artifact pin. The sprint APK requires independently reviewed bundle and artifact identity and rejects debuggable builds, cleartext allowances and custom network security configurations.
 
 Node 24.22.3 tooling checks passed with 143 tests and one environment-specific skip. Typecheck, scoped lint and dependency policy passed. Artifact and device acceptance remain pending. No signing or deployment was performed.
+
+## 24 December 2026 Returned conditioner decisions
+
+Archived Lynette and Marion source DOCX files and hashes in docs/product/research/physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24. Both select package P and the same exact direction. D-02 completed and Basic Wash checklist updated. Marion omitted signing time, with date and SAST supplied. Both deny ownership. Human B manufacturer addendum and remaining Basic Wash gates stay open. Publication, signing and deployment hold.

@@ -1,7 +1,7 @@
 # Basic Wash human review reconciliation, 23 December 2026
 
 **Status: DRAFT. Nothing is approved for publication. Release HOLD.**
-No review record, evidence record, catalogue row or bundle was changed to produce this.
+The 23 December snapshot is retained below with a dated update for the returned conditioner forms.
 It was prepared by an AI assistant, which cannot sign for any reviewer or owner.
 
 Sources are in [the 20 December review folder](../product/research/physical-labels/2026-12-20-product-review/):
@@ -38,7 +38,7 @@ ownership claim.
 | Exact shampoo version | Both accepted the photographed candidate: 350 ml, EAN 3600542342933, F.I.L. C240533/1. A agreed to keep it apart from web `C244837/1` | B has not seen that comparison. No confirmation that the owned bottle is this version |
 | Exact conditioner version | Both accepted 350 ml, EAN 3600542342896, F.I.L. C239429/2 | Same ownership confirmation. Earlier `Z79329/2` record stays separate |
 | Manufacturer directions, shampoo | Package text "Squeeze, lather, rinse thoroughly" accepted by both | Named source to publish from (package or manufacturer page) |
-| Manufacturer directions, conditioner | Nothing | Package says lather; ZA and French pages say massage into wet hair. A ticked "Agree" on a question that asks *how* to resolve it and wrote no resolution. **Blocking** |
+| Manufacturer directions, conditioner | Completed 24 December. Both signed forms select package source P and “Squeeze, lather, rinse thoroughly”, with reasons | No timing or wet-hair instruction adopted. Final packet and publication gates remain open |
 | Owner possession | The addendum names Human A as owner; A wrote "Garnier Bannana and shampoo" | No version, formula or barcode per bottle; second item does not identify a brand. No bottle photograph tied to the owner |
 | Catalogue matching | None | No confirmed `shelf_match` by the owner |
 | Evidence records | None | All six in `evidence-registry.json` are `draft`, `reviewedBy: null` |
@@ -63,7 +63,7 @@ Nothing below is applied. It becomes a change set only when section A is complet
 1. **Conditioner direction.** Route chosen by the owner on 23 December 2026: both reviewers,
    separately, in writing and with a reason, adopt one named source's exact wording. Use the
    [blank decision form](../product/research/physical-labels/2026-12-20-product-review/conditioner-direction-decision.md).
-   Open until both signed forms name the same source and wording.
+   **Completed 24 December.** Both returned forms meet the agreed source, wording, reason, signature and date requirements. See the [decision receipt](../product/research/physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24/README.md).
 2. **Human B addendum** on binding `c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d`.
 3. **Owner possession:** for each bottle, F.I.L. code and barcode read from the bottle, with a
    date and time zone.
@@ -96,3 +96,7 @@ Not in scope: mask, Elvive products, heat, treatment, efficacy, medical or purch
 
 A blank or partly completed block is not authorization. Authorization to publish does not
 authorize a push, deployment, signed build or release.
+
+## 24 December returned conditioner forms
+
+Both source forms are archived with hashes and literal decision transcriptions. D-02 is complete. Both reviewers deny bottle ownership. Marion supplies a date and SAST with no signing time. The agreed decision rule is met. Human B manufacturer addendum, exact-version ownership, final packet signatures and publication remain open. Publication, signing and deployment remain on hold.

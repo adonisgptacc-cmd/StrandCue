@@ -38,13 +38,20 @@ For the shampoo and conditioner **you own** (not shop stock), photograph:
 - [ ] cannot tell
 
 **D-02 conditioner direction** (both reviewers)
-Weigh before choosing: Garnier Australia prints "After shampoo, squeeze, lather, rinse thoroughly."
-(same ingredient names, no F.I.L. code retrieved). The December `basic-wash-source-reconciliation.md`
-says the wording is unresolved and should not be cleared from that page alone.
+**Completed on 24 December 2026.** Lynette and Marion returned separate signed
+and dated forms selecting P, the package label, with the same exact wording and a reason.
+The adopted wording is �Squeeze, lather, rinse thoroughly�. Both answer No on ownership.
+Their comments about normal conditioner order add no timing to the adopted direction.
+Marion omitted the signing time, while supplying date and SAST.
 
-- [ ] A. Quote the label: "Squeeze, lather, rinse thoroughly." Attribute it to the package. Do not add "massage" or "after shampoo". *(Suggested: it is what the photographed bottle says and adds nothing. Confirm your own bottle says the same.)*
-- [ ] B. Use the Garnier South Africa web wording (massage into wet hair after shampoo, rinse). Reason it applies to this bottle: ______
-- [ ] C. Hold until Garnier South Africa answers. The enquiry is drafted in `basic-wash-source-reconciliation.md`. Sending it needs your approval.
+[Returned forms and decision receipt](../physical-labels/2026-12-20-product-review/human-reviews/conditioner-decisions-2026-12-24/README.md)
+
+- [x] Matching source, wording, reasons, signatures and dates received.
+- [ ] Human B manufacturer addendum received.
+- [ ] Owner bottles and exact versions confirmed.
+- [ ] Final packet reviewed and signed by both people.
+- [ ] Evidence, capability mappings and rule approved.
+- [ ] Publication authorized.
 
 **D-03 people**
 

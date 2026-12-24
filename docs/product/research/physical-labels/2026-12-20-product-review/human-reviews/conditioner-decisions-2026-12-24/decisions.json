@@ -1,0 +1,31 @@
+{
+  "decision": "conditioner directions",
+  "status": "agreed",
+  "scope": "Photographed C239429/2 conditioner directions only",
+  "records": [
+    {
+      "reviewer": "Lynette",
+      "file": "Conditioner decision form - Lynette.docx",
+      "sha256": "52cf19ba681c3265481921ba9217523dc666b53d8d322ea240194f99fe2e6bfd",
+      "source": "P",
+      "wording": "Squeeze, lather, rinse thoroughly",
+      "owns_bottle": false,
+      "reason": "what I read on the bottle",
+      "signature_text": "Lynette",
+      "signed_at_as_entered": "24.12.2026 14:58 SAst",
+      "signing_time_present": true
+    },
+    {
+      "reviewer": "Marion",
+      "file": "Conditioner decision form - Marion.docx V.docx",
+      "sha256": "499e881688889535768f785dfe29bb51483e58327cad97f42f8bbd1ba631748d",
+      "source": "P",
+      "wording": "Squeeze, lather, rinse thoroughly",
+      "owns_bottle": false,
+      "reason": "That is what was on the package/label",
+      "signature_text": "Marion",
+      "signed_at_as_entered": "2026.12.24 SAST",
+      "signing_time_present": false
+    }
+  ]
+}
