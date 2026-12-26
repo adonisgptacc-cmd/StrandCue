@@ -22,7 +22,7 @@ const DESCRIPTORS: Record<ReleaseStage, ReleaseStageDescriptor> = {
     id: 'technical_alpha',
     label: 'TECHNICAL ALPHA',
     description:
-      'Records and privacy controls are being tested. Personalized guidance is not available yet.',
+      'Records and privacy controls are being tested. Guidance covers only a few reviewed products.',
   },
   guided_founder_alpha: {
     id: 'guided_founder_alpha',

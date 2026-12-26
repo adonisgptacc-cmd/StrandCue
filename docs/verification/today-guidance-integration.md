@@ -121,5 +121,6 @@ can be published. The production bundle remains draft and empty until then.
 - Lynnette Adonis (author) and Marion Adonis (independent reviewer) signed the content lines in
   [the review pack](../product/research/review-packs/2026-12-26-basic-wash/review-pack.md). Neither has
   reviewed the assembled bundle change. The runbook's review of that change is still outstanding.
-- Known behaviour: an owner with no saved Passport gets `source-unavailable` (503) from `today-guidance`.
-- Not checked: device, hosted database, Edge Function deployment.
+- An owner with no saved Passport gets `needs_setup` asking for hair pattern (fixed the same day; it was a 503).
+- Checked in the web app against a disposable local Supabase stack: the plan, and the setup request.
+- Not checked: device, hosted database, hosted Edge Function deployment, starting and completing the plan.

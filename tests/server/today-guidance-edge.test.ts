@@ -352,10 +352,10 @@ describe('deployed adapter with published production content', () => {
       await import('../../supabase/functions/today-guidance/index.ts');
       const handler = edgeMocks.serve.mock.calls[0][0] as (request: Request) => Promise<Response>;
       const response = await handler(request({ requestId: REQUEST, goalId: 'basic_wash' }));
-      // This owner has no saved Passport, so published content cannot be
-      // prepared and the adapter reports the missing source.
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ error: 'source-unavailable' });
+      // This owner has no saved Passport: that is missing setup, not a
+      // failed read.
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ status: 'needs_setup' });
       expect(edgeMocks.getUser).toHaveBeenCalledWith('user-token');
       expect(edgeMocks.ownerRpc).toHaveBeenCalledWith('get_guidance_source_revision', {});
       expect(edgeMocks.adminRpc).not.toHaveBeenCalled();
