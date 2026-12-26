@@ -18,6 +18,7 @@
 
 import { access, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 import { z } from 'zod';
 
@@ -75,6 +76,8 @@ export interface GuidanceResearchPack {
   readonly inventory: unknown;
   readonly registry: unknown;
   readonly researchLog: unknown;
+  /** Records two people signed. A reviewed record must equal one of these. */
+  readonly signedRecords?: readonly unknown[];
 }
 
 const InventoryRowSchema = frozen(
@@ -225,15 +228,16 @@ function inventoryFindings(
 function evidenceFindings(
   registry: z.output<typeof GuidanceEvidenceRegistrySchema>,
   catalogue: readonly GuidanceResearchCatalogueVersion[],
+  signedRecords: readonly unknown[],
 ): GuidanceResearchFinding[] {
   const findings: GuidanceResearchFinding[] = [];
 
   registry.records.forEach((record, index) => {
     const label = `evidence record ${index} ('${record.evidenceId}')`;
-    if (record.status === 'reviewed') {
+    if (record.status === 'reviewed' && !signedRecords.some(signed => isDeepStrictEqual(signed, record))) {
       findings.push(finding(
         'EVIDENCE_NOT_DRAFT',
-        `${label} is 'reviewed'; research may create draft evidence only, and review is a human step`,
+        `${label} is 'reviewed'; but no signed review pack holds this exact record; review is a human step`,
       ));
     }
     for (const versionId of record.versionIds) {
@@ -286,7 +290,7 @@ export function validateGuidanceResearch(
   if (!registry.success) findings.push(...shapeFindings('evidence-registry.json', registry.error.issues));
 
   if (inventory.success) findings.push(...inventoryFindings(inventory.data, catalogue));
-  if (registry.success) findings.push(...evidenceFindings(registry.data, catalogue));
+  if (registry.success) findings.push(...evidenceFindings(registry.data, catalogue, pack.signedRecords ?? []));
   findings.push(...researchLogFindings(pack.researchLog, inventory.success ? inventory.data.rows.length : null));
 
   return Object.freeze(findings);
@@ -539,6 +543,17 @@ export function catalogueVersionsFromSnapshot(snapshot: unknown): readonly Guida
 const PACK_DIRECTORY = 'docs/product/evidence/basic-wash-v1';
 const MIGRATIONS_DIRECTORY = 'supabase/migrations';
 const SNAPSHOT_FILE = 'catalogue-snapshot.json';
+const REVIEW_PACKS_DIRECTORY = 'docs/product/research/review-packs';
+
+/** The evidence in every review pack that two people signed. */
+async function readSignedRecords(): Promise<readonly unknown[]> {
+  const packs = await readdir(REVIEW_PACKS_DIRECTORY);
+  const signed = await Promise.all(packs.map(async name => {
+    const path = join(REVIEW_PACKS_DIRECTORY, name, 'approved-records.json');
+    return await exists(path) ? (await readJson(path) as { evidence: unknown[] }).evidence : [];
+  }));
+  return signed.flat();
+}
 
 async function readJson(path: string): Promise<unknown> {
   try {
@@ -602,15 +617,16 @@ export async function runGuidanceResearch(
   migrationsDirectory: string = MIGRATIONS_DIRECTORY,
 ): Promise<number> {
   try {
-    const [inventory, registry, researchLog, catalogue] = await Promise.all([
+    const [inventory, registry, researchLog, catalogue, signedRecords] = await Promise.all([
       readJson(join(packDirectory, 'inventory.json')),
       readJson(join(packDirectory, 'evidence-registry.json')),
       readFile(join(packDirectory, 'research-log.md'), 'utf8'),
       resolveCatalogue(packDirectory, migrationsDirectory),
+      readSignedRecords(),
     ]);
 
     const findings = [
-      ...validateGuidanceResearch({ inventory, registry, researchLog }, catalogue),
+      ...validateGuidanceResearch({ inventory, registry, researchLog, signedRecords }, catalogue),
       ...validateHeatResearchDraft(CURRENT_HEAT_RULE_PUBLICATION),
     ];
     for (const item of findings) {

@@ -128,8 +128,8 @@ describe('export limits and deletion-state access', () => {
         reset session authorization;
       `);
       for (const name of (await readdir('supabase/migrations')).filter(file => file.endsWith('.sql')).sort()) {
-        // The catalogue seed is data under forced RLS, so the owner context applies it.
-        await admin.exec(`set session authorization ${name.includes('basic_wash_catalogue_seed') ? 'postgres' : 'migration_admin'}`);
+        // Catalogue data is under forced RLS, so the owner context applies it.
+        await admin.exec(`set session authorization ${name.includes('basic_wash_catalogue_seed') || name.includes('banana_shampoo_label_version') ? 'postgres' : 'migration_admin'}`);
         await admin.exec(await readFile(join('supabase/migrations', name), 'utf8'));
       }
       await admin.exec('reset session authorization');

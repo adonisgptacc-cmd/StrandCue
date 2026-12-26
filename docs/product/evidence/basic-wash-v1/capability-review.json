@@ -1,6 +1,6 @@
 {
   "reviewId": "basic-wash-v1-capability-review",
-  "version": "1",
+  "version": "2",
   "rows": [
     {
       "kind": "product",
@@ -22,15 +22,28 @@
       "versionId": "6ae2cd7a-2d89-5d16-a07d-36ca44139c59",
       "capability": "condition",
       "supportingEvidenceIds": [
-        "c74677b0-75f8-5b64-bb3a-c18d3148d47f",
-        "fdecd8f8-871e-5a0c-8ed5-e063124e51d7"
+        "bw-label-conditioner-c239429"
       ],
       "contradictedByEvidenceIds": [],
-      "decision": "draft",
-      "rationale": "Draft only: the manufacturer directions for this exact conditioner version say to apply after shampoo, massage into wet hair and rinse thoroughly, which describes a rinse-off conditioning use; nothing is decided until independent human review.",
-      "authoredBy": "task-07-draft-research",
-      "reviewedBy": null,
-      "reviewedAt": null
+      "decision": "approved",
+      "rationale": "the product is sold as a conditioner and the label says to rinse it out.",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedBy": "Marion Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00"
+    },
+    {
+      "kind": "product",
+      "versionId": "40a9cc3e-0d0d-4a53-9a53-0c2f0c240533",
+      "capability": "cleanse",
+      "supportingEvidenceIds": [
+        "bw-label-shampoo-c240533"
+      ],
+      "contradictedByEvidenceIds": [],
+      "decision": "approved",
+      "rationale": "the label says to lather and rinse, and the product is sold as a shampoo.",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedBy": "Marion Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00"
     }
   ]
 }

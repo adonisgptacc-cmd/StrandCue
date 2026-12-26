@@ -376,6 +376,7 @@ const SHAMPOO_PRODUCT = '2bc26c97-9e88-552c-9bf0-173dc44e4636';
 const CONDITIONER_PRODUCT = '313c012b-4636-574b-babc-16c0772517fa';
 const SHAMPOO_VERSION = '96759932-6d87-56c2-8165-8f95260447f4';
 const CONDITIONER_VERSION = '6ae2cd7a-2d89-5d16-a07d-36ca44139c59';
+const LABEL_SHAMPOO_VERSION = '40a9cc3e-0d0d-4a53-9a53-0c2f0c240533';
 const SHAMPOO_NAME = 'Ultimate Blends Hair Food Nourishing Banana Hair Food Shampoo For Dry Hair';
 const CONDITIONER_NAME = 'Ultimate Blends Hair Food Nourishing Banana Hair Food Conditioner For Dry Hair';
 const BANANA_VARIANT = 'Hair Food Banana and Coconut for dry hair';
@@ -471,17 +472,22 @@ describe('first reviewed catalogue seed (local migration)', () => {
     expect(products.rows).toHaveLength(2);
   });
 
-  it('keeps every evidence-inventory UUID inside the migration and the snapshot', () => {
+  it('keeps every evidence-inventory UUID inside a catalogue migration', () => {
     const inventory = JSON.parse(
       readFileSync('docs/product/evidence/basic-wash-v1/inventory.json', 'utf8'),
     ) as { rows: { kind: string; versionId: string }[] };
     const sql = seedMigrationSql();
     const snapshot = seedSnapshot();
     expect(inventory.rows.map(row => row.versionId).sort()).toEqual(
-      [CONDITIONER_VERSION, SHAMPOO_VERSION].sort(),
+      [CONDITIONER_VERSION, SHAMPOO_VERSION, LABEL_SHAMPOO_VERSION].sort(),
     );
+    const labelSql = readFileSync('supabase/migrations/20261226120000_banana_shampoo_label_version.sql', 'utf8');
     for (const row of inventory.rows) {
       expect(row.kind).toBe('product');
+      if (row.versionId === LABEL_SHAMPOO_VERSION) {
+        expect(labelSql).toContain(row.versionId);
+        continue;
+      }
       expect(sql).toContain(row.versionId);
       expect(snapshot.product_versions.some(version => version.id === row.versionId)).toBe(true);
     }
