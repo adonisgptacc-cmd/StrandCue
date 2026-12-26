@@ -63,14 +63,19 @@ describe('reviewed guidance content governance', () => {
     expect(runbook).toMatch(/second reviewer|independent review|independent content review/i);
   });
 
-  it('keeps the production registry free of real or synthetic mappings', () => {
-    // The production bundle is a draft: it must stay a draft, keep no
-    // capability mappings, and carry no entry with a published status. A draft
-    // placeholder rule is allowed; an executable entry is not.
+  it('publishes only versions the signed review pack approved, reviewed by a second person', () => {
     const bundle = read(BUNDLE);
-    expect(bundle).toContain("status: 'draft'");
-    expect(bundle).toContain('capabilities: []');
-    expect(bundle).not.toMatch(/status:\s*'published'/);
+    const signed = JSON.parse(
+      read('docs/product/research/review-packs/2026-12-26-basic-wash/approved-records.json'),
+    ) as { capabilityRows: { versionId: string; decision: string; authoredBy: string; reviewedBy: string }[] };
+    const approved = signed.capabilityRows.filter(row => row.decision === 'approved');
+    const published = [...bundle.matchAll(/versionId: '([0-9a-f-]{36})'/g)].map(match => match[1]);
+    expect(published.sort()).toEqual(approved.map(row => row.versionId).sort());
+    for (const row of approved) {
+      expect(row.reviewedBy).not.toBe(row.authoredBy);
+      expect(bundle).toContain(`authoredBy: '${row.authoredBy}'`);
+      expect(bundle).toContain(`reviewedBy: '${row.reviewedBy}'`);
+    }
   });
 
 it('requires a named reviewer in the schema the gate enforces', () => {

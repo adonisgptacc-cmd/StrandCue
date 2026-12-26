@@ -113,3 +113,13 @@ inventory exact catalogue version IDs, gather manufacturer and independent
 safety evidence, record reviewer/date/provenance, define the capability
 vocabulary, and pass the content review gate before the first `basic_wash` rule
 can be published. The production bundle remains draft and empty until then.
+
+## 26 December 2026: first published bundle (local, not deployed)
+
+- `today-core-guidance` version 2 is `published` on branch `stage1/basic-wash-publish`: two exact versions
+  and the cleanse-then-condition rule. Nothing is pushed or deployed.
+- Lynnette Adonis (author) and Marion Adonis (independent reviewer) signed the content lines in
+  [the review pack](../product/research/review-packs/2026-12-26-basic-wash/review-pack.md). Neither has
+  reviewed the assembled bundle change. The runbook's review of that change is still outstanding.
+- Known behaviour: an owner with no saved Passport gets `source-unavailable` (503) from `today-guidance`.
+- Not checked: device, hosted database, Edge Function deployment.
