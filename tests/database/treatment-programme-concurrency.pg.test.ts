@@ -131,16 +131,16 @@ suite(suiteName, () => {
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [abandonOwnerId]);
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [crossOwnerId]);
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`pgprog_${tag}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`pgprog_${tag}`]);
     actor = quotaOwnerId;
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`pgquota_${tag}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`pgquota_${tag}`]);
     actor = abandonOwnerId;
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`pgabandon_${tag}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`pgabandon_${tag}`]);
     actor = crossOwnerId;
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`pgcross_${tag}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`pgcross_${tag}`]);
     actor = ownerId;
   }, 60_000);
 

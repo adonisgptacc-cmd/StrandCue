@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import type { User } from '@supabase/supabase-js';
 import { RECOVERY_ACTIVE_KEY, RECOVERY_KEY, secureStorage, supabase } from './client';
@@ -357,6 +357,7 @@ export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: stri
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [adult, setAdult] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [messageState, setMessageState] = useState({notice, message: notice});
   const [busy, setBusy] = useState(false);
   if (messageState.notice !== notice) setMessageState({notice, message: notice});
@@ -366,6 +367,7 @@ export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: stri
     if (!supabase) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {setMessage('Enter a valid email address.'); return;}
     if (mode === 'signup' && (!adult || password.length < 12)) {setMessage('Confirm you are 18 or older and use a password with at least 12 characters.'); return;}
+    if (mode === 'signup' && !agreed) {setMessage('Read and agree to the Privacy Notice and Terms of Use before creating an account.'); return;}
     setBusy(true); setMessage('');
     try {
       if (mode === 'recovery') {
@@ -381,7 +383,7 @@ export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: stri
         });
         if (error) throw error;
         setMessage('Check your email to confirm your account, then sign in here.');
-        setMode('signin'); setPassword('');
+        setMode('signin'); setPassword(''); setAgreed(false);
       } else {
         const {error} = await supabase.auth.signInWithPassword({email: email.trim(), password});
         if (error) throw error;
@@ -394,9 +396,19 @@ export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: stri
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email"/>
       {mode !== 'recovery' && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
       {mode === 'signup' && <Button title={adult ? '✓ I am 18 or older' : 'Confirm: I am 18 or older'} secondary onPress={() => setAdult(!adult)} />}
+      {mode === 'signup' && <View style={{gap: 8}}>
+        <Text style={styles.body}>Read how StrandCue uses your private hair record and the terms for this service.</Text>
+        <View style={styles.row}>
+          <Button title="Read privacy notice" secondary onPress={() => { void Linking.openURL('https://strandcue.co.za/privacy').catch(() => setMessage('The privacy notice could not open. Please try again.')); }} />
+          <Button title="Read terms of use" secondary onPress={() => { void Linking.openURL('https://strandcue.co.za/terms').catch(() => setMessage('The terms could not open. Please try again.')); }} />
+        </View>
+        <Pressable accessibilityRole="checkbox" accessibilityLabel="I agree to the Privacy Notice and Terms of Use" accessibilityState={{checked: agreed}} onPress={() => setAgreed(value => !value)} style={styles.pill}>
+          <Text style={styles.body}>{agreed ? '✓ ' : ''}I agree to the Privacy Notice and Terms of Use.</Text>
+        </Pressable>
+      </View>}
       {!!message && <Text accessibilityRole="alert" style={styles.body}>{message}</Text>}
-      <Button title={busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'signin' ? 'Sign in' : 'Send recovery link'} disabled={busy} onPress={() => void submit()} />
-      <Button title={mode === 'signup' ? 'Already have an account? Sign in' : 'Create an account'} secondary disabled={busy} onPress={() => {setMode(mode === 'signup' ? 'signin' : 'signup'); setMessage('');}} />
+      <Button title={busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'signin' ? 'Sign in' : 'Send recovery link'} disabled={busy || (mode === 'signup' && (!adult || !agreed))} onPress={() => void submit()} />
+      <Button title={mode === 'signup' ? 'Already have an account? Sign in' : 'Create an account'} secondary disabled={busy} onPress={() => {setMode(mode === 'signup' ? 'signin' : 'signup'); setAgreed(false); setMessage('');}} />
       {mode === 'signin' && <Button title="Forgot password?" secondary onPress={() => {setMode('recovery'); setMessage('');}}/>}
     </View><Text style={styles.subtitle}>For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.</Text></Page>;
 }

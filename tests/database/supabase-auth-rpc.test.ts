@@ -43,7 +43,7 @@ describe('Real Auth/PostgREST RPC security', () => {
 
     // Complete onboarding for both users (create profiles with active status)
     for (const [client, username] of [[userA.supabase, 'usera'], [userB.supabase, 'userb']] as const) {
-      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true });
+      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true, p_agreed: true });
       if (completion.error) throw completion.error;
     }
   });

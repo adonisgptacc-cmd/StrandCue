@@ -305,7 +305,7 @@ const EXPORTED_OWNER_COLUMNS: Record<string, string[]> = {
   'public.activity_revisions': ['id', 'owner', 'activity_id', 'sequence', 'base_revision', 'kind', 'effective_date', 'effective_start', 'effective_end', 'recorded_at', 'source', 'patch', 'corrects_id', 'correction_reason', 'void_reason'],
   'public.activity_tools': ['id', 'owner', 'activity_id', 'tool_version', 'applied_at', 'created_at'],
   'public.chemical_services': ['id', 'user_id', 'revision', 'created_at'],
-  'public.consent_records': ['id', 'user_id', 'purpose', 'granted', 'recorded_at'],
+  'public.consent_records': ['id', 'user_id', 'purpose', 'granted', 'recorded_at', 'privacy_notice_version', 'terms_version'],
   'public.cue_checks': ['id', 'user_id', 'record_id', 'execution_id', 'recommendation_run_id', 'goal', 'timing', 'lifecycle', 'revision', 'observed_at', 'received_at', 'observation', 'confirmed_steps', 'execution_status', 'created_at', 'updated_at'],
   'public.cue_check_revisions': ['id', 'user_id', 'record_id', 'sequence', 'kind', 'observation', 'corrects_id', 'correction_reason', 'void_reason', 'received_at'],
   'public.hair_passports': ['id', 'user_id', 'revision', 'current_projection', 'created_at'],
@@ -359,18 +359,34 @@ describe('export completeness (consent and guidance history)', () => {
   });
   afterAll(async () => { await db?.close(); });
 
+  it('exports the verified initial agreement and policy versions in both formats', async () => {
+    await complete(db);
+    const { body: json } = await downloadDocument(db, 'json');
+    expect(json.consentRecords).toEqual([expect.objectContaining({
+      purpose: 'hair_passport_processing', granted: true,
+      privacy_notice_version: '2026-12-26', terms_version: '2026-10-08',
+    })]);
+    expect(json.schemaVersions).toMatchObject({ export: 9, consentRecords: 2 });
+    const { body: csv } = await downloadDocument(db, 'csv');
+    expect(csv.files['consent_records.csv'].split('\n')[0])
+      .toBe('id,purpose,granted,recorded_at,privacy_notice_version,terms_version');
+    expect(csv.files['consent_records.csv']).toContain('2026-12-26,2026-10-08');
+    expect(csv.files['schema_versions.csv']).toContain('consentRecords,2');
+  });
+
   it('includes consent history with schema versions in the JSON document', async () => {
     await complete(db);
     await seedConsentAndGuidance(db);
     const { body: document } = await downloadDocument(db, 'json');
-    expect(document.consentRecords).toHaveLength(2);
-    expect(document.consentRecords[0]).toMatchObject({ purpose: 'product_analytics', granted: true });
-    expect(document.consentRecords[1]).toMatchObject({ purpose: 'marketing_email', granted: false });
+    expect(document.consentRecords).toHaveLength(3);
+    expect(document.consentRecords[0]).toMatchObject({ purpose: 'hair_passport_processing', granted: true });
+    expect(document.consentRecords[1]).toMatchObject({ purpose: 'product_analytics', granted: true });
+    expect(document.consentRecords[2]).toMatchObject({ purpose: 'marketing_email', granted: false });
     // Ordered oldest-first so history reads chronologically.
     const times = document.consentRecords.map((row: any) => new Date(row.recorded_at).getTime());
     expect([...times].sort((a, b) => a - b)).toEqual(times);
     expect(document.schemaVersions).toMatchObject({
-      export: 8, consentRecords: 1, recommendationRuns: 2,
+      export: 9, consentRecords: 2, recommendationRuns: 2,
       protocolExecutions: 2, protocolExecutionEvents: 1,
       cueChecks: 1, cueCheckRevisions: 1,
       treatmentProgrammes: 1, treatmentProgrammeEvents: 1,
@@ -416,7 +432,7 @@ describe('export completeness (consent and guidance history)', () => {
         expect(csv.files[file].split('\n')[0].length, `header of ${file}`).toBeGreaterThan(0);
       }
     }
-    expect(csv.files['consent_records.csv'].split('\n')[0]).toBe('id,purpose,granted,recorded_at');
+    expect(csv.files['consent_records.csv'].split('\n')[0]).toBe('id,purpose,granted,recorded_at,privacy_notice_version,terms_version');
     expect(csv.files['consent_records.csv']).toContain('product_analytics');
     expect(csv.files['recommendation_runs.csv'].split('\n')[0]).toContain('request_id');
     expect(csv.files['recommendation_runs.csv'].split('\n')[0]).toContain('source_revision');
@@ -435,7 +451,7 @@ describe('export completeness (consent and guidance history)', () => {
     expect(csv.files['schema_versions.csv'].split('\n')[0]).toBe('family,version');
     const csvVersions = Object.fromEntries(
       csv.files['schema_versions.csv'].split('\n').slice(1).map((line: string) => line.split(',')));
-    expect(csvVersions).toEqual({ export: '8', consentRecords: '1', recommendationRuns: '2', protocolExecutions: '2', protocolExecutionEvents: '1', cueChecks: '1', cueCheckRevisions: '1', treatmentProgrammes: '1', treatmentProgrammeEvents: '1', heatCoachAssessments: '1' });
+    expect(csvVersions).toEqual({ export: '9', consentRecords: '2', recommendationRuns: '2', protocolExecutions: '2', protocolExecutionEvents: '1', cueChecks: '1', cueCheckRevisions: '1', treatmentProgrammes: '1', treatmentProgrammeEvents: '1', heatCoachAssessments: '1' });
     expect(csvVersions).toEqual(Object.fromEntries(Object.entries(json.schemaVersions).map(([family, version]) => [family, String(version)])));
   });
 
@@ -475,7 +491,7 @@ describe('export completeness (consent and guidance history)', () => {
     const serialized = JSON.stringify(document);
     expect(serialized).not.toContain(USER_B);
     expect(serialized).not.toContain('66666666-6666-4666-8666-666666666666');
-    expect(document.consentRecords).toHaveLength(2);
+    expect(document.consentRecords).toHaveLength(3);
     expect(document.recommendationRuns).toHaveLength(1);
   });
 
@@ -558,7 +574,7 @@ describe('export completeness (consent and guidance history)', () => {
     await seedCueCheckFor(db, USER_A, 'user_a');
     const { receipt, body: document } = await downloadDocument(db, 'json');
     const cueRows = document.cueChecks.reduce((sum: number, row: any) => sum + 1 + row.revisions.length, 0);
-    const expected = document.recommendationRuns.length
+    const expected = document.consentRecords.length + document.recommendationRuns.length
       + document.protocolExecutions.length
       + document.protocolExecutions.reduce((sum: number, row: any) => sum + row.events.length, 0)
       + cueRows;
@@ -669,7 +685,7 @@ describe('export version 6: treatment programmes', () => {
   it('exports the owner programme, its lifecycle history and no count, due status, receipt or reviewer data', async () => {
     const { id, identity } = await seedProgrammeFor(USER_A, 'user_a');
     const { body: document } = await downloadDocument(db, 'json');
-    expect(document.schemaVersions).toMatchObject({ export: 8, treatmentProgrammes: 1, treatmentProgrammeEvents: 1, heatCoachAssessments: 1 });
+    expect(document.schemaVersions).toMatchObject({ export: 9, treatmentProgrammes: 1, treatmentProgrammeEvents: 1, heatCoachAssessments: 1 });
     expect(document.treatmentProgrammes).toHaveLength(1);
     const programme = document.treatmentProgrammes[0];
     expect(programme).toMatchObject({ enrolment_id: id, rule_id: identity.ruleId, rule_version: '1', artifact_id: identity.artifactId, status: 'active', revision: 4 });
@@ -699,7 +715,7 @@ describe('export version 6: treatment programmes', () => {
     expect(eventRows).toBe(csv.files['treatment_programme_events.csv'].split('\n').length - 1);
     const csvVersions = Object.fromEntries(csv.files['schema_versions.csv'].split('\n').slice(1).map((line: string) => line.split(',')));
     expect(csvVersions).toEqual(Object.fromEntries(Object.entries(json.schemaVersions).map(([family, version]) => [family, String(version)])));
-    expect(csvVersions.export).toBe('8');
+    expect(csvVersions.export).toBe('9');
     expect(Object.keys(csv.files)).not.toContain('treatment_programme_operations.csv');
   });
 

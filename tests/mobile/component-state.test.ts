@@ -20,6 +20,7 @@ const componentMocks = vi.hoisted(() => ({
   deactivateReminderOwner: vi.fn(),
   reconcileDeviceReminders: vi.fn(),
   clearReminderOwner: vi.fn(),
+  openURL: vi.fn(),
   rpc: vi.fn(),
   savePassport: vi.fn(),
   signUp: vi.fn(),
@@ -42,6 +43,7 @@ vi.mock('react-native', () => {
     AppState: { addEventListener: () => ({ remove: () => undefined }) },
     Platform: { OS: 'web' },
     Image: host('img'),
+    Linking: { openURL: componentMocks.openURL },
     Pressable: host('button'),
     ScrollView: host('main'),
     StyleSheet: { create: (value: unknown) => value },
@@ -54,6 +56,7 @@ vi.mock('react-native', () => {
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => undefined }),
   getInitialURL: async () => null,
+  openURL: componentMocks.openURL,
 }));
 
 vi.mock('expo-crypto', () => ({ randomUUID: componentMocks.randomUUID }));
@@ -112,6 +115,15 @@ function deferred<T>(): Deferred<T> {
   let resolvePromise!: (value: T) => void;
   const promise = new Promise<T>(resolve => { resolvePromise = resolve; });
   return { promise, resolve: resolvePromise };
+}
+
+// A brand-new account has no profile row and an active deletion status.
+function mockNewAccountRpc(completionError: Error | null = null): void {
+  componentMocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'complete_account') return { data: null, error: completionError };
+    if (name === 'deletion_status') return { data: { accountStatus: 'active', tombstoneExists: false, deletedAt: null, purgeCompletedAt: null, deletionReason: null }, error: null };
+    return { data: { available: true, suggestions: [], rateLimited: false }, error: null };
+  });
 }
 
 function renderedText(renderer: ReactTestRenderer): string {
@@ -177,6 +189,7 @@ beforeEach(() => {
   componentMocks.storage.getItem.mockResolvedValue(null);
   componentMocks.storage.removeItem.mockResolvedValue(undefined);
   componentMocks.storage.setItem.mockResolvedValue(undefined);
+  componentMocks.openURL.mockResolvedValue(undefined);
   componentMocks.loadProfile.mockResolvedValue({
     data: { username: 'fixture-owner' },
     error: null,
@@ -202,6 +215,86 @@ describe('mobile component state contracts', () => {
     await act(async () => { renderer.unmount(); });
   });
 
+  it('requires a fresh verified agreement before profile completion', async () => {
+    componentMocks.loadProfile.mockResolvedValue({ data: null, error: null });
+    mockNewAccountRpc();
+    const user = { id: ownerA, email_confirmed_at: '2026-09-01T00:00:00.000Z' } as User;
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(Records, { user })); await Promise.resolve(); });
+    const createButton = () => renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Create my private profile');
+    const agreement = () => renderer.root.find(node => node.type === 'button' && node.props.accessibilityRole === 'checkbox');
+    expect(agreement().props.accessibilityState.checked).toBe(false);
+    expect(createButton().props.disabled).toBe(true);
+    expect(renderedText(renderer)).toContain('Processing this record is required while your account exists');
+    await act(async () => { press(renderer, 'Read privacy notice'); press(renderer, 'Read terms of use'); });
+    expect(componentMocks.openURL).toHaveBeenNthCalledWith(1, 'https://strandcue.co.za/privacy');
+    expect(componentMocks.openURL).toHaveBeenNthCalledWith(2, 'https://strandcue.co.za/terms');
+    await act(async () => {
+      renderer.root.find(node => node.type === 'input' && node.props.accessibilityLabel === 'Username').props.onChangeText('new_user');
+      press(renderer, 'Confirm: I am 18 or older');
+    });
+    await act(async () => { press(renderer, 'Create my private profile'); await Promise.resolve(); });
+    expect(componentMocks.rpc).not.toHaveBeenCalledWith('complete_account', expect.anything());
+    await act(async () => { press(renderer, 'I agree to the Privacy Notice and Terms of Use'); });
+    expect(agreement().props.accessibilityState.checked).toBe(true);
+    await act(async () => { press(renderer, 'Create my private profile'); await Promise.resolve(); });
+    expect(componentMocks.rpc).toHaveBeenCalledWith('complete_account', {
+      p_username: 'new_user', p_eligible: true, p_agreed: true,
+    });
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('does not carry the profile agreement across an owner switch', async () => {
+    componentMocks.loadProfile.mockResolvedValue({ data: null, error: null });
+    mockNewAccountRpc();
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Records, { user: { id: ownerA, email_confirmed_at: '2026-09-01' } as User }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      press(renderer, 'Confirm: I am 18 or older');
+      press(renderer, 'I agree to the Privacy Notice and Terms of Use');
+    });
+    const agreement = () => renderer.root.find(node => node.type === 'button' && node.props.accessibilityRole === 'checkbox');
+    expect(agreement().props.accessibilityState.checked).toBe(true);
+    await act(async () => {
+      renderer.update(createElement(Records, { user: { id: ownerB, email_confirmed_at: '2026-09-01' } as User }));
+      await Promise.resolve();
+    });
+    expect(agreement().props.accessibilityState.checked).toBe(false);
+    expect(renderedText(renderer)).toContain('Confirm: I am 18 or older');
+    await act(async () => {
+      renderer.update(createElement(Records, { user: { id: ownerA, email_confirmed_at: '2026-09-01' } as User }));
+      await Promise.resolve();
+    });
+    expect(agreement().props.accessibilityState.checked).toBe(false);
+    expect(renderedText(renderer)).toContain('Confirm: I am 18 or older');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps profile setup open when recording agreement fails', async () => {
+    componentMocks.loadProfile.mockResolvedValue({ data: null, error: null });
+    mockNewAccountRpc(new Error('agreement-write-failed'));
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Records, { user: { id: ownerA, email_confirmed_at: '2026-09-01' } as User }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      renderer.root.find(node => node.type === 'input' && node.props.accessibilityLabel === 'Username').props.onChangeText('new_user');
+      press(renderer, 'Confirm: I am 18 or older');
+      press(renderer, 'I agree to the Privacy Notice and Terms of Use');
+    });
+    await act(async () => { press(renderer, 'Create my private profile'); await Promise.resolve(); });
+    expect(renderedText(renderer)).toContain('Make it yours.');
+    expect(renderer.root.find(node => node.type === 'button' && node.props.accessibilityRole === 'checkbox').props.accessibilityState.checked).toBe(true);
+    expect(componentMocks.rpc).toHaveBeenCalledWith('complete_account', {
+      p_username: 'new_user', p_eligible: true, p_agreed: true,
+    });
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('routes signup confirmation back into the StrandCue app', async () => {
     let renderer!: ReactTestRenderer;
     await act(async () => { renderer = create(createElement(AuthScreen, { notice: '' })); });
@@ -213,6 +306,7 @@ describe('mobile component state contracts', () => {
       input('Email').props.onChangeText('new.user@example.com');
       input('Password').props.onChangeText('a-secure-password');
       press(renderer, 'Confirm: I am 18 or older');
+      press(renderer, 'I agree to the Privacy Notice and Terms of Use');
     });
     await act(async () => {
       press(renderer, 'Create account');
