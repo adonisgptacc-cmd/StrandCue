@@ -34,6 +34,16 @@ describe('Android local build preflight — unit tests', () => {
     expect(thresholds[path]).toMatchObject({ statements: 80, branches: 80, functions: 80, lines: 80, perFile: true });
   });
 
+  it('holds a scratch path outside the approved root using the real probes', () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      expect(runAndroidLocalPreflightCli(['--scratch', 'C:\\elsewhere\\build'])).toBe(1);
+      expect(write).toHaveBeenLastCalledWith(expect.stringMatching(/^ANDROID-LOCAL-HOLD .*SCRATCH_ROOT/));
+    } finally {
+      write.mockRestore();
+    }
+  }, 30_000);
+
   it('accepts the exact pinned source independently of the evidence HEAD', () => {
     const result = checkAndroidLocalPreflight(ready());
     expect(result.ok).toBe(true);
