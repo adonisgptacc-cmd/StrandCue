@@ -94,6 +94,7 @@ const trustedMigrationNames = [
   '20261223100000_guidance_content_withdrawal.sql',
   '20261223120000_privacy_export_limits_and_deletion_access.sql',
   '20261226090000_deletion_grace_period.sql',
+  '20261226120000_banana_shampoo_label_version.sql',
 ] as const;
 
 const candidateMigrationNames = [

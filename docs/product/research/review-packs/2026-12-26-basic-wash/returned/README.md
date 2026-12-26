@@ -12,5 +12,5 @@
 - Earlier versions were replaced: Lynnette's first return had no date and two roles.
 - The forms reached this record through the owner's computer. Who typed them was not independently verified.
 
-[approved-records.json](../approved-records.json) holds only what both approved. It is not yet part of the
-live evidence files, and nothing is published.
+[approved-records.json](../approved-records.json) holds only what both approved. It was copied into the
+evidence files the same day. Nothing is published.

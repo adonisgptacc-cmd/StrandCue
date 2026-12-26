@@ -4,13 +4,12 @@ import type { ReviewedGuidanceBundle } from '../../../../packages/domain/src/ind
 /**
  * The production reviewed-content registry.
  *
- * A version `2` draft bundle: the reviewed-content contract version, still
- * awaiting its first independent review. It carries no capability mappings —
- * this repository holds zero catalogue rows and zero approved capability rows,
- * so any mapping here would be invention — and its single rule is a
- * non-executable placeholder. `withdrawn` is the rule DSL's only
+ * A version `2` draft bundle: the reviewed-content contract version, not yet
+ * published. It carries no capability mappings: two are approved in the review
+ * matrix, but adding them here is part of publishing, which has its own
+ * approval. Its single rule is still non-executable. `withdrawn` is the rule DSL's only
  * non-executable state, so the draft route uses it; the rule has never been
- * published, cites no evidence, and cannot execute while the bundle is a
+ * published and cannot execute while the bundle is a
  * draft. The named author and reviewer below are honest draft markers, not
  * people who reviewed content: no independent review has happened.
  *
@@ -30,7 +29,7 @@ export const CURRENT_REVIEWED_BUNDLE: ReviewedGuidanceBundle = ReviewedGuidanceB
   reviewedBy: 'unassigned-draft-reviewer',
   authoredBy: 'unassigned-draft-author',
   evidenceRegistryId: 'basic-wash-evidence',
-  evidenceRegistryVersion: '1',
+  evidenceRegistryVersion: '2',
   goals: [
     {
       id: 'basic_wash',
@@ -54,7 +53,7 @@ export const CURRENT_REVIEWED_BUNDLE: ReviewedGuidanceBundle = ReviewedGuidanceB
         { kind: 'order_before', before: 'cleanse', after: 'condition' },
       ],
       reason: 'A basic wash cleanses first and then conditions; no tool is required.',
-      evidenceIds: [],
+      evidenceIds: ['bw-order-aad-healthy-hair'],
     },
   ],
 });
