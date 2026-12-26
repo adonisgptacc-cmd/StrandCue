@@ -1,4 +1,4 @@
-# Going live with the basic wash: four approvals (26 December 2026)
+# Going live with the basic wash: the approvals (26 December 2026)
 
 Nothing here has been run, and this file authorizes nothing. Each step needs its own yes.
 It builds on [the 23 December backend rollout](backend-rollout-2026-12-23.md), which predates the published
@@ -8,14 +8,13 @@ bundle and three of the migrations below. Its SQL checks, rollback hazards and b
 
 - `stage1/basic-wash-review-pack` is on GitHub and the repository is public. The signed content forms in it,
   with both reviewers' names, are publicly readable now.
-- `stage1/basic-wash-publish` is on one computer only. It does not yet include the account deletion window
-  (pull request 51) that has since joined the review-pack branch. A trial merge showed no conflicts.
-- Pull request 52 (review-pack into `main`) is open and does not include the publication. Pull request 53
-  (sign-up consent) is open and is not part of these steps.
+- `stage1/basic-wash-publish` now includes the account deletion window (pull request 51) and the sign-up
+  agreement record (pull request 53), both merged into the review-pack branch on 26 December.
+- Pull request 52 (review-pack into `main`) is open and does not include the publication.
 
 ## 1. Put the code on GitHub
 
-- **Before:** merge the current review-pack branch into the publish branch locally and rerun all checks.
+- **Before:** combine with the current review-pack branch and rerun all checks.
 - **Action:** push `stage1/basic-wash-publish` and open a pull request into `stage1/basic-wash-review-pack`.
 - **Becomes public:** the published bundle, the two fixes, this file, and Marion Adonis's signed final check.
 - **Undo:** the branch can be deleted, but copies may already exist.
@@ -33,12 +32,17 @@ The hosted database was last seen on 25 November at 86 migrations. Expected to b
 | `20261223120000` | Data export limits, and deletion access |
 | `20261226090000` | Account deletion can be cancelled for 30 days |
 | `20261226120000` | Adds the photographed shampoo version |
+| `20261227090000` | Records the agreement to the privacy notice and terms at sign-up |
 
 - **Before:** read-only check of what is really applied; stop if the list differs. Make a new backup and
   restore it somewhere separate. The latest archive on record (25 November) is not a usable rollback point.
-  The upgrade rehearsal of 23 December covered four of these seven, so repeat it.
+  The upgrade rehearsal of 23 December covered four of these eight, so repeat it.
 - **Action:** `supabase db push --skip-vault --dry-run`, compare, then push.
 - **Undo:** forward fix only. There are no down migrations.
+- **Do together with the website and the new app:** older builds fail at profile setup once
+  `20261227090000` is applied, so build the step 3 app first. Deploy the website in the same sitting (a
+  separate approval): its privacy pages promise the deletion window, which needs this update, and show the
+  dates that sign-up records.
 - **Needs from the owner:** the database password, typed into a local prompt, never into chat.
 
 ## 3. Build the Android app and try it on a phone
@@ -61,4 +65,4 @@ The plan itself will not appear until step 4.
 
 ## Not covered
 
-The website's privacy and deletion pages (deploy only after step 2), the retention worker, and Google Play.
+The retention worker and Google Play.
