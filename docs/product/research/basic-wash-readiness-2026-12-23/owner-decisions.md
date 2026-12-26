@@ -97,3 +97,18 @@ evidence records, record its SHA-256, and have both people review that exact fil
 | Reasons | | |
 | Signature | | |
 | Date and time with offset (e.g. +02:00) | | |
+
+## 4. Owner update, 26 December 2026
+
+This section replaces the ownership lines in sections 1 and 2. The earlier answers stay as history.
+
+- **Ownership requirement dropped.** Asked whether to drop it and prepare the Garnier review pack from the
+  existing photos, the owner answered "do all that you think must be done". Buying the bottles is not needed.
+  The photos of 20 December are the label record.
+- **What this costs:** nobody has used these bottles or checked them in hand. Claims rest on photos and the
+  manufacturer's pages only.
+- **"i approve the aign off"** (owner, 26 December, sent before the review pack existed). Read as approval to
+  finish preparing the sign-off pack. It is **not** recorded as a reviewer signature, an approval of any
+  evidence, mapping or rule, or authorization to publish.
+
+Review pack: [review-packs/2026-12-26-basic-wash](../review-packs/2026-12-26-basic-wash/review-pack.md).
