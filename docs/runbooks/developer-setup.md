@@ -21,8 +21,9 @@ $env:STRANDCUE_SUPABASE_API_TEST = '1'
 $env:STRANDCUE_SUPABASE_URL = 'http://127.0.0.1:54321'
 $env:STRANDCUE_SUPABASE_PUBLISHABLE_KEY = '<local public key>'
 $env:STRANDCUE_SUPABASE_SECRET_KEY = '<local secret/service-role key>'
+$env:STRANDCUE_PG_DSN = '<local DB URL>'
 npm test -- tests/database/supabase-api.test.ts
-Remove-Item Env:STRANDCUE_SUPABASE_API_TEST, Env:STRANDCUE_SUPABASE_URL, Env:STRANDCUE_SUPABASE_PUBLISHABLE_KEY, Env:STRANDCUE_SUPABASE_SECRET_KEY
+Remove-Item Env:STRANDCUE_SUPABASE_API_TEST, Env:STRANDCUE_SUPABASE_URL, Env:STRANDCUE_SUPABASE_PUBLISHABLE_KEY, Env:STRANDCUE_SUPABASE_SECRET_KEY, Env:STRANDCUE_PG_DSN
 ```
 
 The secret is exclusively for this Node test process; never place it in the mobile `.env`, commit it, or paste it into evidence. Inspect test output and skipped counts; a successful default suite does not establish live API isolation.

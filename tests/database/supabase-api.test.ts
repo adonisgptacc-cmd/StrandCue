@@ -9,6 +9,21 @@ const config = readLocalSupabaseTestConfig(process.env);
 const enabled = config !== null;
 const describeLocal = enabled ? describe : describe.skip;
 
+async function closeCancellationWindow(userId: string) {
+  const dsn = process.env.STRANDCUE_PG_DSN;
+  if (!dsn || !['127.0.0.1', 'localhost'].includes(new URL(dsn).hostname)) {
+    throw new Error('STRANDCUE_PG_DSN must name the local disposable database');
+  }
+  const { Client } = await import('pg');
+  const database = new Client({ connectionString: dsn });
+  await database.connect();
+  try {
+    const aged = await database.query(
+      "update public.deletion_tombstones set deleted_at = now() - interval '31 days' where user_id = $1 returning user_id", [userId]);
+    expect(aged.rows).toHaveLength(1);
+  } finally { await database.end(); }
+}
+
 describeLocal('local Supabase Auth and PostgREST permissions', () => {
   const url = config?.url ?? '';
   const publishableKey = config?.publishableKey ?? '';
@@ -185,8 +200,10 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     expect((await owner.rpc('get_passport',{p_as_of:'2026-09-01'})).error?.code).toBe('42501');
     // Nothing is claimable until the 30-day cancellation window has passed.
     expect(await processAccountDeletion(admin)).toBe('idle');
-    const aged=await admin.from('deletion_tombstones').update({deleted_at:new Date(Date.now()-31*86_400_000).toISOString()}).eq('user_id',id);
-    expect(aged.error).toBeNull();
+    // The service key may not rewrite a request time, so ageing it needs the database owner.
+    const refused=await admin.from('deletion_tombstones').update({deleted_at:new Date(0).toISOString()}).eq('user_id',id);
+    expect(refused.error?.code).toBe('42501');
+    await closeCancellationWindow(id);
     const workers=await Promise.all([processAccountDeletion(admin),processAccountDeletion(admin)]);
     expect([...workers].sort()).toEqual(['deleted','idle']);
     expect((await admin.auth.admin.getUserById(id)).error).not.toBeNull();
