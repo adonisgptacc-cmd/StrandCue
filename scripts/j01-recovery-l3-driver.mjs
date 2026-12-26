@@ -199,7 +199,7 @@ async function seedOwner(label) {
   if (signed.error || !signed.data.session) throw signed.error ?? new Error('no session');
   const token = signed.data.session.access_token;
   const scoped = proxyClient(token);
-  const completion = await scoped.rpc('complete_account', { p_username: `j01rec_${label}_${suffix}`, p_eligible: true });
+  const completion = await scoped.rpc('complete_account', { p_username: `j01rec_${label}_${suffix}`, p_eligible: true, p_agreed: true });
   if (completion.error) throw completion.error;
   return { ownerId, email, password, token, scoped, direct, suffix };
 }
