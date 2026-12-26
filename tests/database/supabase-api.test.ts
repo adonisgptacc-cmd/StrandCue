@@ -183,6 +183,10 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     }
     expect((await owner.rpc('deletion_request',{p_operation_id:crypto.randomUUID(),p_reason:null})).error).toBeNull();
     expect((await owner.rpc('get_passport',{p_as_of:'2026-09-01'})).error?.code).toBe('42501');
+    // Nothing is claimable until the 30-day cancellation window has passed.
+    expect(await processAccountDeletion(admin)).toBe('idle');
+    const aged=await admin.from('deletion_tombstones').update({deleted_at:new Date(Date.now()-31*86_400_000).toISOString()}).eq('user_id',id);
+    expect(aged.error).toBeNull();
     const workers=await Promise.all([processAccountDeletion(admin),processAccountDeletion(admin)]);
     expect([...workers].sort()).toEqual(['deleted','idle']);
     expect((await admin.auth.admin.getUserById(id)).error).not.toBeNull();

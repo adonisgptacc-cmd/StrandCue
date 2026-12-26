@@ -44,6 +44,9 @@ describe('deletion mobile boundary', () => {
     expect(status).toMatchObject({ accountStatus: 'deleting', tombstoneExists: true });
     expect(status).not.toHaveProperty('email');
     expect(deletionStatusMessage(status)).toContain('blocked');
+    // Thirty days after the request is the earliest the records can go.
+    expect(deletionStatusMessage(status)).toContain('on or after 31 March 2024');
+    expect(deletionStatusMessage({ ...status, deletedAt: null })).toContain('cancel');
   });
 
   it('cancels deletion and reports the restored state', async () => {
