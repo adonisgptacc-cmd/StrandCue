@@ -105,3 +105,23 @@ describe('basic wash sign-off pack (draft)', () => {
     expect(publish(evidence, signedRows()).capabilities).toHaveLength(2);
   });
 });
+
+describe('basic wash records approved by both reviewers', () => {
+  const approved = JSON.parse(
+    readFileSync(PACK.replace('draft-records', 'approved-records'), 'utf8'),
+  ) as typeof pack;
+
+  it('changes only the review fields, and the market of the order source, from what was signed', () => {
+    const unsigned = (record: Record<string, unknown>) => {
+      const { authoredBy, reviewedBy, reviewedAt, status, decision, rationale, market, ...claim } = record;
+      return claim;
+    };
+    expect(approved.evidence.map(unsigned)).toEqual(pack.evidence.map(unsigned));
+    expect(approved.capabilityRows.map(unsigned)).toEqual(pack.capabilityRows.map(unsigned));
+    expect(approved.ruleEvidenceIds).toEqual(pack.ruleEvidenceIds);
+  });
+
+  it('passes the publication gate with the two named people', () => {
+    expect(publish(approved.evidence, approved.capabilityRows).capabilities).toHaveLength(2);
+  });
+});
