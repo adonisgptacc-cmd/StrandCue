@@ -80,7 +80,7 @@ suite('real-Postgres two-session op-id blocking (DB-002 local proof)', () => {
     expect(chain.rows[0].signature).toBeTruthy();
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [ownerId]);
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`pgproof_${ownerId.replaceAll('-', '').slice(0,12)}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`pgproof_${ownerId.replaceAll('-', '').slice(0,12)}`]);
     await admin.query('reset role');
     await admin.query('insert into public.hair_passports(user_id,revision) values($1,0) on conflict(user_id) do nothing', [ownerId]);
   });

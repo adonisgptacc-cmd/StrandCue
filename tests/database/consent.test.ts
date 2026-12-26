@@ -50,7 +50,7 @@ describe('consent records immutable history and RLS', () => {
     const after = await listConsents(db);
     expect(after).toMatchObject({ product_analytics: false });
     const rows = await db.query(`select * from public.consent_records`);
-    expect(rows.rows).toHaveLength(3);
+    expect(rows.rows).toHaveLength(4);
   });
 
   it('records and withdraws weather context consent with latest-wins reads', async () => {
@@ -94,15 +94,18 @@ describe('consent records immutable history and RLS', () => {
   it('protects the required processing purpose while the account is active', async () => {
     await complete(db);
     await expect(setConsent(db, crypto.randomUUID(), 'hair_passport_processing', false)).rejects.toThrow(/required-purpose/i);
-    // Withdrawing it means deleting the account instead; nothing was written.
+    // Withdrawing it means deleting the account instead; only the initial
+    // agreement record remains.
     const rows = await db.query(`select * from public.consent_records`);
-    expect(rows.rows).toEqual([]);
+    expect(rows.rows).toHaveLength(1);
+    expect(rows.rows[0]).toMatchObject({ purpose: 'hair_passport_processing', granted: true });
   });
 
   it('rejects unknown purposes without writing', async () => {
     await complete(db);
     await expect(setConsent(db, crypto.randomUUID(), 'sell_my_data', true)).rejects.toThrow(/unknown-purpose/i);
-    expect((await db.query(`select * from public.consent_records`)).rows).toEqual([]);
+    expect((await db.query(`select * from public.consent_records`)).rows)
+      .toMatchObject([{ purpose: 'hair_passport_processing', granted: true }]);
   });
 
   it('is idempotent on same operation key and payload', async () => {
@@ -118,7 +121,7 @@ describe('consent records immutable history and RLS', () => {
     await setConsent(db, crypto.randomUUID(), 'product_analytics', true);
     await asUser(db, USER_B);
     await complete(db, 'user_b');
-    expect(await listConsents(db)).toEqual({});
+    expect(await listConsents(db)).toEqual({ hair_passport_processing: true });
     await expect(setConsent(db, crypto.randomUUID(), 'product_analytics', true)).resolves.toMatchObject({ granted: true });
   });
 
@@ -128,6 +131,6 @@ describe('consent records immutable history and RLS', () => {
     await db.exec('set session authorization postgres');
     await db.exec(`delete from public.profiles where user_id = '${USER_A}'`);
     // No foreign key cascades the audit trail away.
-    expect((await db.query(`select * from public.consent_records`)).rows).toHaveLength(1);
+    expect((await db.query(`select * from public.consent_records`)).rows).toHaveLength(2);
   });
 });

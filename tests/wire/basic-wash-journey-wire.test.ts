@@ -179,7 +179,7 @@ describeLocal('basic-wash journey through live local Supabase', () => {
 
     const completion = await owner.rpc('complete_account', {
       p_username: `journey_${suffix}`,
-      p_eligible: true,
+      p_eligible: true, p_agreed: true,
     });
     if (completion.error) throw completion.error;
   }, 30_000);

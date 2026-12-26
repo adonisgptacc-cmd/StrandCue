@@ -70,7 +70,7 @@ describeLocal('concurrent retries and writes against real Postgres', () => {
       method: 'POST', headers: { apikey: config!.publishableKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }),
     });
     token = ((await session.json()) as { access_token: string }).access_token;
-    expect((await rpc('complete_account', { p_username: `conc_${suffix}`, p_eligible: true })).status).toBe(200);
+    expect((await rpc('complete_account', { p_username: `conc_${suffix}`, p_eligible: true, p_agreed: true })).status).toBe(200);
   }, 60_000);
 
   afterAll(async () => {

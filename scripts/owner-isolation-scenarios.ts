@@ -679,7 +679,7 @@ const SCENARIOS: Scenario[] = [
       check(!text.includes(`SC-T5 Bravo ${ctx.suffix}`) && !text.includes(`SC-T5 Iron ${ctx.suffix}`), 'the export contains the other owner\'s data');
       noLeak(text, 'the owner export');
       const schema = document.schemaVersions as { export?: unknown } | undefined;
-      check(schema?.export === 8, 'the export schema version is not the expected one');
+      check(schema?.export === 9, 'the export schema version is not the expected one');
     },
   },
   {
@@ -1057,7 +1057,7 @@ export async function runOwnerIsolationScenarios(input: ScenarioInput): Promise<
   const setup = async (): Promise<string | null> => {
     try {
       for (const [who, name] of [['a', `sc_t5_a_${suffix}`], ['b', `sc_t5_b_${suffix}`]] as const) {
-        ok(await call$(context, who, 'complete_account', { p_username: name, p_eligible: true }), `complete_account (${who})`, z.unknown());
+        ok(await call$(context, who, 'complete_account', { p_username: name, p_eligible: true, p_agreed: true }), `complete_account (${who})`, z.unknown());
       }
       if (probe) { await seedOwnerIsolationFixtures(probe); seeded = true; }
       return null;
