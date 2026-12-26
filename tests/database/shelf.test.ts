@@ -642,6 +642,8 @@ describe('the owned-product shelf facts', () => {
     // The account purge takes the recorded facts with it.
     await db.query(`select public.deletion_request($1, $2)`, [crypto.randomUUID(), 'leaving']);
     await db.exec('set session authorization postgres');
+    // Purging waits for the cancellation window.
+    await db.exec("update public.deletion_tombstones set deleted_at = now() - interval '31 days'");
     await db.query(`select public.deletion_purge()`);
     expect((await db.query('select * from public.user_products')).rows).toEqual([]);
     expect((await db.query('select * from public.user_product_revisions')).rows).toEqual([]);

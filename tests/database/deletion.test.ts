@@ -28,6 +28,12 @@ async function deletionRequest(db: PGlite, operationId = crypto.randomUUID(), re
   return (await db.query<{ result: any }>(`select public.deletion_request($1, $2) result`, [operationId, reason])).rows[0].result;
 }
 
+// Purging waits for the cancellation window, so these cases age the request first.
+async function closeCancellationWindow(db: PGlite) {
+  await db.exec('set session authorization postgres');
+  await db.exec("update public.deletion_tombstones set deleted_at = now() - interval '31 days'");
+}
+
 describe('account deletion lifecycle and tombstones', () => {
   let db: PGlite;
   beforeAll(async () => { db = await database(); }, 60_000);
@@ -117,6 +123,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db, crypto.randomUUID(), 'leaving');
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     const purged = await db.query<{ result: any }>(`select public.deletion_purge() result`);
     expect(purged.rows[0].result.purged).toBeGreaterThanOrEqual(1);
     // Personal rows are gone…
@@ -136,6 +143,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     await db.query('select public.deletion_purge()');
     await freshAuth(db, USER_A);
     await expect(complete(db)).rejects.toThrow(/account-deleted/i);
@@ -152,6 +160,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
     const lease=crypto.randomUUID();
+    await closeCancellationWindow(db);
     const claim=(await db.query<{ result: any }>('select public.deletion_worker_claim($1) result',[lease])).rows[0].result;
     expect(claim).toEqual({ userId:USER_A,lease });
     expect((await db.query('select * from public.profiles')).rows).toEqual([]);
@@ -177,6 +186,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
     const lease=crypto.randomUUID();
+    await closeCancellationWindow(db);
     await db.query('select public.deletion_worker_claim($1)',[lease]);
     await db.query('select public.deletion_worker_finish($1,$2,$3)',[USER_A,lease,'auth-delete-failed']);
     expect((await db.query<{result:any}>('select public.deletion_worker_claim($1) result',[crypto.randomUUID()])).rows[0].result).toBeNull();
@@ -188,6 +198,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     await db.query(`select public.deletion_purge()`);
     // Simulate a backup restore resurrecting the profile row.
     await db.exec(`insert into public.profiles(user_id, username, eligible) values ('${USER_A}', 'user_a', true)`);
@@ -203,6 +214,7 @@ describe('account deletion lifecycle and tombstones', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     await db.query(`select public.deletion_purge()`);
     await freshAuth(db, USER_A);
     await expect(db.query(`select public.deletion_cancel() result`)).rejects.toThrow(/account-not-active|profile-not-found|deletion-not-in-progress/i);
@@ -398,6 +410,7 @@ describe('account deletion removes Cue Check owner content', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     await db.query(`select public.deletion_purge()`);
     const after = await cueCounts();
     expect(after).toEqual({
@@ -496,6 +509,7 @@ describe('account deletion removes treatment-programme owner content', () => {
     await freshAuth(db, USER_A);
     await deletionRequest(db);
     await db.exec('set session authorization postgres');
+    await closeCancellationWindow(db);
     await db.query('select public.deletion_purge()');
     const after = await programmeCounts();
     expect(after).toMatchObject({ a_heads: 0, a_events: 0, a_receipts: 0, a_care: 0, b_heads: 1, b_events: 4, b_receipts: 4 });

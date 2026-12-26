@@ -8,6 +8,7 @@ const ownerMocks = vi.hoisted(() => ({
   status: vi.fn(),
   request: vi.fn(),
   cancel: vi.fn(),
+  clearDevice: vi.fn(),
 }));
 
 vi.mock('react-native', () => {
@@ -27,6 +28,8 @@ vi.mock('react-native', () => {
     StyleSheet: { create: (v: unknown) => v },
   };
 });
+
+vi.mock('../../apps/mobile/src/owner-device-data', () => ({ clearOwnerDeviceData: ownerMocks.clearDevice }));
 
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'operation-id' }));
 
@@ -77,6 +80,43 @@ beforeEach(() => {
   vi.clearAllMocks();
   ownerMocks.request.mockResolvedValue({ accountStatus: 'deleting' });
   ownerMocks.cancel.mockResolvedValue({ accountStatus: 'active' });
+  ownerMocks.clearDevice.mockResolvedValue(undefined);
+});
+
+async function confirmDeletion(): Promise<ReactTestRenderer> {
+  ownerMocks.status.mockResolvedValue(statusB);
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(createElement(DeletionScreen, { owner: 'owner-a' })); });
+  await act(async () => {
+    renderer.root.find(node => node.type === 'input' && node.props.accessibilityLabel === 'Deletion confirmation')
+      .props.onChangeText('DELETE MY ACCOUNT');
+  });
+  await act(async () => {
+    renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Delete my account').props.onPress();
+  });
+  return renderer;
+}
+
+describe('device data when deletion is requested', () => {
+  it('clears the account from this device once the server accepts the request', async () => {
+    const renderer = await confirmDeletion();
+    expect(ownerMocks.clearDevice).toHaveBeenCalledWith('owner-a');
+    await act(async () => renderer.unmount());
+  });
+
+  it('keeps device data when the request is refused', async () => {
+    ownerMocks.request.mockRejectedValueOnce(new Error('recent-auth-required'));
+    const renderer = await confirmDeletion();
+    expect(ownerMocks.clearDevice).not.toHaveBeenCalled();
+    await act(async () => renderer.unmount());
+  });
+
+  it('says so when the device could not be cleared', async () => {
+    ownerMocks.clearDevice.mockRejectedValueOnce(new Error('device-cleanup-incomplete'));
+    const renderer = await confirmDeletion();
+    expect(text(renderer)).toContain('could not be cleared from this device');
+    await act(async () => renderer.unmount());
+  });
 });
 
 describe('deletion screen owner switching', () => {

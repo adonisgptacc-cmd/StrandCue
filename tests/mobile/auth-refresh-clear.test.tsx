@@ -73,6 +73,11 @@ vi.mock('../../apps/mobile/src/ui.tsx', () => ({
 vi.mock('../../apps/mobile/src/service-form.ts', () => ({
   transitionServiceDraftOwner: accountMocks.transitionOwner,
 }));
+// What the cleanup removes is covered in owner-device-data.test.tsx; here the
+// spy only records which account auth asks to have cleared.
+vi.mock('../../apps/mobile/src/owner-device-data.ts', () => ({
+  clearOwnerDeviceData: accountMocks.clearReminderOwner,
+}));
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({
   clearReminderOwnerState: accountMocks.clearReminderOwner,
 }));
@@ -185,7 +190,7 @@ describe('refresh failure clears a revoked session (AU-003)', () => {
     expect(observed().loading).toBe(false);
     expect(observed().notice).toMatch(/signed out/i);
     expect(observed().notice).not.toContain(ownerA.id);
-    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function));
+    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function), accountMocks.clearReminderOwner);
     await act(async () => {
       renderer.unmount();
     });
@@ -285,7 +290,7 @@ describe('signed-out and missing-session transitions', () => {
 
     expect(observed().user).toBeNull();
     expect(observed().loading).toBe(false);
-    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function));
+    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function), accountMocks.clearReminderOwner);
     await act(async () => {
       renderer.unmount();
     });
