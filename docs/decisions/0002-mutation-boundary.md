@@ -10,7 +10,7 @@ Hair Passport history must be immutable, owner-scoped, retry-safe, and reconstru
 
 The mobile application can read owner-visible rows and call three public RPCs. It cannot write the underlying tables.
 
-- `complete_account(p_username, p_eligible)` derives the user UUID from `auth.uid()`, verifies the Auth email, normalises and claims a private username, and creates one stable Passport.
+- `complete_account(p_username, p_eligible, p_agreed)` derives the user UUID from `auth.uid()`, verifies the Auth email, requires explicit agreement, normalises and claims a private username, and creates one stable Passport and a versioned required-processing consent record in one transaction. Migration `20261227090000_signup_agreement.sql` removed the two-argument public RPC.
 - `mutate_passport(p_operation_id, p_expected_revision, p_kind, p_effective_date, p_patch, p_corrects_id, p_correction_reason)` locks the owner and Passport, validates the exact payload, enforces optimistic concurrency and correction ownership, appends one revision, rebuilds the current projection, and stores the result under the operation ID.
 - `get_passport(p_as_of)` returns the immutable revisions and a field-level projection for the requested date.
 

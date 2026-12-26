@@ -249,7 +249,7 @@ describeLocal('J-03 treatment-programme wire-level boundary with two synthetic o
     userB = b.client;
 
     for (const [client, username] of [[userA, 'j03_a_' + suffix], [userB, 'j03_b_' + suffix]] as const) {
-      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true });
+      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true, p_agreed: true });
       if (completion.error) throw completion.error;
     }
 

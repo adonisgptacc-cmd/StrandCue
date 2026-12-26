@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, ScrollView, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import type { User } from '@supabase/supabase-js';
 import type { CurrentConditionInput, PassportRevision } from '../../../packages/domain/src/index';
 import { supabase, secureStorage } from './client';
@@ -194,6 +194,12 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   const [usernameSuggestions, setUsernameSuggestions] = useState<string[]>([]);
   const usernameCheckEpoch = useRef(0);
   const [adult, setAdult] = useState(false);
+  const [agreement, setAgreement] = useState({ownerId: user.id, agreed: false});
+  if (agreement.ownerId !== user.id) {
+    setAgreement({ownerId: user.id, agreed: false});
+    setAdult(false);
+  }
+  const agreed = agreement.ownerId === user.id && agreement.agreed;
   const [busy, setBusy] = useState(false);
   const [audit, setAudit] = useState(false);
   const [asOf, setAsOf] = useState('');
@@ -287,6 +293,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   const changeUsernameSuffix = (value: string) => { setUsernameSuffix(value); setUsernameStatus('idle'); setUsernameSuggestions([]); };
   const finishSetup = async () => {
     if (!adult) {setError('You must be 18 or older to use StrandCue.'); return;}
+    if (!agreed) {setError('Read and agree to the Privacy Notice and Terms of Use before creating your profile.'); return;}
     setBusy(true); setError('');
     try {
       const normalized = normalizeUsernameInput(username);
@@ -305,7 +312,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
         setError(`@${normalized} is already taken. Choose an available suggestion or another username.`);
         return;
       }
-      const {error: issue} = await supabase!.rpc('complete_account',{p_username: normalized,p_eligible: adult});
+      const {error: issue} = await supabase!.rpc('complete_account',{p_username: normalized,p_eligible: adult,p_agreed: agreed});
       if(issue) throw issue;
       await refresh();
     }
@@ -343,7 +350,16 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     {usernameStatus === 'available' && <Text style={styles.subtitle}>@{normalizeUsernameInput(username)} is available.</Text>}
     {usernameStatus === 'throttled' && <Text accessibilityRole="alert" style={styles.error}>Too many username checks. Wait a minute, then try again.</Text>}
     {usernameStatus === 'taken' && <View style={styles.notice}><Text accessibilityRole="alert" style={styles.error}>@{normalizeUsernameInput(username)} is already taken.</Text><Text style={styles.body}>Try one of these checked options:</Text><View style={styles.row}>{usernameSuggestions.map(suggestion => <Button key={suggestion} title={`Use @${suggestion}`} secondary onPress={() => changeUsername(suggestion)}/>)}</View></View>}
-    <Button title={adult ? '✓ I am 18 or older' : 'Confirm: I am 18 or older'} secondary onPress={() => setAdult(!adult)}/>{!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<Button title={busy ? 'Saving…' : 'Create my private profile'} disabled={busy || usernameStatus === 'checking'} onPress={() => void finishSetup()}/><Button title="Sign out" secondary disabled={busy} onPress={() => void logout()}/></View></Page>;
+    <Button title={adult ? '✓ I am 18 or older' : 'Confirm: I am 18 or older'} secondary onPress={() => setAdult(!adult)}/>
+    <Text style={styles.body}>Read the Privacy Notice and Terms of Use before making your private record. Processing this record is required while your account exists; you can stop it by deleting your account.</Text>
+    <View style={styles.row}>
+      <Button title="Read privacy notice" secondary onPress={() => { void Linking.openURL('https://strandcue.co.za/privacy').catch(() => setError('The privacy notice could not open. Please try again.')); }} />
+      <Button title="Read terms of use" secondary onPress={() => { void Linking.openURL('https://strandcue.co.za/terms').catch(() => setError('The terms could not open. Please try again.')); }} />
+    </View>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel="I agree to the Privacy Notice and Terms of Use" accessibilityState={{checked: agreed}} onPress={() => setAgreement({ownerId: user.id, agreed: !agreed})} style={styles.pill}>
+      <Text style={styles.body}>{agreed ? '✓ ' : ''}I agree to the Privacy Notice and Terms of Use.</Text>
+    </Pressable>
+    {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<Button title={busy ? 'Saving…' : 'Create my private profile'} disabled={busy || usernameStatus === 'checking' || !adult || !agreed} onPress={() => void finishSetup()}/><Button title="Sign out" secondary disabled={busy} onPress={() => void logout()}/></View></Page>;
   const visible = historical ?? record;
   const selectDestination = (next: DestinationId) => {setDestination(next);setHeatTool(null);setEditing(false);setTarget(undefined);};
   const openHeatCoach = (tool: OwnedHeatItem | null = null, condition: CurrentConditionInput | null = null) => {

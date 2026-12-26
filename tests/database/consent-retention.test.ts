@@ -62,7 +62,8 @@ async function purposes(db: PGlite): Promise<{ purpose: string; recorded_at: str
   await db.exec('set session authorization postgres');
   try {
     return (await db.query<{ purpose: string; recorded_at: string }>(
-      `select purpose, recorded_at::text recorded_at from public.consent_records order by recorded_at`,
+      `select purpose, recorded_at::text recorded_at from public.consent_records
+        where purpose <> 'hair_passport_processing' order by recorded_at`,
     )).rows;
   } finally {
     await asUser(db, USER_A);
@@ -92,6 +93,18 @@ describe('seven-year consent retention enforcement', () => {
     await db.exec('delete from public.consent_records');
   });
   afterAll(async () => { await db?.close(); });
+
+  it('retains the versioned initial agreement after profile deletion', async () => {
+    await db.exec('set session authorization postgres');
+    await db.query('delete from public.profiles where user_id=$1::uuid', [USER_A]);
+    const result = await db.query(
+      `select purpose, privacy_notice_version, terms_version from public.consent_records
+        where user_id=$1::uuid`, [USER_A]);
+    expect(result.rows).toEqual([{
+      purpose: 'hair_passport_processing', privacy_notice_version: '2026-12-26',
+      terms_version: '2026-10-08',
+    }]);
+  });
 
   it('purges only rows strictly older than seven years (before/at/after boundary)', async () => {
     // Deleted owner isolates pure boundary semantics from latest-state cover.
@@ -124,7 +137,8 @@ describe('seven-year consent retention enforcement', () => {
     await seedConsent(db, USER_A, 'marketing_email', false, new Date().toISOString());
     expect(await cleanup(db, asOf)).toBe(1);
     await db.exec('set session authorization postgres');
-    const all = (await db.query<{ granted: boolean }>(`select granted from public.consent_records`)).rows;
+    const all = (await db.query<{ granted: boolean }>(`select granted from public.consent_records
+      where purpose <> 'hair_passport_processing'`)).rows;
     await asUser(db, USER_A);
     expect(all).toEqual([{ granted: false }]);
   });
@@ -221,13 +235,16 @@ describe('seven-year consent retention enforcement', () => {
       `select public.export_download($1) result`, [receipt.jobId],
     )).rows[0].result;
     const records = download.document.consentRecords;
-    expect(records).toHaveLength(1);
-    expect(records[0]).toMatchObject({ purpose: 'marketing_email', granted: false });
-    expect(download.document.schemaVersions).toMatchObject({ consentRecords: 1 });
+    expect(records).toHaveLength(2);
+    expect(records[0]).toMatchObject({ purpose: 'hair_passport_processing', granted: true,
+      privacy_notice_version: '2026-12-26', terms_version: '2026-10-08' });
+    expect(records[1]).toMatchObject({ purpose: 'marketing_email', granted: false });
+    expect(download.document.schemaVersions).toMatchObject({ consentRecords: 2 });
     const columns = (await db.query<{ column_name: string }>(
       `select column_name from information_schema.columns
        where table_schema = 'public' and table_name = 'consent_records' order by ordinal_position`,
     )).rows.map((row) => row.column_name);
-    expect(columns).toEqual(['id', 'user_id', 'purpose', 'granted', 'recorded_at']);
+    expect(columns).toEqual(['id', 'user_id', 'purpose', 'granted', 'recorded_at',
+      'privacy_notice_version', 'terms_version']);
   });
 });

@@ -213,7 +213,7 @@ describe('PostgreSQL ownership and immutable Passport transactions', () => {
     await db.query("select set_config('request.jwt.claim.sub','',false)");
     await db.query("select set_config('request.jwt.claims','{}',false)");
     for (const query of [
-      "select strandcue_private.complete_account('user_a',true)",
+      "select strandcue_private.complete_account_with_agreement('user_a',true,true)",
       'select strandcue_private.get_passport(current_date)',
       "select strandcue_private.mutate_passport(gen_random_uuid(),0,'baseline','{}','{}',null,null)",
     ]) await expect(db.query(query)).rejects.toThrow(/authentication-required/);

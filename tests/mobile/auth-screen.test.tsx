@@ -8,6 +8,7 @@ const screenMocks = vi.hoisted(() => ({
   signUp: vi.fn(),
   signIn: vi.fn(),
   resetPassword: vi.fn(),
+  openURL: vi.fn(),
   storageSet: vi.fn(),
 }));
 
@@ -35,6 +36,7 @@ vi.mock('react-native', () => {
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => undefined }),
   getInitialURL: async () => null,
+  openURL: screenMocks.openURL,
 }));
 
 vi.mock('../../apps/mobile/src/client.ts', () => ({
@@ -103,9 +105,30 @@ beforeEach(() => {
   screenMocks.signIn.mockResolvedValue({ error: null });
   screenMocks.resetPassword.mockResolvedValue({ error: null });
   screenMocks.storageSet.mockResolvedValue(undefined);
+  screenMocks.openURL.mockResolvedValue(undefined);
 });
 
 describe('AuthScreen', () => {
+  it('links the policies and requires an unchecked agreement before sign-up', async () => {
+    const renderer = await renderScreen();
+    const createButton = renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Create account');
+    expect(createButton.props.disabled).toBe(true);
+    const agreement = renderer.root.find(node => node.type === 'button' && node.props.accessibilityRole === 'checkbox');
+    expect(agreement.props.accessibilityState.checked).toBe(false);
+    await pressButton(renderer, 'Read privacy notice');
+    await pressButton(renderer, 'Read terms of use');
+    expect(screenMocks.openURL).toHaveBeenNthCalledWith(1, 'https://strandcue.co.za/privacy');
+    expect(screenMocks.openURL).toHaveBeenNthCalledWith(2, 'https://strandcue.co.za/terms');
+    typeField(renderer, 'Email', 'user@example.test');
+    typeField(renderer, 'Password', 'a-long-enough-password-1');
+    await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'Create account');
+    expect(screenMocks.signUp).not.toHaveBeenCalled();
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
+    expect(renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Create account').props.disabled).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('rejects an invalid email before contacting the provider', async () => {
     const renderer = await renderScreen();
     typeField(renderer, 'Email', 'not-an-email');
@@ -134,6 +157,7 @@ describe('AuthScreen', () => {
     typeField(renderer, 'Email', 'user@example.test');
     typeField(renderer, 'Password', 'a-long-enough-password-1');
     await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
     await pressButton(renderer, 'Create account');
     expect(screenMocks.signUp).toHaveBeenCalledWith({
       email: 'user@example.test',
@@ -152,6 +176,7 @@ describe('AuthScreen', () => {
     typeField(renderer, 'Email', 'user@example.test');
     typeField(renderer, 'Password', 'a-long-enough-password-1');
     await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
     await pressButton(renderer, 'Create account');
     const text = renderedText(renderer);
     expect(text).toContain('could not complete');
