@@ -20,9 +20,11 @@ import {
   GENERATE_LABEL,
   GENERATING_LABEL,
   LOADING_LABEL,
-  READY_TITLE,
   REVIEW_CHECK_IN_LABEL,
   RETRY_FAILED_MESSAGE,
+  EXECUTION_CONTENT_WITHDRAWN_BEFORE_START,
+  PLAN_WITHDRAWN_TITLE,
+  ROUTINE_HEADLINES,
   RESOLVER_CONTENT_HEADING,
   RESOLVER_FAILED_HEADING,
   RESOLVER_HEADING,
@@ -31,10 +33,11 @@ import {
   START_OVER_LABEL,
   statusTitle,
 } from './guidance/guidance-copy';
-import { buildProtocolPreview, type ProtocolPreviewModel } from './guidance/protocol-preview-model';
+import { buildProtocolPreview, planItemNames, type ProtocolPreviewModel } from './guidance/protocol-preview-model';
 import { CURRENT_REVIEWED_BUNDLE } from './guidance/reviewed-bundle';
 import { CHECKED_IN_EVIDENCE_REGISTRY } from './guidance/evidence-registry';
 import { ProtocolPreview } from './ProtocolPreview';
+import { useContentWithdrawn } from './guidance/use-content-withdrawn';
 import { useHeatAssessmentPreview } from './guidance/use-heat-assessment-preview';
 import {
   clearCheckInDraft,
@@ -51,6 +54,7 @@ import { recordRecommendationRun } from './guidance/recommendation-run-api';
 import { hasMatchingTrustedReceipt, requestTodayGuidance } from './guidance/today-guidance-server-api';
 import { useTodayRestore } from './guidance/today-restore';
 import { GuidanceGapResolver } from './GuidanceGapResolver';
+import { TodayVerificationCard } from './TodayVerificationCard';
 import { TodayCheckIn } from './TodayCheckIn';
 import { ProtocolExecution, type TerminalAbandonReceipt } from './ProtocolExecution';
 import type { GuidanceRoute } from './navigation';
@@ -184,6 +188,8 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   // generates, records, or starts anything: a validated restore only exposes
   // the STORED decision as context for the execution surface below.
   const restore = useTodayRestore(ownerId);
+  // Reported by the execution surface once the server confirms a change.
+  const [routineStatus, setRoutineStatus] = useState<keyof typeof ROUTINE_HEADLINES | null>(null);
   const requestEpoch = useRef(0);
   const ownerToken = useRef(0);
   const inflight = useRef(false);
@@ -206,6 +212,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   if (previousOwner !== ownerId) {
     setPreviousOwner(ownerId);
     setStartRequested(false);
+    setRoutineStatus(null);
     clearCheckInDraft(previousOwner);
     dispatch({ type: 'owner_changed', ownerId });
   }
@@ -284,6 +291,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     setSaveFailed(false);
     setRetryFailed(false);
     setStartRequested(false);
+    setRoutineStatus(null);
     try {
       const result = await requestTodayGuidance({
         goalId: GOAL_ID,
@@ -368,6 +376,12 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     ? restore.decision
     : result?.status === 'ready' ? result.decision : null;
   const heatReview = useHeatAssessmentPreview(ownerId, heatDecisionForPreview);
+  // A withdrawn plan's instructions are not shown again. Asked when the plan
+  // appears; an open routine reports a later withdrawal.
+  const [reportedWithdrawnRunId, setReportedWithdrawnRunId] = useState<string | null>(null);
+  const previewRunId = heatDecisionForPreview?.requestId ?? null;
+  const askedWithdrawn = useContentWithdrawn(ownerId, previewRunId, heatDecisionForPreview);
+  const previewWithdrawn = previewRunId !== null && (askedWithdrawn || reportedWithdrawnRunId === previewRunId);
   /**
    * The fail-closed preview for the current decision, rebuilt only from the
    * stored decision and its exact stored context. The checked-in bundle and
@@ -461,6 +475,20 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     return 'setup';
   }, [result]);
 
+  /**
+   * The optional advisory is shown only for a decision from this request's
+   * own trusted result. Fail-closed statuses never carry it, and a retry keeps
+   * the old result hidden while a new read is in flight. The controller's
+   * live() guard and owner reset already discard stale results before they
+   * reach this point, so no earlier owner's advisory can appear here.
+   */
+  const advisory = useMemo(() => {
+    if (result === null || preflight.phase !== 'result') return null;
+    if (result.status !== 'ready' && result.status !== 'needs_input'
+      && result.status !== 'rule_conflict' && result.status !== 'unsupported') return null;
+    return result.audit ?? null;
+  }, [result, preflight.phase]);
+
   const handleNavigate = useCallback((route: GuidanceRoute) => {
     onNavigate(route);
   }, [onNavigate]);
@@ -536,19 +564,22 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
         <Text
           style={styles.title}
           accessibilityRole="header"
-          accessibilityLabel={READY_TITLE}
+          accessibilityLabel={ROUTINE_HEADLINES[routineStatus ?? restore.execution.status]}
         >
-          {READY_TITLE}
+          {ROUTINE_HEADLINES[routineStatus ?? restore.execution.status]}
         </Text>
-        {restoredPreviewModel !== null && <ProtocolPreview model={restoredPreviewModel} />}
+        {restoredPreviewModel !== null && !previewWithdrawn && <ProtocolPreview model={restoredPreviewModel} started />}
         <ProtocolExecution
           key={ownerId}
           ownerId={ownerId}
           decision={restore.decision}
+          itemNames={planItemNames(restore.run?.input)}
           initialExecution={restore.execution}
           initialRevision={restore.revision ?? undefined}
           onTerminalAbandoned={handleTerminalAbandoned}
           onOpenCueCheck={onCueCheck}
+          onStatusChange={setRoutineStatus}
+          onContentWithdrawn={setReportedWithdrawnRunId}
         />
       </>
     )}
@@ -613,11 +644,13 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           ref={resultRef}
           style={styles.title}
           accessibilityRole={items.length > 0 ? 'text' : 'header'}
-          accessibilityLabel={statusTitle(result)}
+          accessibilityLabel={startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : previewWithdrawn ? PLAN_WITHDRAWN_TITLE : statusTitle(result)}
         >
-          {statusTitle(result)}
+          {startRequested && routineStatus !== null ? ROUTINE_HEADLINES[routineStatus] : previewWithdrawn ? PLAN_WITHDRAWN_TITLE : statusTitle(result)}
         </Text>
         <CheckInSummary draft={preflight.checkIn} />
+
+        {advisory !== null && <TodayVerificationCard audit={advisory} />}
 
         {result.status === 'source_error' && (
           <Text style={styles.body}>{result.detail}</Text>
@@ -637,7 +670,10 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           />
         )}
 
-        {result.status === 'ready' && previewModel !== null && !startRequested && (
+        {result.status === 'ready' && previewWithdrawn && !startRequested && (
+          <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN_BEFORE_START}</Text>
+        )}
+        {result.status === 'ready' && previewModel !== null && !previewWithdrawn && !startRequested && (
           <ProtocolPreview
             model={previewModel}
             onStart={hasMatchingTrustedReceipt(result) ? () => setStartRequested(true) : undefined}
@@ -649,7 +685,11 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             key={`${ownerId}:${result.receipt.id}`}
             ownerId={ownerId}
             decision={result.decision}
+            itemNames={planItemNames(result.input)}
+            startOnOpen
             onOpenCueCheck={onCueCheck}
+            onStatusChange={setRoutineStatus}
+            onContentWithdrawn={setReportedWithdrawnRunId}
           />
         )}
         {result.status === 'ready' && !hasMatchingTrustedReceipt(result) && (
@@ -688,6 +728,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           secondary
           onPress={() => {
             setStartRequested(false);
+            setRoutineStatus(null);
             dispatch({ type: 'reset' });
           }}
         />

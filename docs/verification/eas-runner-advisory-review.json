@@ -1,9 +1,9 @@
 {
   "tree": "tools/eas-runner/package.json",
-  "lockSha256": "546c8fb284172f47ae7bb3955272e33ddb1e092d591ccbd085da78e91cec6f8f",
-  "reviewedOn": "2026-11-20",
-  "recheckOn": "2026-11-23",
-  "expiresOn": "2026-11-27",
+  "lockSha256": "36515dd5b36448571efff4cb59fb42b1410ffd498bc83ee13da2e5acae29e430",
+  "reviewedOn": "2026-12-22",
+  "recheckOn": "2026-12-27",
+  "expiresOn": "2027-01-03",
   "owner": "StrandCue maintainer",
   "audit": {
     "auditReportVersion": 2,
@@ -40,12 +40,15 @@
         "effects": [
           "@expo/prebuild-config"
         ],
-        "range": "9.1.0-canary-20240628-1ba8152 - 57.0.10 || 58.0.0-canary-20260806-8c2d007 - 58.0.10",
+        "range": "9.1.0-canary-20240628-1ba8152 - 12.0.11-canary-20251127-587bc53",
         "nodes": [
-          "node_modules/@expo/config",
           "node_modules/@expo/prebuild-config/node_modules/@expo/config"
         ],
-        "fixAvailable": true
+        "fixAvailable": {
+          "name": "eas-cli",
+          "version": "13.4.2",
+          "isSemVerMajor": true
+        }
       },
       "@expo/config-plugins": {
         "name": "@expo/config-plugins",
@@ -60,7 +63,7 @@
           "@expo/prebuild-config",
           "eas-cli"
         ],
-        "range": "<=57.0.11 || 58.0.0-canary-20260806-8c2d007 - 58.0.11",
+        "range": "<=54.0.5 || 54.1.0-canary-20250930-9dc59d3 - 55.0.11 || 56.0.0-canary-20260212-4f61309 - 56.0.16 || 57.0.0-canary-20260526-13e89ca - 57.0.10 || 58.0.0-canary-20260806-8c2d007 - 58.0.9",
         "nodes": [
           "node_modules/@expo/config-plugins",
           "node_modules/@expo/prebuild-config/node_modules/@expo/config-plugins"
@@ -79,12 +82,18 @@
           "@expo/config",
           "@expo/config-plugins"
         ],
-        "effects": [],
-        "range": "7.0.9-canary-20240719-83ee47b - 7.0.9-canary-20240814-ce0f7d5 || 7.1.0-canary-20240904-69100c1 - 57.0.19 || 58.0.0-canary-20260806-8c2d007 - 58.0.18",
+        "effects": [
+          "eas-cli"
+        ],
+        "range": "7.0.9-canary-20240719-83ee47b - 7.0.9-canary-20240814-ce0f7d5 || 7.1.0-canary-20240904-69100c1 - 10.0.8 || 54.0.2-canary-20250912-b5ce2a8 || 54.0.4-canary-20250919-7a31b96 - 54.0.4-canary-20250930-9dc59d3 || 54.0.5-canary-20251003-7b9d7ff - 54.0.5-canary-20251009-9919e08 || 54.0.6-canary-20251013-623c5a6 - 54.0.6-canary-20251015-a6a1272 || 54.0.7-canary-20251023-4c86f95 - 54.0.7-canary-20251127-587bc53",
         "nodes": [
           "node_modules/@expo/prebuild-config"
         ],
-        "fixAvailable": true
+        "fixAvailable": {
+          "name": "eas-cli",
+          "version": "13.4.2",
+          "isSemVerMajor": true
+        }
       },
       "@expo/rudder-sdk-node": {
         "name": "@expo/rudder-sdk-node",
@@ -135,12 +144,18 @@
         "via": [
           "@oclif/core"
         ],
-        "effects": [],
+        "effects": [
+          "eas-cli"
+        ],
         "range": "3.0.13 - 3.3.0",
         "nodes": [
           "node_modules/@oclif/plugin-autocomplete"
         ],
-        "fixAvailable": true
+        "fixAvailable": {
+          "name": "eas-cli",
+          "version": "13.4.2",
+          "isSemVerMajor": true
+        }
       },
       "diff": {
         "name": "diff",
@@ -183,7 +198,6 @@
         "severity": "moderate",
         "isDirect": true,
         "via": [
-          "@expo/config",
           "@expo/config-plugins",
           "@expo/prebuild-config",
           "@expo/rudder-sdk-node",
@@ -193,7 +207,7 @@
           "ts-deepmerge"
         ],
         "effects": [],
-        "range": ">=0.24.0",
+        "range": ">=0.1.0-alpha.10",
         "nodes": [
           "node_modules/eas-cli"
         ],
@@ -209,7 +223,7 @@
         "isDirect": false,
         "via": [
           {
-            "source": 1244013,
+            "source": 1250742,
             "name": "glob",
             "dependency": "glob",
             "title": "Glob: AbortSignal cancellation bypass allows post-timeout filesystem traversal",
@@ -222,7 +236,25 @@
               "score": 0,
               "vectorString": null
             },
-            "range": ">=9.0.0 <=14.0.1"
+            "range": ">=9.0.0 <13.0.7"
+          },
+          {
+            "source": 1250818,
+            "name": "glob",
+            "dependency": "glob",
+            "title": "Glob : `ignore` patterns lack the braceExpandMax limit applied to `pattern`",
+            "url": "https://github.com/advisories/GHSA-qxr8-q827-836c",
+            "severity": "moderate",
+            "cwe": [
+              "CWE-400",
+              "CWE-405",
+              "CWE-770"
+            ],
+            "cvss": {
+              "score": 0,
+              "vectorString": null
+            },
+            "range": ">=13.0.5 <=14.0.5"
           },
           "minimatch"
         ],
@@ -231,7 +263,7 @@
           "@expo/config-plugins",
           "sucrase"
         ],
-        "range": "9.0.0 - 14.0.1",
+        "range": "9.0.0 - 14.0.5",
         "nodes": [
           "node_modules/@expo/prebuild-config/node_modules/glob",
           "node_modules/glob",
@@ -263,13 +295,29 @@
               "vectorString": null
             },
             "range": ">=7.0.0 <11.0.1"
+          },
+          {
+            "source": 1251034,
+            "name": "minimatch",
+            "dependency": "minimatch",
+            "title": "minimatch: minimatch.escape() output matches more or less than the literal input",
+            "url": "https://github.com/advisories/GHSA-c859-jr93-m5j4",
+            "severity": "moderate",
+            "cwe": [
+              "CWE-116"
+            ],
+            "cvss": {
+              "score": 5.4,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:L/A:N"
+            },
+            "range": ">=7.4.0 <=11.0.7"
           }
         ],
         "effects": [
           "@oclif/core",
           "glob"
         ],
-        "range": "7.0.0 - 11.0.0",
+        "range": "7.0.0 - 11.0.7",
         "nodes": [
           "node_modules/@expo/prebuild-config/node_modules/minimatch",
           "node_modules/@oclif/core/node_modules/minimatch",
@@ -296,7 +344,11 @@
         "nodes": [
           "node_modules/sucrase"
         ],
-        "fixAvailable": true
+        "fixAvailable": {
+          "name": "eas-cli",
+          "version": "13.4.2",
+          "isSemVerMajor": true
+        }
       },
       "ts-deepmerge": {
         "name": "ts-deepmerge",
@@ -404,16 +456,34 @@
         "total": 15
       },
       "dependencies": {
-        "prod": 502,
+        "prod": 494,
         "dev": 0,
         "optional": 19,
-        "peer": 6,
+        "peer": 1,
         "peerOptional": 0,
-        "total": 526
+        "total": 513
       }
     }
   },
   "advisories": [
+    {
+      "advisoryId": "GHSA-3g3m-2fjr-6pw4",
+      "package": "glob",
+      "severity": "moderate",
+      "versions": [
+        "node_modules/@expo/prebuild-config/node_modules/glob@10.5.0",
+        "node_modules/sucrase/node_modules/glob@10.5.0"
+      ],
+      "paths": [
+        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > @expo/config@11.0.13 > glob@10.5.0",
+        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > @expo/config@11.0.13 > sucrase@3.35.0 > glob@10.5.0"
+      ],
+      "reachability": "Traversal may continue after cancellation and consume resources. The two inspected Expo Config call sites use fixed Gradle and Xcode project patterns. Broader exposure depends on runner callers and traversal inputs.",
+      "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
+      "upstream": "Patched in glob 13.0.7 for the installed range >=9.0.0 <13.0.7 (glob 14.0.2 patches only the 14.0.0-14.0.1 range; no installed copy sits there). Verified against the live advisory on 2026-12-04.",
+      "compatibility": "The parent ranges ^10.4.2 (@expo/prebuild-config) and ^10.3.10 (sucrase) exclude glob 13.0.7. glob@13.0.7 (the copy under @expo/config@55.0.10) is the patched release for this advisory's range and is not affected.",
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Reviewed 2026-12-03 against the then-current lock and advisory set; re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding, and a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings). The 2026-12-03 probe of an EAS CLI upgrade (27.11.0) retained the same advisory identities except uuid; no new EAS upgrade probe was run on 2026-12-04. Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
+    },
     {
       "advisoryId": "GHSA-73rr-hh4g-fpgx",
       "package": "diff",
@@ -428,27 +498,45 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in diff 8.0.3.",
       "compatibility": "EAS pins diff 7.0.0; the patched 8.x major needs upstream API validation.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Reviewed 2026-12-03 against the then-current lock and advisory set; re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding, and a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings). The 2026-12-03 probe of an EAS CLI upgrade (27.11.0) retained the same advisory identities except uuid; no new EAS upgrade probe was run on 2026-12-04. Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
     },
     {
-      "advisoryId": "GHSA-3g3m-2fjr-6pw4",
-      "package": "glob",
+      "advisoryId": "GHSA-87mf-gv2c-c62c",
+      "package": "ts-deepmerge",
       "severity": "moderate",
       "versions": [
-        "node_modules/@expo/prebuild-config/node_modules/glob@10.5.0",
-        "node_modules/glob@13.0.7",
-        "node_modules/sucrase/node_modules/glob@10.5.0"
+        "node_modules/ts-deepmerge@6.2.0"
       ],
       "paths": [
-        "runner > eas-cli@27.10.0 > @expo/config@55.0.10 > glob@13.0.7",
-        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > @expo/config@11.0.13 > glob@10.5.0",
-        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > @expo/config@11.0.13 > sucrase@3.35.0 > glob@10.5.0"
+        "runner > eas-cli@27.10.0 > ts-deepmerge@6.2.0"
       ],
-      "reachability": "Traversal may continue after cancellation and consume resources. The two inspected Expo Config call sites use fixed Gradle and Xcode project patterns. Broader exposure depends on runner callers and traversal inputs.",
+      "reachability": "Hostile merge input could cause denial of service. The inspected import is in the project:new helper, outside the signed Android build workflow's normal entry point.",
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
-      "upstream": "Patched in glob 14.0.2.",
-      "compatibility": "The parent ranges ^13.0.0, ^10.4.2, and ^10.3.10 exclude the patched release.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "upstream": "Patched in ts-deepmerge 8.0.0.",
+      "compatibility": "EAS pins 6.2.0; 8.x is a major API change requiring upstream validation.",
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Reviewed 2026-12-03 against the then-current lock and advisory set; re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding, and a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings). The 2026-12-03 probe of an EAS CLI upgrade (27.11.0) retained the same advisory identities except uuid; no new EAS upgrade probe was run on 2026-12-04. Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
+    },
+    {
+      "advisoryId": "GHSA-c859-jr93-m5j4",
+      "package": "minimatch",
+      "severity": "moderate",
+      "versions": [
+        "node_modules/@expo/prebuild-config/node_modules/minimatch@9.0.9",
+        "node_modules/@oclif/core/node_modules/minimatch@10.2.6",
+        "node_modules/glob/node_modules/minimatch@10.2.6",
+        "node_modules/sucrase/node_modules/minimatch@9.0.9"
+      ],
+      "paths": [
+        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > @expo/config@11.0.13 > glob@10.5.0 > minimatch@9.0.9",
+        "runner > eas-cli@27.10.0 > @oclif/core@4.14.0 > minimatch@10.2.6",
+        "runner > eas-cli@27.10.0 > @expo/config@55.0.10 > glob@13.0.7 > minimatch@10.2.6",
+        "runner > eas-cli@27.10.0 > @expo/prebuild-config@9.0.12 > sucrase@3.35.0 > glob@10.5.0 > minimatch@9.0.9"
+      ],
+      "reachability": "The minimatch advisory GHSA-c859-jr93-m5j4 (minimatch.escape() output matches more or less than literal input, CWE-116, CVSS 5.4) affects nested minimatch 9.0.9/10.2.6 used by Expo fingerprinting, @oclif/core, glob, and sucrase. The inspected call sites use fixed patterns, but the inspected callers are not assumed to cover every CLI/plugin path, so reachability is uncertain rather than excluded.",
+      "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
+      "upstream": "Patched in minimatch 11.0.8 (first patched version for range >=7.4.0 <=11.0.7; 11.0.1 is the g3hv patch and does not clear c859).",
+      "compatibility": "Parents request minimatch ^9.0.4 or ^10.2.x; 11.x lies outside those contracts, consistent with the existing review position on pinned minimatch.",
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Advisory identities and reachability notes re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding; a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings; the inspected Expo Config/Config-Plugins call-site notes are carried forward from the 2026-12-03 inspection). Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
     },
     {
       "advisoryId": "GHSA-g3hv-75wg-m249",
@@ -470,23 +558,23 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in minimatch 11.0.1.",
       "compatibility": "Parents request minimatch ^9.0.4 or ^10.2.x; 11.x lies outside those contracts.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Reviewed 2026-12-03 against the then-current lock and advisory set; re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding, and a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings). The 2026-12-03 probe of an EAS CLI upgrade (27.11.0) retained the same advisory identities except uuid; no new EAS upgrade probe was run on 2026-12-04. Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
     },
     {
-      "advisoryId": "GHSA-87mf-gv2c-c62c",
-      "package": "ts-deepmerge",
+      "advisoryId": "GHSA-qxr8-q827-836c",
+      "package": "glob",
       "severity": "moderate",
       "versions": [
-        "node_modules/ts-deepmerge@6.2.0"
+        "node_modules/glob@13.0.7"
       ],
       "paths": [
-        "runner > eas-cli@27.10.0 > ts-deepmerge@6.2.0"
+        "runner > eas-cli@27.10.0 > @expo/config@55.0.10 > glob@13.0.7"
       ],
-      "reachability": "Hostile merge input could cause denial of service. The inspected import is in the project:new helper, outside the signed Android build workflow's normal entry point.",
+      "reachability": "The GHSA-qxr8-q827-836c vector is attacker-supplied `ignore` patterns lacking the braceExpandMax limit applied to `pattern`. Inspected call sites use fixed patterns: @expo/config Config.js globSync('ios/**/*.xcodeproj' / 'android/**/*.gradle') with no ignore option, and @expo/config-plugins Paths.js globSync calls with a fixed ignore list (**/@(Carthage|Pods|vendor|node_modules)/**). eas-cli itself uses fast-glob plus the separate ignore package rather than glob's ignore option. However, the inspected callers are not assumed to cover every CLI/plugin path, so reachability is treated as uncertain rather than excluded.",
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
-      "upstream": "Patched in ts-deepmerge 8.0.0.",
-      "compatibility": "EAS pins 6.2.0; 8.x is a major API change requiring upstream validation.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "upstream": "Patched in glob 14.0.6+ (braceExpandMax limit applied to ignore patterns); no patched 13.x release exists.",
+      "compatibility": "Parent ranges ^13.0.0 (@expo/config, @expo/config-plugins) exclude the patched 14.x release. glob 13.0.7 is the latest 13.x and remains vulnerable; forcing 14.x would break the parent semver contracts without compatibility proof.",
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Advisory identities and reachability notes re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding; a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings; the inspected Expo Config/Config-Plugins call-site notes are carried forward from the 2026-12-03 inspection). Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
     },
     {
       "advisoryId": "GHSA-w5hq-g745-h8pq",
@@ -506,7 +594,7 @@
       "exposure": "Isolated EAS CI executable only, not bundled into Android or web app runtime. Manual Android build has EXPO_TOKEN and remote credential access; a CLI compromise could affect that build.",
       "upstream": "Patched in uuid 11.1.1.",
       "compatibility": "xcode and Expo tooling require 7.x/8.x; 11.x lies outside their contracts.",
-      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-11-23 before the 2026-11-27 expiry."
+      "controls": "Manual workflow_dispatch with fixed Android profile allowlist, android-release environment, trusted repository configuration, npm ci --ignore-scripts, and 60-minute job timeout. Avoid untrusted build configs and glob/patch inputs; exact lock and full audit graph are bound to this review. Recheck upstream on 2026-12-27 before the 2027-01-03 expiry. Reviewed 2026-12-03 against the then-current lock and advisory set; re-verified 2026-12-04 against the exact current lock (lockSha256 matches this file's binding, and a live npm audit of an isolated npm ci --ignore-scripts install of the pinned eas-cli 27.10.0 reports the same 7 advisory identities and 15 findings). The 2026-12-03 probe of an EAS CLI upgrade (27.11.0) retained the same advisory identities except uuid; no new EAS upgrade probe was run on 2026-12-04. Refreshed 2026-12-11 against the regenerated lock (cross-spawn 7.1.1 override for GHSA-w3gc-668g-rf8f): the live npm audit bound to this file adds GHSA-c6wh-w8c3-cv3g to the previously reviewed set; every other advisory identity is unchanged from the 2026-12-03/04 review. Refreshed 2026-12-20 against the semver-patched lock (GHSA-rfgr-cjwv-66j6 cleared via overrides semver@^6.0.0 -> 6.3.2 and semver@^7.0.0 -> 7.8.6; the eas-cli and @expo/eas-json exact pins now resolve to the hoisted 7.8.6): the live npm audit bound to this review reports the same 8 advisory identities, and the glob, minimatch, uuid, ts-deepmerge and diff nodes and paths are unchanged from the 2026-12-11 lock. Refreshed 2026-12-22 against the plist 5.2.2 override lock (clears GHSA-rwwr-mcmf-whxp). GHSA-c6wh-w8c3-cv3g left the set because its upstream range was narrowed on 2026-12-21 to glob >=14.0.0 <14.0.6, which this tree does not install."
     }
   ]
 }

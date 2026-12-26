@@ -3,9 +3,10 @@ import { AppState, Text, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import type { User } from '@supabase/supabase-js';
 import { RECOVERY_ACTIVE_KEY, RECOVERY_KEY, secureStorage, supabase } from './client';
-import { authNeedsLoading, isApprovedAuthCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
+import { authNeedsLoading, isApprovedAuthCallback, isRefusedRecoveryCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import { transitionServiceDraftOwner } from './service-form';
+import { clearOwnerDeviceData } from './owner-device-data';
 import { clearReminderOwnerState } from './reminder-owner-lifecycle';
 import { Button, Field, Page, styles } from './ui';
 
@@ -16,7 +17,11 @@ export const sessionRevokedNotice = 'Your session is no longer valid. This devic
 // Transient failures are retained only up to maxOfflineRefreshAttempts; past
 // that the device signs out rather than presenting a stale account forever.
 export const sessionUnverifiableNotice = 'Your session could not be verified after several attempts. This device has been signed out.';
-const reminderCleanupNotice = 'Saved reminders could not be cleared from this device. Please try signing out again before sharing it.';
+const refreshDeferredNotice = 'Your session could not be refreshed yet. Your open record is unchanged.';
+const sessionCheckFailedNotice = 'Your session could not be verified. Check your connection and try again.';
+/** Wait before the nth automatic session check after an offline start. */
+export const reconnectDelayMs = (attempt: number) => Math.min(3_000 * 2 ** (attempt - 1), 15_000);
+const deviceCleanupNotice = 'Saved drafts and reminders could not be cleared from this device. Please try signing out again before sharing it.';
 const authCallbackUrl = 'https://strandcue.adonisgptacc.workers.dev/auth/callback';
 
 type RecoveryAuth = {
@@ -51,6 +56,9 @@ export async function completeRecoveryCallback(options: {
   auth: RecoveryAuth;
   removeRecoveryMarker: () => Promise<void>;
 }): Promise<RecoveryOutcome> {
+  // Tapping an old, refused email must not cancel a newer request that is still
+  // waiting on this device.
+  if (options.pending && isRefusedRecoveryCallback(options.url)) return {status: 'failed', reason: 'expired'};
   const callback = parseRecoveryCallback(options.url, options.pending);
   if (!callback) {
     await options.removeRecoveryMarker();
@@ -71,6 +79,12 @@ export function useAccount() {
   const [loading, setLoading] = useState(!!supabase);
   const [recovery, setRecovery] = useState(false);
   const [notice, setNotice] = useState('');
+  // A stored session that could not be checked yet: nothing is shown from it,
+  // and it is kept until the server accepts or rejects it.
+  const [unverified, setUnverified] = useState(false);
+  const retryRef = useRef<() => void>(() => undefined);
+  const chooseSignInRef = useRef<() => void>(() => undefined);
+  const resumeRef = useRef<() => void>(() => undefined);
   const verifiedUser = useRef<User | null>(null);
   const recoveryRef = useRef(false);
   const offlineFailures = useRef(0);
@@ -80,8 +94,19 @@ export function useAccount() {
     let mounted = true;
     let epoch = 0;
     let initialLinkChecked = false;
+    let reconnecting = false;
+    let reconnectAttempt = 0;
+    let signInChosen = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    const stopReconnecting = () => {
+      clearTimeout(reconnectTimer);
+      reconnecting = false;
+      reconnectAttempt = 0;
+      if (mounted) setUnverified(false);
+    };
     const clearAccountState = (message: string, request: number) => {
       const departingOwner = verifiedUser.current?.id;
+      stopReconnecting();
       offlineFailures.current = 0;
       verifiedUser.current = null;
       setUser(null);
@@ -95,20 +120,22 @@ export function useAccount() {
       client.auth.stopAutoRefresh();
       void client.auth.signOut({scope: 'local'}).catch(() => undefined);
       if (departingOwner) {
-        void clearReminderOwnerState(departingOwner).catch(() => {
-          if (mounted && request === epoch) setNotice(reminderCleanupNotice);
+        void clearOwnerDeviceData(departingOwner).catch(() => {
+          if (mounted && request === epoch) setNotice(deviceCleanupNotice);
         });
       }
       // The temporary check-in and the resolver state belong to the account
       // that is going away. They live in memory only, and they go with it.
       clearAllCheckInDrafts();
-      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch).catch(() => {
+      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
         if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
       });
     };
-    const refresh = (hideExisting = false) => {
+    const refresh = (hideExisting = false, quiet = false) => {
+      clearTimeout(reconnectTimer);
       const request = ++epoch;
-      setLoading(hideExisting || authNeedsLoading(!!verifiedUser.current));
+      // A background reconnect leaves the reconnect screen where it is.
+      if (!quiet) setLoading(hideExisting || authNeedsLoading(!!verifiedUser.current));
       const isCurrent = () => mounted && request === epoch;
       void client.auth.getUser()
         .then(result => {
@@ -117,29 +144,33 @@ export function useAccount() {
             clearAccountState(sessionRevokedNotice, request);
             return null;
           }
-          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard), isCurrent);
+          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard, clearOwnerDeviceData), isCurrent);
         })
         .then(async outcome => {
         if (outcome && isCurrent()) {
           const departingOwner = verifiedUser.current?.id;
           if (departingOwner && departingOwner !== outcome.user?.id) {
-            try { await clearReminderOwnerState(departingOwner); }
+            try { await clearOwnerDeviceData(departingOwner); }
             catch {
               if (!isCurrent()) return;
-              clearAccountState(reminderCleanupNotice, request);
+              clearAccountState(deviceCleanupNotice, request);
               return;
             }
           }
           if (!isCurrent()) return;
+          stopReconnecting();
           offlineFailures.current = 0;
           verifiedUser.current = outcome.user;
           setUser(outcome.user);
-          setNotice(current => outcome.cleanupFailed ? serviceDraftCleanupNotice : current === serviceDraftCleanupNotice ? '' : current);
+          setNotice(current => outcome.cleanupFailed ? serviceDraftCleanupNotice
+            : [serviceDraftCleanupNotice, refreshDeferredNotice, sessionCheckFailedNotice].includes(current) ? '' : current);
           setLoading(false);
         }
       }).catch(() => {
         if (mounted && request === epoch) {
-          offlineFailures.current += 1;
+          // The bound limits how long a record stays on screen unverified. With
+          // no verified user nothing is shown, so the stored session is kept.
+          if (verifiedUser.current) offlineFailures.current += 1;
           if (offlineFailures.current > maxOfflineRefreshAttempts) {
             clearAccountState(sessionUnverifiableNotice, request);
             return;
@@ -147,34 +178,77 @@ export function useAccount() {
           const retained = resolvedRefreshUser(verifiedUser.current, null, true);
           verifiedUser.current = retained;
           setUser(retained);
-          setNotice(retained ? 'Your session could not be refreshed yet. Your open record is unchanged.' : 'Your session could not be verified. Check your connection and try again.');
+          setNotice(retained ? refreshDeferredNotice : sessionCheckFailedNotice);
           setLoading(false);
+          if (!retained) {
+            reconnecting = true;
+            reconnectAttempt += 1;
+            setUnverified(true);
+            reconnectTimer = setTimeout(reconnect, reconnectDelayMs(reconnectAttempt));
+          }
         }
       });
     };
+    function reconnect() {
+      if (!mounted || !reconnecting) return;
+      // A link is being checked: look again later instead of dropping the retry.
+      if (recoveryRef.current) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(reconnect, reconnectDelayMs(reconnectAttempt));
+        return;
+      }
+      refresh(false, true);
+    }
+    retryRef.current = reconnect;
+    // A finished recovery reports PASSWORD_RECOVERY rather than SIGNED_IN, so
+    // the new session is checked here instead of waiting for an event.
+    resumeRef.current = () => { signInChosen = false; refresh(true); };
+    // The person asked for the sign-in form: the stored session must not replace it.
+    chooseSignInRef.current = () => {
+      signInChosen = true;
+      clearTimeout(reconnectTimer);
+      reconnecting = false;
+      ++epoch;
+    };
+    // True while a recovery link is being exchanged.
+    let processing = false;
     const {data: {subscription}} = client.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_IN') signInChosen = false;
       if (event === 'SIGNED_OUT') {
         const request = ++epoch;
         const departingOwner = verifiedUser.current?.id;
+        stopReconnecting();
+        // A reset screen with no session behind it cannot finish, and while it
+        // counts as open every later sign-in is ignored.
+        if (recoveryRef.current && !processing) {
+          recoveryRef.current = false;
+          signInChosen = false;
+          recoveryCallbackGate.reset();
+          void secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
+          setNotice(sessionRevokedNotice);
+        }
+        // The open sign-in form belongs to the reconnect screen. Leaving that
+        // screen would remount it as sign-up and drop what was typed.
+        if (signInChosen) setUnverified(true);
+        setNotice(current => current === sessionCheckFailedNotice ? sessionRevokedNotice : current);
         offlineFailures.current = 0;
         verifiedUser.current = null; setUser(null); setRecovery(false); setLoading(false);
         // The session ended, so the check-in and the resolver state that
         // belonged to it are cleared with it.
         clearAllCheckInDrafts();
         if (departingOwner) {
-          void clearReminderOwnerState(departingOwner).catch(() => {
-            if (mounted && request === epoch) setNotice(reminderCleanupNotice);
+          void clearOwnerDeviceData(departingOwner).catch(() => {
+            if (mounted && request === epoch) setNotice(deviceCleanupNotice);
           });
         }
-        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch).catch(() => {
+        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
           if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
         });
-      } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current) refresh(event === 'SIGNED_IN'); }, 0);
+      } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current && !signInChosen) refresh(event === 'SIGNED_IN'); }, 0);
     });
     const state = AppState.addEventListener('change', value => {
-      if (value === 'active') client.auth.startAutoRefresh(); else client.auth.stopAutoRefresh();
+      if (value === 'active') { client.auth.startAutoRefresh(); reconnect(); } else client.auth.stopAutoRefresh();
     });
-    let processing = false;
     const callback = async (url: string) => {
       if (processing) return;
       processing = true;
@@ -205,7 +279,7 @@ export function useAccount() {
           recoveryRef.current = false;
           const departingOwner = verifiedUser.current?.id;
           verifiedUser.current = null;
-          if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(reminderCleanupNotice); });
+          if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(deviceCleanupNotice); });
           if (mounted) { setUser(null); setRecovery(false); setLoading(false); setNotice(recoveryFailureMessage(outcome.reason)); }
           return;
         }
@@ -217,7 +291,7 @@ export function useAccount() {
         verifiedUser.current = null;
         await secureStorage.removeItem(RECOVERY_KEY).catch(() => undefined);
         await client.auth.signOut({scope: 'local'}).catch(() => undefined);
-        if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(reminderCleanupNotice); });
+        if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(deviceCleanupNotice); });
         if (mounted) { setUser(null); setRecovery(false); setLoading(false); setNotice(recoveryFailureMessage('failure')); }
       }
       finally { processing = false; }
@@ -229,6 +303,17 @@ export function useAccount() {
         initialLinkChecked = true;
         setRecovery(true);
         setLoading(false);
+        // The session may have ended elsewhere, for example by a sign-out just
+        // before the app closed. A read that fails says nothing about that.
+        try {
+          const stored = await client.auth.getSession();
+          if (!mounted || !recoveryRef.current || stored.error || stored.data.session) return;
+        } catch { return; }
+        recoveryRef.current = false;
+        await secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
+        if (!mounted) return;
+        setRecovery(false);
+        refresh(true);
         return;
       }
       const url = await Linking.getInitialURL();
@@ -240,18 +325,35 @@ export function useAccount() {
       if (mounted) { initialLinkChecked = true; refresh(); }
     });
     const links = Linking.addEventListener('url', ({url}) => { if (isApprovedAuthCallback(url)) void callback(url); });
-    return () => {mounted = false; ++epoch; subscription.unsubscribe(); state.remove(); links.remove();};
+    return () => {mounted = false; ++epoch; clearTimeout(reconnectTimer); subscription.unsubscribe(); state.remove(); links.remove();};
   }, []);
-  return {user, loading, recovery, notice, finishRecovery: () => {
+  return {user, loading, recovery, notice, unverified, retry: () => retryRef.current(), chooseSignIn: () => chooseSignInRef.current(), finishRecovery: () => {
     recoveryCallbackGate.reset();
     recoveryRef.current = false;
     void secureStorage.removeItem(RECOVERY_ACTIVE_KEY);
     setRecovery(false);
+    resumeRef.current();
   }};
 }
 
-export function AuthScreen({notice = ''}: {notice?: string}) {
-  const [mode, setMode] = useState<'signin'|'signup'|'recovery'>('signup');
+/**
+ * Shown when this device holds a session that cannot be checked yet. It paints
+ * no record. The check repeats by itself; signing in instead replaces the
+ * stored session.
+ */
+export function ReconnectScreen({notice, onRetry, onSignIn}: {notice: string; onRetry: () => void; onSignIn: () => void}) {
+  const [signIn, setSignIn] = useState(false);
+  if (signIn) return <AuthScreen notice={notice} initialMode="signin"/>;
+  return <Page><Text style={styles.title}>Waiting for a connection.</Text><View style={styles.card}>
+    <Text accessibilityRole="alert" style={styles.body}>{notice}</Text>
+    <Text style={styles.body}>StrandCue will try again by itself. Your records stay hidden until your session is checked.</Text>
+    <Button title="Try again" onPress={onRetry}/>
+    <Button title="Sign in instead" secondary onPress={() => { onSignIn(); setSignIn(true); }}/>
+  </View></Page>;
+}
+
+export function AuthScreen({notice = '', initialMode = 'signup'}: {notice?: string; initialMode?: 'signin'|'signup'}) {
+  const [mode, setMode] = useState<'signin'|'signup'|'recovery'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [adult, setAdult] = useState(false);
@@ -287,8 +389,8 @@ export function AuthScreen({notice = ''}: {notice?: string}) {
     } catch {setMessage('We could not complete that request. Check your details and connection, then try again.');}
     finally {setBusy(false);}
   };
-  return <Page><Text style={styles.kicker}>A LITTLE MORE UNDERSTANDING</Text><Text style={styles.title}>Your hair,{ '\n' }as you know it.</Text><Text style={styles.subtitle}>A private place for what you know, what you use, and what changes. Start wherever you are.</Text>
-    <View style={styles.card}><Text style={styles.heading}>{mode === 'signup' ? 'Begin your hair record' : mode === 'signin' ? 'Welcome back' : 'Recover your account'}</Text>
+  return <Page><Text style={styles.kicker}>YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.</Text><Text style={styles.title}>Your hair’s story,{ '\n' }and what to do next.</Text><Text style={styles.subtitle}>Colour, salon visits, heat, the products you own — all of it kept straight, all of it yours. Start wherever you are.</Text>
+    <View style={styles.card}><Text style={styles.heading}>{mode === 'signup' ? 'Start your hair record' : mode === 'signin' ? 'Welcome back' : 'Recover your account'}</Text>
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email"/>
       {mode !== 'recovery' && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} />}
       {mode === 'signup' && <Button title={adult ? '✓ I am 18 or older' : 'Confirm: I am 18 or older'} secondary onPress={() => setAdult(!adult)} />}
@@ -296,7 +398,7 @@ export function AuthScreen({notice = ''}: {notice?: string}) {
       <Button title={busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : mode === 'signin' ? 'Sign in' : 'Send recovery link'} disabled={busy} onPress={() => void submit()} />
       <Button title={mode === 'signup' ? 'Already have an account? Sign in' : 'Create an account'} secondary disabled={busy} onPress={() => {setMode(mode === 'signup' ? 'signin' : 'signup'); setMessage('');}} />
       {mode === 'signin' && <Button title="Forgot password?" secondary onPress={() => {setMode('recovery'); setMessage('');}}/>}
-    </View><Text style={styles.subtitle}>For adults in South Africa. Cosmetic hair-care records, without diagnosis or medical advice.</Text></Page>;
+    </View><Text style={styles.subtitle}>For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.</Text></Page>;
 }
 
 // Stable supabase-js identifier surfaced on AuthError.code when a password update

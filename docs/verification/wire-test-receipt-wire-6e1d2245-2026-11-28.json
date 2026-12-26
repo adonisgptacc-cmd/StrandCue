@@ -1,0 +1,96 @@
+{
+  "runId": "wire-6e1d2245",
+  "projectId": "strandcue-wire-6e1d2245",
+  "startedAt": "2026-11-28T09:06:16.491Z",
+  "finishedAt": "2026-11-28T09:09:15.745Z",
+  "nodeVersion": "v24.22.3",
+  "migrations": {
+    "appliedCount": 86,
+    "expectedCount": 86,
+    "appliedEqualsExpected": true,
+    "missingVersions": [],
+    "extraVersions": []
+  },
+  "tests": {
+    "passed": true,
+    "testCount": "9",
+    "code": 0
+  },
+  "cleanup": {
+    "residualCheckPassed": true
+  },
+  "teardown": {
+    "containersGone": true,
+    "portsFree": true
+  },
+  "reviews": {
+    "correctness": {
+      "verdict": "PASS",
+      "areas": 9,
+      "allAreasPass": true
+    },
+    "dbSecurity": {
+      "verdict": "PASS",
+      "areas": 7,
+      "allAreasPass": true
+    }
+  },
+  "verifyExitCode": 0,
+  "steps": [
+    {
+      "name": "node-version",
+      "ok": true,
+      "at": "2026-11-28T09:06:16.491Z"
+    },
+    {
+      "name": "copy-supabase",
+      "ok": true,
+      "at": "2026-11-28T09:06:16.828Z"
+    },
+    {
+      "name": "port-check",
+      "ok": true,
+      "at": "2026-11-28T09:06:17.330Z"
+    },
+    {
+      "name": "write-config",
+      "ok": true,
+      "at": "2026-11-28T09:06:17.347Z"
+    },
+    {
+      "name": "supabase-start",
+      "ok": true,
+      "at": "2026-11-28T09:07:10.711Z"
+    },
+    {
+      "name": "wait-ready",
+      "ok": true,
+      "at": "2026-11-28T09:07:11.505Z"
+    },
+    {
+      "name": "verify-migrations",
+      "ok": true,
+      "at": "2026-11-28T09:07:11.507Z"
+    },
+    {
+      "name": "wire-test",
+      "ok": true,
+      "at": "2026-11-28T09:07:14.947Z"
+    },
+    {
+      "name": "verify-cleanup",
+      "ok": true,
+      "at": "2026-11-28T09:07:15.103Z"
+    },
+    {
+      "name": "stop-stack",
+      "ok": true,
+      "at": "2026-11-28T09:07:20.636Z"
+    },
+    {
+      "name": "verify-teardown",
+      "ok": true,
+      "at": "2026-11-28T09:09:15.745Z"
+    }
+  ]
+}

@@ -257,7 +257,12 @@ function OwnerTools({ owner, onOpenHeatCoach }: { owner: string; onOpenHeatCoach
       {cursor && <Button title={loading ? 'Loading more tools…' : 'Load more tools'} secondary disabled={loading} onPress={() => refresh(true)} />}
       <Button title="Reload tools" secondary disabled={loading} onPress={() => refresh()} />
       <Button title="Delete unsent saves on this device" secondary disabled={loading} onPress={() => {
-        void clearToolDrafts(secureStorage, owner).then(() => refresh(), () => setError('The unsent saves could not be deleted. Nothing else was changed. Please try again.'));
+        void clearToolDrafts(secureStorage, owner).then(result => {
+          // Refresh first: it clears the notice, and what actually happened is said after that.
+          refresh();
+          // An unreadable index is removed, but the saves it would have listed were never enumerated.
+          if (result.unreadableIndexRemoved) setError('The list of unsent saves could not be read, so it was removed. Some unsent saves may remain on this device, and they can no longer be shown or sent.');
+        }, () => setError('Some unsent saves could not be cleared. Please try again.'));
       }} />
     </>}
   </View>;

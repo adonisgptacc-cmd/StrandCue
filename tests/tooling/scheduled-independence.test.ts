@@ -16,7 +16,7 @@ const counts = {
   eventsPurged: 3,
   operationsPurged: 4,
   consentsPurged: 5,
-  cueCheckOperationsPurged: 6,
+  cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
 };
 
 function deletionDeps(overrides: Record<string, unknown> = {}) {
@@ -67,7 +67,7 @@ describe('independent scheduled deletion and retention passes', () => {
     });
     expect(r.log).toHaveBeenCalledExactlyOnceWith({
       event: 'retention_cleanup_run', outcome: 'failed',
-      exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, durationMs: 0,
+      exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, heatCoachOperationsPurged: 0, treatmentProgrammeOperationsPurged: 0, durationMs: 0,
     });
   });
 
@@ -92,7 +92,7 @@ describe('independent scheduled deletion and retention passes', () => {
     });
     expect(r.log).toHaveBeenCalledExactlyOnceWith({
       event: 'retention_cleanup_run', outcome: 'failed',
-      exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, durationMs: 0,
+      exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, heatCoachOperationsPurged: 0, treatmentProgrammeOperationsPurged: 0, durationMs: 0,
     });
   });
 
@@ -156,7 +156,7 @@ describe('independent scheduled deletion and retention passes', () => {
       defaultDependencies.log({ event: 'account_deletion_worker_run', outcome: 'idle', jobs: 0, durationMs: 0 });
       defaultRetentionDependencies.log({
         event: 'retention_cleanup_run', outcome: 'completed',
-        exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, durationMs: 0,
+        exportsPurged: 0, executionsPurged: 0, eventsPurged: 0, operationsPurged: 0, consentsPurged: 0, cueCheckOperationsPurged: 0, heatCoachOperationsPurged: 0, treatmentProgrammeOperationsPurged: 0, durationMs: 0,
       });
       expect(write).toHaveBeenCalledTimes(2);
     } finally {

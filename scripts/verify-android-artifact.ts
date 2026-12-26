@@ -36,12 +36,18 @@ export interface AndroidArtifactExpectation {
   packageName: string;
   sourceCommit: string;
   inputApkSha256: string;
-  abis: string[];
+  abis: readonly string[];
   nativeManifestSha256: string;
   versionName: string;
   expectedVersionCode: string;
   signerCount: number;
   signerSha256: string;
+  /** Expected native library names per ABI. When unset, the legacy 22-library count is implied. */
+  nativeLibraryNames?: readonly string[];
+  /** Expected signed APK SHA-256. When unset, only the hash format is validated (legacy behaviour). */
+  apkSha256?: string;
+  /** Hash recorded from an independently reviewed release bundle. */
+  releaseBundleSha256?: string;
 }
 
 export interface AndroidArtifactVerification {
@@ -178,21 +184,30 @@ export function verifyAndroidArtifact(
     errors.push('SIGNER_FINGERPRINT_MISMATCH');
   }
   if (!normalizeSha256(metadata.apkSha256)) errors.push('APK_HASH_INVALID');
+  if (expected.apkSha256 !== undefined && normalizeSha256(metadata.apkSha256) !== normalizeSha256(expected.apkSha256)) {
+    errors.push('APK_HASH_MISMATCH');
+  }
   if (!metadata.sourceReceiptPresent) errors.push('SOURCE_RECEIPT_MISSING');
   if (metadata.extractNativeLibs !== false) errors.push('EXTRACT_NATIVE_LIBS_MISMATCH');
-  if (!metadata.nativeZipEntries || !validateAndroidNativeZipEntries(metadata.nativeZipEntries)) {
+  const expectedZipCount = expected.nativeLibraryNames && expected.nativeLibraryNames.length > 0
+    ? expected.abis.length * expected.nativeLibraryNames.length
+    : 44;
+  if (!metadata.nativeZipEntries || !validateAndroidNativeZipEntries(metadata.nativeZipEntries, expectedZipCount)) {
     if (metadata.nativeZipEntries?.some((entry) => entry.compressionMethod !== 0)) errors.push('NATIVE_ZIP_METHOD_MISMATCH');
     if (metadata.nativeZipEntries?.some((entry) => entry.dataOffset % 16384 !== 0)) errors.push('NATIVE_ZIP_ALIGNMENT_MISMATCH');
     if (!metadata.nativeZipEntries) errors.push('NATIVE_ZIP_PARSE');
-    if (metadata.nativeZipEntries && metadata.nativeZipEntries.length !== 44) errors.push('NATIVE_ZIP_SET_MISMATCH');
+    if (metadata.nativeZipEntries && metadata.nativeZipEntries.length !== expectedZipCount) errors.push('NATIVE_ZIP_SET_MISMATCH');
   }
 
   const distinctErrors = [...new Set(errors)];
   return { status: distinctErrors.length === 0 ? 'PASS' : 'HOLD', errors: distinctErrors };
 }
 
-export function validateAndroidNativeZipEntries(entries: AndroidNativeZipEntry[]): boolean {
-  return entries.length === 44 && entries.every((entry) => entry.compressionMethod === 0
+export function validateAndroidNativeZipEntries(
+  entries: AndroidNativeZipEntry[],
+  expectedCount: number,
+): boolean {
+  return entries.length === expectedCount && entries.every((entry) => entry.compressionMethod === 0
     && Number.isSafeInteger(entry.dataOffset) && entry.dataOffset >= 0 && entry.dataOffset % 16384 === 0);
 }
 
@@ -273,17 +288,48 @@ const expectedNativeLibraryNames = [
   'libstatic-webp.so', 'libworklets.so', 'libzstd-kmp.so',
 ];
 
-export function validateAndroidNativeManifest(manifest: AndroidNativeManifest): boolean {
+/** Legacy alpha artifact identity. Preserved as the default entry point for verifyAndroidArtifactCli. */
+export const LEGACY_EXPECTATION: AndroidArtifactExpectation = Object.freeze({
+  packageName: 'za.co.strandcue.app',
+  sourceCommit: 'd8c2818a7fac0e996910a5a33d6784875800993b',
+  inputApkSha256: expectedInputApkSha256,
+  abis: expectedNativeAbis,
+  nativeManifestSha256: expectedNativeManifestSha256,
+  versionName: '0.1.0',
+  expectedVersionCode: '1',
+  signerCount: 1,
+  signerSha256: expectedCertificateSha256,
+  nativeLibraryNames: expectedNativeLibraryNames,
+});
+
+/** ELF machine names per ABI. Only the two ABIs StrandCue ships are mappable; anything else fails closed. */
+const machineByAbi: Readonly<Record<string, string | undefined>> = Object.freeze({
+  'arm64-v8a': 'AArch64',
+  'x86_64': 'Advanced Micro Devices X86-64',
+});
+
+export function validateAndroidNativeManifest(
+  manifest: AndroidNativeManifest,
+  expectedAbis: readonly string[],
+  expectedLibraryNames?: readonly string[],
+): boolean {
   const abiNames = Object.keys(manifest).sort();
-  if (abiNames.join(',') !== [...expectedNativeAbis].sort().join(',')) return false;
-  for (const abi of expectedNativeAbis) {
+  if (abiNames.join(',') !== [...expectedAbis].sort().join(',')) return false;
+  for (const abi of expectedAbis) {
     const libraries = manifest[abi];
-    if (!Array.isArray(libraries) || libraries.length !== expectedNativeLibraryNames.length) return false;
+    if (!Array.isArray(libraries)) return false;
+    if (expectedLibraryNames && libraries.length !== expectedLibraryNames.length) return false;
     const names = libraries.map(({ name }) => name);
-    if (new Set(names).size !== names.length
-      || [...names].sort().join(',') !== [...expectedNativeLibraryNames].sort().join(',')) return false;
+    if (expectedLibraryNames) {
+      if (new Set(names).size !== names.length
+        || [...names].sort().join(',') !== [...expectedLibraryNames].sort().join(',')) return false;
+    }
     const nameSet = new Set(names);
-    const expectedMachine = abi === 'arm64-v8a' ? 'AArch64' : 'Advanced Micro Devices X86-64';
+    // Machine names come from the ABI name, not the listing position: a profile that orders
+    // its ABIs differently must still validate a correctly built manifest, and an ABI with no
+    // known machine mapping fails closed instead of inheriting the fallback machine.
+    const expectedMachine = machineByAbi[abi];
+    if (!expectedMachine) return false;
     if (libraries.some(({ machine, needed }) => machine !== expectedMachine
       || !Array.isArray(needed)
       || needed.some((dependency) => !nameSet.has(dependency) && !platformLibraries.has(dependency)))) return false;
@@ -291,13 +337,21 @@ export function validateAndroidNativeManifest(manifest: AndroidNativeManifest): 
   return true;
 }
 
-export function inspectAndroidNativeManifest(apkPath: string, archiveListing: string, env: Partial<NodeJS.ProcessEnv>, runCommand: (command: string, args: string[], cwd?: string) => string): string {
+export function inspectAndroidNativeManifest(
+  apkPath: string,
+  archiveListing: string,
+  env: Partial<NodeJS.ProcessEnv>,
+  runCommand: (command: string, args: string[], cwd?: string) => string,
+  expectedAbis: readonly string[],
+  expectedNativeEntryCount: number,
+  expectedLibraryNames?: readonly string[],
+): string {
   const entries = [...new Set([...archiveListing.matchAll(/^lib\/([^/]+)\/([^/]+\.so)$/gm)].map((match) => match[0]))].sort();
   const listedAbis = [...new Set([...archiveListing.matchAll(/^lib\/([^/]+)\/[^\r\n]+$/gm)].map((match) => match[1]))].sort();
-  if (listedAbis.length !== expectedNativeAbis.length || [...listedAbis].sort().join(',') !== [...expectedNativeAbis].sort().join(',')) {
+  if (listedAbis.length !== expectedAbis.length || [...listedAbis].sort().join(',') !== [...expectedAbis].sort().join(',')) {
     throw new Error('ABI_SET_MISMATCH');
   }
-  if (entries.length !== 44) throw new Error('NATIVE_MANIFEST_MISMATCH');
+  if (entries.length !== expectedNativeEntryCount) throw new Error('NATIVE_MANIFEST_MISMATCH');
   const sdkRoot = env.ANDROID_HOME || env.ANDROID_SDK_ROOT
     || (env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Android', 'Sdk') : '');
   const ndkRoot = env.ANDROID_NDK_HOME || env.ANDROID_NDK_ROOT
@@ -307,7 +361,7 @@ export function inspectAndroidNativeManifest(apkPath: string, archiveListing: st
   const temporaryDirectory = mkdtempSync(join(tmpdir(), 'strandcue-native-'));
   try {
     const abis: Record<string, { name: string; machine: string; needed: string[] }[]> = {};
-    for (const abi of expectedNativeAbis) {
+    for (const abi of expectedAbis) {
       const names = entries.filter((entry) => entry.startsWith(`lib/${abi}/`)).map((entry) => entry.split('/')[2]).sort();
       const libraries = [];
       for (const name of names) {
@@ -321,7 +375,7 @@ export function inspectAndroidNativeManifest(apkPath: string, archiveListing: st
       }
       abis[abi] = libraries;
     }
-    if (!validateAndroidNativeManifest(abis)) throw new Error('NATIVE_MANIFEST_MISMATCH');
+    if (!validateAndroidNativeManifest(abis, expectedAbis, expectedLibraryNames)) throw new Error('NATIVE_MANIFEST_MISMATCH');
     const manifest = { abis };
     const canonical = `${JSON.stringify(manifest, null, 2).replace(/\n/g, '\r\n')}\r\n`;
     return createHash('sha256').update(canonical).digest('hex');
@@ -334,6 +388,7 @@ export function verifyAndroidArtifactCli(
   apkPath: string | undefined,
   env: Partial<NodeJS.ProcessEnv> = process.env,
   dependencies: AndroidArtifactCliDependencies = {},
+  expected: AndroidArtifactExpectation = LEGACY_EXPECTATION,
 ): AndroidArtifactCliResult {
   if (!apkPath) {
     return { exitCode: 2, stdout: '', stderr: 'ANDROID-ARTIFACT-HOLD:APK_PATH_REQUIRED\n' };
@@ -365,40 +420,75 @@ export function verifyAndroidArtifactCli(
     const archiveListing = runCommand(jar, ['tf', absoluteApk]);
     const nativeManifestHash = dependencies.inspectNativeManifest
       ? dependencies.inspectNativeManifest(absoluteApk, archiveListing)
-      : inspectAndroidNativeManifest(absoluteApk, archiveListing, env, runCommand);
+      : inspectAndroidNativeManifest(absoluteApk, archiveListing, env, runCommand, expected.abis,
+          expected.nativeLibraryNames ? expected.abis.length * expected.nativeLibraryNames.length : 44,
+          expected.nativeLibraryNames);
     const sourceReceipt = readText(receiptPath);
     const apkSha256 = hashFile(absoluteApk);
     const metadata = parseArtifactInspectionOutputs({ badging, signer, archiveListing, nativeManifestSha256: nativeManifestHash, sourceReceipt, apkSha256, manifestTree, nativeZipEntries: dependencies.inspectNativeZipEntries?.(absoluteApk) ?? inspectAndroidNativeZipEntries(absoluteApk) });
-    const expected: AndroidArtifactExpectation = {
-      packageName: 'za.co.strandcue.app',
-      sourceCommit: 'd8c2818a7fac0e996910a5a33d6784875800993b',
-      inputApkSha256: expectedInputApkSha256,
-      abis: expectedNativeAbis,
-      nativeManifestSha256: expectedNativeManifestSha256,
-      versionName: '0.1.0',
-      expectedVersionCode: '1',
-      signerCount: 1,
-      signerSha256: expectedCertificateSha256,
-    };
     const verification = verifyAndroidArtifact({ ...metadata, nativeManifestSha256: nativeManifestHash }, expected);
     if (verification.status !== 'PASS') {
+      // A signer mismatch names both values so the observed apksigner certificate is never mistaken for the pin.
+      const signerEvidence = verification.errors.includes('SIGNER_FINGERPRINT_MISMATCH')
+        ? ` signerObserved=${metadata.signerSha256 ?? 'none'} signerExpected=${expected.signerSha256}`
+        : '';
       return {
         exitCode: 1,
         stdout: '',
-        stderr: `ANDROID-ARTIFACT-HOLD:${verification.errors.join(',')}\n`,
+        stderr: `ANDROID-ARTIFACT-HOLD:${verification.errors.join(',')}${signerEvidence}\n`,
       };
+    }
+    if (expected.releaseBundleSha256) {
+      const targetSdk = [...badging.matchAll(/^targetSdkVersion:'(\d+)'\s*$/gm)];
+      if (targetSdk.length !== 1 || Number(targetSdk[0][1]) < 28) throw new Error('RELEASE_MANIFEST_POLICY');
+      verifyReleaseBundle(manifestTree, archiveListing, absoluteApk, jar, expected.releaseBundleSha256, runCommand, hashFile);
     }
     return {
       exitCode: 0,
-      stdout: `ANDROID-ARTIFACT-PASS package=${metadata.packageName} version=${metadata.versionName} source=${metadata.sourceCommit} abi=${metadata.abi.join(',')} signers=${metadata.signerCount} certSha256=${expectedCertificateSha256} nativeManifestSha256=${nativeManifestHash} apkSha256=${metadata.apkSha256}\n`,
+      stdout: `ANDROID-ARTIFACT-PASS package=${metadata.packageName} version=${metadata.versionName} source=${metadata.sourceCommit} abi=${metadata.abi.join(',')} signers=${metadata.signerCount} signerObserved=${metadata.signerSha256} signerExpected=${expected.signerSha256} nativeManifestSha256=${nativeManifestHash} apkSha256=${metadata.apkSha256}\n`,
       stderr: '',
     };
   } catch (error) {
     const code = error instanceof Error && (/^TOOL_MISSING:(?:AAPT|APKSIGNER|ZIPALIGN|JAVA|JAR|READELF)$/.test(error.message)
-      || ['ZIPALIGN_OUTPUT_MISSING', 'ABI_SET_MISMATCH', 'NATIVE_MANIFEST_MISMATCH', 'NATIVE_MANIFEST_PARSE'].includes(error.message))
+      || ['ZIPALIGN_OUTPUT_MISSING', 'ABI_SET_MISMATCH', 'NATIVE_MANIFEST_MISMATCH', 'NATIVE_MANIFEST_PARSE',
+        'RELEASE_MANIFEST_POLICY', 'BUNDLE_ENTRY_INVALID', 'BUNDLE_HASH_MISMATCH'].includes(error.message))
       ? error.message
       : 'INSPECTION_FAILED';
     return { exitCode: 1, stdout: '', stderr: `ANDROID-ARTIFACT-HOLD:${code}\n` };
+  }
+}
+
+function verifyReleaseBundle(
+  manifestTree: string,
+  archiveListing: string,
+  apk: string,
+  jar: string,
+  expectedHash: string,
+  runCommand: typeof run,
+  hashFile: (path: string) => string,
+): void {
+  const attributes = (name: string) => manifestTree.split(/\r?\n/)
+    .filter(line => line.includes('android:' + name + '(') || line.includes('android:' + name + '='));
+  const safeBoolean = (name: string) => {
+    const matches = attributes(name);
+    return matches.length === 0 || (matches.length === 1 && /\(type 0x12\)0x0\s*$/.test(matches[0]));
+  };
+  if (!/^\s*E: application(?:\s|$)/m.test(manifestTree)
+    || !safeBoolean('debuggable') || !safeBoolean('usesCleartextTraffic')
+    || attributes('networkSecurityConfig').length > 0) throw new Error('RELEASE_MANIFEST_POLICY');
+
+  const bundle = 'assets/index.android.bundle';
+  if (archiveListing.split(/\r?\n/).filter(entry => entry === bundle).length !== 1) {
+    throw new Error('BUNDLE_ENTRY_INVALID');
+  }
+  const directory = mkdtempSync(join(tmpdir(), 'strandcue-release-bundle-'));
+  try {
+    runCommand(jar, ['xf', apk, bundle], directory);
+    if (normalizeSha256(hashFile(join(directory, bundle))) !== expectedHash) {
+      throw new Error('BUNDLE_HASH_MISMATCH');
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 

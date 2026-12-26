@@ -1011,13 +1011,21 @@ describe('append-only history and authority integrity', () => {
 describe('private operation receipt retention', () => {
   it('purges only receipts strictly older than 30 days and never programme facts', async () => {
     const programme = await enrolled({ washes: 3, selected: true });
-    await changeProgramme(db, { enrolmentId: programme.record.enrolmentId, expectedRevision: 1, command: { kind: 'complete', completedAt: '2026-09-20T10:00:00.000Z' } });
+    const completion = {
+      operationId: crypto.randomUUID(),
+      enrolmentId: programme.record.enrolmentId,
+      expectedRevision: 1,
+      command: { kind: 'complete', completedAt: '2026-09-20T10:00:00.000Z' },
+    };
+    const original = await changeProgramme(db, completion);
     const asOf = '2026-10-24T12:00:00.000Z';
-    await privileged(db, `update strandcue_private.treatment_programme_operations set created_at = '2026-09-24T11:59:59.999Z' where created_at = (select min(created_at) from strandcue_private.treatment_programme_operations)`);
+    await privileged(db, `update strandcue_private.treatment_programme_operations
+      set created_at = case when operation_id = $1 then '2026-09-24T12:00:00.000Z'::timestamptz
+        else '2026-09-24T11:59:59.999Z'::timestamptz end`, [completion.operationId]);
     const result = await privileged<{ count: number }>(db, 'select public.treatment_programme_operation_retention_cleanup($1::timestamptz) count', [asOf]);
     expect(result.rows[0]!.count).toBe(1);
+    expect(await changeProgramme(db, completion)).toEqual(original);
     expect(await programmeCounts(db)).toMatchObject({ heads: 1, events: 2, receipts: 1 });
-    await privileged(db, `update strandcue_private.treatment_programme_operations set created_at = '2026-09-24T12:00:00.000Z'`);
     expect((await privileged<{ count: number }>(db, 'select public.treatment_programme_operation_retention_cleanup($1::timestamptz) count', [asOf])).rows[0]!.count).toBe(0);
     await expect(privileged(db, 'select public.treatment_programme_operation_retention_cleanup(null)')).rejects.toThrow(/invalid-as-of/);
     const { rows } = await privileged<{ anon: boolean; authenticated: boolean }>(db,

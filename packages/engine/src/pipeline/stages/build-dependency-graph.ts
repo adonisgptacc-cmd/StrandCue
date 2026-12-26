@@ -1,6 +1,6 @@
-import { defineStage, ruleProvenance } from '../stage-runner.js';
-import type { DependencyEdge, NoProtocolReason } from '../state.js';
-import { compareStrings, mergeProvenance } from '../state.js';
+import { defineStage, ruleProvenance } from '../stage-runner.ts';
+import type { DependencyEdge, NoProtocolReason } from '../state.ts';
+import { compareStrings, mergeProvenance } from '../state.ts';
 
 /**
  * A prerequisite must come before every other selected step. Two mutual

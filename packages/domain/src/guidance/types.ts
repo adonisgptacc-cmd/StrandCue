@@ -15,6 +15,28 @@ import type { FactValue, RecommendationContext, RecommendationRule } from '../re
 import type { ServiceHeat, ServiceZone } from '../services.ts';
 import type { ToolHeatMethods, ToolSettings } from '../tools.ts';
 
+/**
+ * A trusted, owner-scoped product dependency binding. Built server-side by
+ * `bindProductDependencies` from a published rule's declared dependency and
+ * the owner's exact owned Shelf items. Version-scoped only — identifies the
+ * dependent product by exact ownerItemId and versionId, never by ownerId
+ * alone or by capability alone.
+ */
+export interface PreparedProductDependency {
+  /** The exact owned shelf record that is the dependent product. */
+  readonly dependentOwnerItemId: string;
+  /** The exact reviewed version of the dependent product. */
+  readonly dependentVersionId: string;
+  /** The companion capability the dependent product must have. */
+  readonly companionCapability: string;
+  /** The rule that declares this dependency. */
+  readonly requiringRuleId: string;
+  /** The version of the requiring rule. */
+  readonly requiringRuleVersionId: string;
+  /** Evidence IDs from the requiring rule and the dependent product's binding. */
+  readonly evidenceIds: readonly string[];
+}
+
 export type GuidanceGoalId = 'basic_wash';
 
 export type GuidanceAvailability = 'available' | 'low' | 'empty' | 'out_of_stock' | 'archived';
@@ -99,6 +121,7 @@ export interface GuidanceSnapshot {
   readonly asOf: string;
   readonly loadedAt: string;
   readonly passportFacts: Readonly<Record<string, FactValue>>;
+  readonly ambiguousPassportFacts?: readonly string[];
   readonly services: readonly GuidanceServiceFact[];
   readonly activities: readonly GuidanceActivityFact[];
   readonly products: readonly GuidanceSourceItem[];
@@ -132,7 +155,7 @@ export type ReviewedBundleStatus = 'draft' | 'published' | 'withdrawn';
 
 export interface ReviewedGuidanceBundle {
   readonly bundleId: string;
-  readonly version: string;
+  readonly version: '1' | '2';
   readonly status: ReviewedBundleStatus;
   readonly reviewedAt: string;
   /** Named human reviewer of the bundle as a whole. */
@@ -149,6 +172,13 @@ export interface ReviewedGuidanceBundle {
   readonly goals: readonly GuidanceGoal[];
   readonly capabilities: readonly ReviewedCapabilityEntry[];
   readonly rules: readonly RecommendationRule[];
+  /** Optional market-specific data for RA-03/RA-04 product comparison. */
+  readonly marketData?: {
+    readonly market: string;
+    readonly currency: string;
+    readonly priceByProductVersion?: Readonly<Record<string, number>>;
+    readonly availabilityByProductVersion?: Readonly<Record<string, 'available' | 'unavailable' | 'unknown'>>;
+  };
 }
 
 export type GuidanceGapKind =
@@ -187,6 +217,7 @@ export type GuidanceGapState =
 export type GuidanceGapReason =
   | 'passport_fact_missing'
   | 'passport_fact_unknown'
+  | 'passport_fact_ambiguous'
   | 'service_presence_unknown'
   | 'service_presence_conflicting'
   | 'service_effect_unsupported'
@@ -346,6 +377,17 @@ export interface PreparedGuidanceInput {
   readonly products: readonly PreparedOwnerItem[];
   readonly tools: readonly PreparedOwnerTool[];
   readonly completeness: GuidanceCompleteness;
+  /**
+   * Trusted, owner-scoped product dependency bindings. Built server-side by
+   * `bindProductDependencies` from a published rule's declared dependency and
+   * the owner's exact owned Shelf items. Never inferred from names, barcodes,
+   * ingredients or marketing copy. Version-scoped only.
+   */
+  /**
+   * Trusted owner-scoped product dependency bindings. Optional for backwards
+   * compatibility — callers that do not bind dependencies omit it.
+   */
+  readonly productDependencies?: readonly PreparedProductDependency[];
 }
 
 export type GuidancePreparation =

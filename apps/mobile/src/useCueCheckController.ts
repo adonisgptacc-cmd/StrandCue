@@ -11,13 +11,14 @@ import {
   type CueCheckState,
 } from './cue-check-state';
 
-/** The production API: the five Cue Check RPC wrappers. */
+/** The production API: the Cue Check RPC wrappers. */
 export const defaultCueCheckApi: CueCheckApi = {
   recordCueCheck: realApi.recordCueCheck,
   correctCueCheck: realApi.correctCueCheck,
   voidCueCheck: realApi.voidCueCheck,
   listCueChecks: realApi.listCueChecks,
   getCueCheck: realApi.getCueCheck,
+  getExecutionChanges: executionId => realApi.getExecutionChanges(executionId),
 };
 
 /**

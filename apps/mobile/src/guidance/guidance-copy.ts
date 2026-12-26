@@ -37,7 +37,7 @@ export const GAP_STATE_LEAD: Readonly<Record<GuidanceGapState, string>> = {
 
 export const SOURCE_AREA_NAMES: Readonly<Record<GuidanceSourceName, string>> = {
   passport: 'My Hair',
-  services: 'your chemical services',
+  services: 'your colour & treatments',
   activities: 'your recorded activity',
   products: 'My Shelf',
   tools: 'My Tools',
@@ -96,8 +96,8 @@ export const RESOLVER_ACTIONS = {
   },
   reviewServices: {
     id: 'review_chemical_services',
-    label: 'Review your chemical services',
-    accessibilityLabel: 'Review your chemical services in My Hair',
+    label: 'Review your colour & treatments',
+    accessibilityLabel: 'Review your colour & treatments in My Hair',
   },
   reviewShelf: {
     id: 'review_my_shelf',
@@ -209,6 +209,22 @@ export function stepLabel(position: number): string {
   return `Step ${position}`;
 }
 
+/** The plan builder emits these step actions; a stored value is never shown as it is. */
+const STEP_ACTION_LABELS: ReadonlyMap<string, string> = new Map([
+  ['apply', 'Apply'],
+  ['wait', 'Wait'],
+  ['rinse', 'Rinse out'],
+  ['leave_in', 'Leave in'],
+  ['heat', 'Use heat'],
+]);
+
+export function stepActionLabel(action: string): string {
+  const label = STEP_ACTION_LABELS.get(action);
+  if (label !== undefined) return label;
+  // A sentence is already readable; a single lowercase token is an unknown code.
+  return /^[a-z0-9_-]+$/.test(action) ? 'Routine step' : action;
+}
+
 export const CONFIDENCE_LABELS = {
   high: 'High confidence',
   moderate: 'Moderate confidence',
@@ -259,7 +275,7 @@ export const CONCERN_LABELS: Readonly<Record<CurrentConditionConcern, string>> =
   'scalp-oiliness': 'Scalp oiliness',
   'scalp-discomfort': 'Scalp discomfort',
   'reported-damage': 'Damage you can see or feel',
-  'chemical-processing-concern': 'Worried about chemical services',
+  'chemical-processing-concern': 'Worried about colour or relaxers',
   'heat-concern': 'Worried about heat styling',
   none: 'None of these',
   unknown: 'I am not sure',
@@ -375,10 +391,20 @@ export const EXECUTION_PLANNED_HEADING = 'Planned steps';
 export const EXECUTION_ACTUAL_HEADING = 'Actually done';
 export const EXECUTION_NOTHING_CONFIRMED =
   'Nothing confirmed yet. What you confirm here becomes your private record.';
-export const EXECUTION_SAVE_FAILED =
-  'Your confirmation could not be saved. Nothing was recorded yet.';
-export const EXECUTION_START_FAILED =
-  'Your plan could not be started. Nothing was recorded yet.';
+/** For failures with no server refusal behind them: the response may have been
+ * lost after the write committed (J01-12), so neither outcome is claimed. */
+export const EXECUTION_SAVE_UNCONFIRMED =
+  'We could not confirm whether this was saved. It may already be recorded. Tap “Retry save”; it will not be recorded twice.';
+export const EXECUTION_START_UNCONFIRMED =
+  'We could not confirm whether your plan started. Check your connection and tap “Start this plan” again; it will not be started twice.';
+/** A retry refused before the server could look up the earlier attempt. */
+export const EXECUTION_SAVE_STILL_UNCONFIRMED =
+  'We could not confirm whether this was saved. It may already be recorded.';
+export const EXECUTION_START_STILL_UNCONFIRMED =
+  'We could not confirm whether your plan started. It may already have started.';
+export const EXECUTION_UNCONFIRMED_NEXT_STEP = 'Reopen the app to see what is saved.';
+export const EXECUTION_UNCONFIRMED_SIGN_IN = 'Sign in again, then check what is saved.';
+export const EXECUTION_UNCONFIRMED_ACCOUNT = 'Your account is not active.';
 export const EXECUTION_RETRY_LABEL = 'Retry save';
 export const EXECUTION_LOADING_LABEL = 'Checking for a saved plan…';
 export const EXECUTION_LOAD_FAILED =
@@ -402,6 +428,13 @@ export const EXECUTION_STATUS_LABELS = {
   completed: 'Completed',
   abandoned: 'Stopped',
 } as const;
+/** Today's headline once a routine exists: the server-confirmed state. */
+export const ROUTINE_HEADLINES = {
+  in_progress: 'Your routine is in progress',
+  paused: 'Your routine is paused',
+  completed: 'Your routine is complete',
+  abandoned: 'Your routine was stopped',
+} as const;
 export const EXECUTION_BOUNDARY =
   'Cosmetic hair-care guidance from your own records, not a diagnosis. Confirming a step records what you did; it promises no result.';
 export const HEAT_PROTOCOL_BOUNDARY =
@@ -421,12 +454,22 @@ export const EXECUTION_REASON_SKIP_LABEL = 'Reason for skipping';
 export const EXECUTION_REASON_SUBSTITUTE_LABEL = 'Reason for substituting';
 export const EXECUTION_REASON_MODIFY_LABEL = 'Reason for changing';
 export const EXECUTION_DETAIL_MODIFY_LABEL = 'What changed';
+export const EXECUTION_EXTRA_LABEL = 'Add something extra you used';
+export const EXECUTION_REASON_EXTRA_LABEL = 'Why you used it';
+export const EXECUTION_EXTRA_CONFIRM_LABEL = 'Record extra use';
+export const extraUseSummary = (name: string | null | undefined, reason: string): string =>
+  `Also used ${name ?? 'something from your shelf'}: ${reason}`;
+export const PLAN_WITHDRAWN_TITLE = 'This plan is out of date';
+export const EXECUTION_CONTENT_WITHDRAWN_BEFORE_START =
+  'This plan is out of date: its guidance was withdrawn or changed after it was prepared. Do not follow it. Start a new check-in for a current plan.';
+export const EXECUTION_CONTENT_WITHDRAWN =
+  'This plan is out of date: its guidance was withdrawn or changed after it was prepared. Do not follow the rest of it. What you already confirmed is kept.';
 export const EXECUTION_SHELF_PICKER_LABEL = 'Choose from your shelf';
 export const EXECUTION_SHELF_ITEM_HELP =
   'Choose a product you own from your shelf. Only items on your shelf are accepted; anything else is rejected.';
 export const EXECUTION_SHELF_LOADING = 'Loading your shelf...';
 export const EXECUTION_SHELF_EMPTY =
-  'Your shelf is empty. Add a product to your shelf before substituting.';
+  'Your shelf is empty. Add a product to your shelf first.';
 export const EXECUTION_SHELF_LOAD_FAILED =
   'Your shelf could not be loaded. Check your connection and try again.';
 export const EXECUTION_SHELF_REQUIRED =
@@ -444,3 +487,17 @@ export const selectedShelfItemUnknownLabel = 'A product from your shelf is selec
 export const shelfItemVersionLabel = (name: string): string => `The exact version of ${name}`;
 export const EXECUTION_REASON_ABANDON_LABEL = 'Reason for stopping';
 export const EXECUTION_EMPTY_REASON = 'Add a short reason so your record stays honest.';
+
+/**
+ * Item 8 Task 4: the optional Today verification card. It reports only the
+ * checked verification categories and the neutral owner copy from the domain.
+ * It never states that a routine or a product set is fully verified, and it
+ * carries no advice, score or purchase direction.
+ */
+export const VERIFICATION_CARD_HEADING = 'Verification checks';
+export const VERIFICATION_SCOPE =
+  'Only reviewed information already connected to this plan was checked.';
+export const VERIFICATION_ZERO_GAP =
+  'No gaps were found in the categories checked for this plan. This does not confirm every product or your whole routine.';
+export const VERIFICATION_GAP_COUNT = (count: number): string =>
+  `${count} verification gap${count === 1 ? '' : 's'} found in the checked categories.`;

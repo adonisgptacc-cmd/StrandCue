@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthScreen } from '../../apps/mobile/src/auth';
+import { AuthScreen, ReconnectScreen } from '../../apps/mobile/src/auth';
 
 const screenMocks = vi.hoisted(() => ({
   signUp: vi.fn(),
@@ -213,7 +213,22 @@ describe('AuthScreen', () => {
     const renderer = await renderScreen();
     await pressButton(renderer, 'Already have an account? Sign in');
     await pressButton(renderer, 'Create an account');
-    expect(renderedText(renderer)).toContain('Begin your hair record');
+    expect(renderedText(renderer)).toContain('Start your hair record');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('states the benefit before the boundary on the sign-in screen', async () => {
+    const renderer = await renderScreen();
+    const text = renderedText(renderer);
+    expect(text).toContain('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.');
+    expect(text).toContain('Your hair’s story,');
+    expect(text).toContain('and what to do next.');
+    expect(text).toContain('Colour, salon visits, heat, the products you own');
+    expect(text).toContain('For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.');
+    expect(text.indexOf('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.'))
+      .toBeLessThan(text.indexOf('For adults in South Africa'));
     await act(async () => {
       renderer.unmount();
     });
@@ -229,6 +244,29 @@ describe('AuthScreen', () => {
       renderer.update(createElement(AuthScreen, { notice: 'Your session is no longer valid.' }));
     });
     expect(renderedText(renderer)).toContain('Your session is no longer valid.');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+});
+
+describe('ReconnectScreen', () => {
+  it('offers a retry and a way to sign in, and never the sign-up form', async () => {
+    const onRetry = vi.fn();
+    const onSignIn = vi.fn();
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(ReconnectScreen, { notice: 'Synthetic notice.', onRetry, onSignIn }));
+    });
+    expect(renderedText(renderer)).toContain('Synthetic notice.');
+    expect(renderedText(renderer)).not.toContain('Create account');
+
+    await pressButton(renderer, 'Try again');
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await pressButton(renderer, 'Sign in instead');
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(renderedText(renderer)).toContain('Welcome back');
     await act(async () => {
       renderer.unmount();
     });

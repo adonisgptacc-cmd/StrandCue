@@ -88,6 +88,13 @@ const trustedMigrationNames = [
   '20261114120000_execution_timestamp_skew_window.sql',
   '20261114130000_recommendation_decision_hash.sql',
   '20261114140000_export_size_guard.sql',
+  '20261222120000_one_execution_per_run.sql',
+  '20261222130000_execution_replay_before_skew_check.sql',
+  '20261223090000_protocol_extra_use.sql',
+  '20261223100000_guidance_content_withdrawal.sql',
+  '20261223120000_privacy_export_limits_and_deletion_access.sql',
+  '20261226090000_deletion_grace_period.sql',
+  '20261226120000_banana_shampoo_label_version.sql',
 ] as const;
 
 const candidateMigrationNames = [

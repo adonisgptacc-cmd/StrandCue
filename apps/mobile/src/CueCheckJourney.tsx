@@ -3,6 +3,7 @@ import { AccessibilityInfo, Text, View } from 'react-native';
 
 import type { CueCheckObservationField, CueCheckTiming } from '../../../packages/domain/src/index';
 import type { CueCheckApi } from './cue-check-api';
+import { CueCheckChanges } from './CueCheckChanges';
 import { CueCheckDetail } from './CueCheckDetail';
 import { CueCheckForm } from './CueCheckForm';
 import { CueCheckHistory } from './CueCheckHistory';
@@ -14,7 +15,7 @@ import { formatWhen } from './cue-check-records';
 import { parseRoutines, type RoutineSummary } from './cue-check-routines';
 import type { CueCheckCompose, CueCheckController, CueCheckState, TerminalExecutionContext } from './cue-check-state';
 import { listProtocolExecutions, type ProtocolExecutionHistory } from './guidance/protocol-execution-api';
-import { useCueCheckAnnouncements, useCueCheckController } from './useCueCheckController';
+import { defaultCueCheckApi, useCueCheckAnnouncements, useCueCheckController } from './useCueCheckController';
 import { Button, styles } from './ui';
 
 export interface CueCheckJourneyProps {
@@ -49,7 +50,7 @@ function useRoutines(load: () => Promise<Pick<ProtocolExecutionHistory, 'items'>
 
 const SAVING_PHASES = new Set(['saving-new', 'saving-correction', 'voiding']);
 
-function Composer({ state, controller, compose }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose }) {
+function Composer({ state, controller, compose, loadChanges }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose; loadChanges: CueCheckApi['getExecutionChanges'] }) {
   const saving = SAVING_PHASES.has(state.phase);
   // While a form is open every failure shows inside it, including a failed reload.
   const failure = state.failure;
@@ -72,7 +73,7 @@ function Composer({ state, controller, compose }: { state: CueCheckState; contro
   const timing: CueCheckTiming = compose.mode === 'new'
     ? (state.draft.timing === 'delayed' ? 'delayed' : 'immediate')
     : (selected?.timing ?? 'immediate');
-  return <CueCheckForm
+  const form = <CueCheckForm
     mode={compose.mode === 'new' ? 'new' : 'correction'}
     timing={timing}
     draft={state.draft}
@@ -88,10 +89,17 @@ function Composer({ state, controller, compose }: { state: CueCheckState; contro
     onSave={() => void controller.save()}
     onCancel={controller.cancel}
   />;
+  // A new check-in shows what differed, so the answers are not read as
+  // describing the plan.
+  return <View style={{ gap: 20 }}>
+    {compose.mode === 'new' && loadChanges !== undefined && <CueCheckChanges executionId={compose.executionId} load={loadChanges} />}
+    {form}
+  </View>;
 }
 
 function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
   const { owner, api, intent = null, onIntentHandled, pageSize } = props;
+  const loadChanges = (api ?? defaultCueCheckApi).getExecutionChanges;
   const now = props.now ?? defaultNow;
   const { controller, state } = useCueCheckController(owner, api, pageSize);
   useCueCheckAnnouncements(state);
@@ -135,7 +143,7 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent, state.phase]);
 
-  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} />;
+  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} loadChanges={loadChanges} />;
 
   if (state.phase === 'loading-detail') {
     return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading this check-in…</Text>;
@@ -153,6 +161,7 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
       onCorrect={controller.startCorrection}
       onRemove={controller.startVoid}
       onBack={controller.closeDetail}
+      loadChanges={loadChanges}
       onAddLater={() => begin({ executionId: selected.executionId, status: selected.executionStatus }, 'delayed')}
     />;
   }

@@ -1,0 +1,21 @@
+{
+  "file": "Marion manufacturer addendum.docx",
+  "sha256": "bc8db9d5fa822fc4b69e56d956606c72c1e62ddc16fb5a7ebd99c11944c2c4e5",
+  "reviewer_as_entered": "Marion Adonis",
+  "signature_as_entered": "Marion",
+  "signed_at_as_entered": "24.12.26  16:03 sast",
+  "section_decisions": [
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree",
+    "Agree"
+  ],
+  "overall": "Accept",
+  "reasons": "All six fields blank",
+  "ownership_as_entered": "elvive shampoo and conditioner",
+  "manufacturer_response": "Blank",
+  "binding_printed_in_form": "c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d",
+  "binding_scope": "Historical manufacturer comparison. New annotations and photo appendix are outside that original binding."
+}

@@ -63,18 +63,19 @@ function OwnerExportScreen({ owner }: { owner: string }) {
   const request = async () => {
     setBusy(true); setError('');
     try {
-      // The same operation ID is reused while this screen lives so an
-      // interrupted request retries identically instead of duplicating.
-      // Changing format starts a new operation so payloads never mismatch.
+      // A failed or lost request keeps its operation ID so the retry is
+      // identical instead of duplicating. A receipt, or a format change,
+      // starts a new operation.
       const receipt = await requestExport(operationId, format);
       if (!alive.current) return;
+      setOperationId(Crypto.randomUUID());
       setJobId(receipt.jobId);
+      setStatus(null);
       await secureStorage.setItem(lastJobKey(owner), receipt.jobId);
       if (alive.current) await refresh(receipt.jobId);
     } catch (caught) {
       if (!alive.current) return;
       setError(recentAuthMessage((caught as { message?: string })?.message ?? 'Export could not be requested.'));
-      setOperationId(Crypto.randomUUID());
     } finally { if (alive.current) setBusy(false); }
   };
 
@@ -95,11 +96,11 @@ function OwnerExportScreen({ owner }: { owner: string }) {
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <View style={styles.card}>
       <Text style={styles.heading}>Export your data</Text>
-      <Text style={styles.body}>Download a complete copy of your record: Hair Passport and history, chemical services, activities, shelf, tools, consent history and guidance history (recommendations and protocol runs). Catalogue facts are included in the JSON export. Export receipts and service-internal operation state are not included. Exports are private to you.</Text>
+      <Text style={styles.body}>Download a complete copy of your record: Hair Passport and history, colour and treatments, activities, shelf, tools, consent history and guidance history (recommendations and protocol runs). Catalogue facts are included in the JSON export. Export receipts and service-internal operation state are not included. Exports are private to you.</Text>
       <Text style={styles.body}>Download access expires after 24 hours. Export files are removed within 7 days.</Text>
     </View>
     <Choice label="Export format" value={format} options={['json', 'csv']} disabled={busy}
-      onChange={value => { setFormat(value as ExportFormat); setOperationId(Crypto.randomUUID()); }} />
+      onChange={value => { if (value === format) return; setFormat(value as ExportFormat); setOperationId(Crypto.randomUUID()); }} />
     <Button title={busy ? 'Working…' : jobId ? 'Request a new export' : 'Create export'} disabled={busy} onPress={() => void request()} />
     {!!jobId && <View style={styles.card}>
       <Text style={styles.heading}>Latest export</Text>

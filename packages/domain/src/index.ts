@@ -17,6 +17,7 @@ export * from './product-detail.ts';
 export * from './tool-catalogue.ts';
 export * from './protocol-execution.ts';
 export * from './recommendations/index.ts';
+export * from './routine-audit/types.ts';
 export {
   BaselineRevisionSchema,
   ChangeRevisionSchema,

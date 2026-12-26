@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   start: vi.fn(),
   transition: vi.fn(),
   getActive: vi.fn(),
+  isWithdrawn: vi.fn(),
   uuidCounter: { value: 0 },
   server: { execution: null as unknown, revision: 0 },
 }));
@@ -44,6 +45,7 @@ vi.mock('../../apps/mobile/src/guidance/protocol-execution-api', () => ({
   startProtocolExecution: mocks.start,
   transitionProtocolExecution: mocks.transition,
   getActiveProtocolExecution: mocks.getActive,
+  isGuidanceRunWithdrawn: mocks.isWithdrawn,
 }));
 
 const shelfMocks = vi.hoisted(() => ({
@@ -270,6 +272,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.uuidCounter.value = 0;
   mocks.getActive.mockResolvedValue(null);
+  mocks.isWithdrawn.mockResolvedValue(false);
   mocks.start.mockResolvedValue(receiptFixture());
   shelfMocks.list.mockResolvedValue(shelfListFixture());
   shelfMocks.detail.mockResolvedValue(shelfDetailFixture());
@@ -579,13 +582,70 @@ describe('protocol execution surface', () => {
     });
   });
 
+  // The server refuses an aged `at` only after finding no earlier operation, and
+  // resending the same request can never pass. Drop it so the next tap is new.
+  it.each([
+    ['the first attempt', []],
+    ['a retry after a lost response', ['connection reset']],
+  ] as const)('drops a confirmation refused as timestamp-out-of-range on %s', async (_label, earlier) => {
+    const renderer = await render();
+    await start(renderer);
+    mocks.transition.mockClear();
+    for (const message of [...earlier, 'timestamp-out-of-range']) {
+      mocks.transition.mockRejectedValueOnce(new Error(message));
+    }
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    if (earlier.length > 0) await press(renderer, 'Retry save');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('device time');
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    const refused = mocks.transition.mock.calls[0][0] as Record<string, unknown>;
+    mocks.transition.mockClear();
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    expect(mocks.transition).toHaveBeenCalledTimes(1);
+    const next = mocks.transition.mock.calls[0][0] as Record<string, unknown>;
+    expect(next.operationId).not.toBe(refused.operationId);
+    expect(next.expectedRevision).toBe(refused.expectedRevision);
+    expect(text(renderer)).not.toContain('device time');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('starts afresh after a start refused as timestamp-out-of-range', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('timestamp-out-of-range'));
+    const renderer = await render();
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('device time');
+    const refused = mocks.start.mock.calls[0][0] as Record<string, unknown>;
+    mocks.start.mockClear();
+    await start(renderer);
+    const next = mocks.start.mock.calls[0][0] as Record<string, unknown>;
+    expect(next.operationId).not.toBe(refused.operationId);
+    expect(text(renderer)).not.toContain('device time');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
   it('retries a failed save with the same operation id', async () => {
     const renderer = await render();
     await start(renderer);
     mocks.transition.mockRejectedValueOnce(new Error('connection reset'));
     await press(renderer, 'Mark done: Step 1');
     await press(renderer, 'Confirm done: Step 1');
-    expect(text(renderer)).toContain('could not be saved');
+    // J01-12: the response was lost, so the step may have committed. Say
+    // the outcome is unconfirmed, once, and never that nothing was recorded.
+    expect(text(renderer).split('could not confirm')).toHaveLength(2);
+    expect(text(renderer)).not.toContain('nothing was recorded');
+    expect(text(renderer)).not.toContain('could not be saved');
     expect(hasButton(renderer, 'Retry save')).toBe(true);
     mocks.transition.mockClear();
     await press(renderer, 'Retry save');
@@ -605,7 +665,9 @@ describe('protocol execution surface', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(text(renderer)).toContain('could not be started');
+    expect(text(renderer).split('could not confirm')).toHaveLength(2);
+    expect(text(renderer)).not.toContain('nothing was recorded');
+    expect(text(renderer)).not.toContain('could not be started');
     expect(mocks.start).toHaveBeenCalledTimes(1);
     const first = mocks.start.mock.calls[0][0] as Record<string, unknown>;
     mocks.start.mockClear();
@@ -872,6 +934,27 @@ describe('protocol execution surface', () => {
     });
   });
 
+  it('records an extra use from the routine screen, naming an owned shelf item', async () => {
+    const renderer = await render();
+    await start(renderer);
+    await press(renderer, 'Add something extra you used');
+    await flushShelf();
+    await press(renderer, 'Use Gentle Shampoo (Available)');
+    await flushShelf();
+    await type(renderer, 'Why you used it', 'ends still dry');
+    await press(renderer, 'Record extra use');
+    await flushShelf();
+    expect(mocks.transition).toHaveBeenCalledTimes(1);
+    expect((mocks.transition.mock.calls[0][0] as { command: unknown }).command).toEqual({
+      kind: 'add-extra',
+      item: { shelfItemId: SHELF_ITEM_ID },
+      reason: 'ends still dry',
+    });
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
   it.each([
     ['text-too-large', 'too long'],
     ['unowned-substitution', 'only a product you own'],
@@ -893,9 +976,29 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be saved');
     expect(rendered).toContain(snippet);
+    expect(rendered).not.toContain('could not confirm');
     expect(rendered).not.toContain(code);
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('keeps a start unconfirmed when the retry is refused before the server can check', async () => {
+    mocks.start.mockRejectedValueOnce(new Error('connection reset'));
+    const renderer = await render();
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    mocks.start.mockRejectedValueOnce(new Error('account-not-active'));
+    await press(renderer, 'Start this plan');
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(text(renderer)).toContain('could not confirm');
+    expect(text(renderer)).toContain('account is not active');
+    expect(text(renderer)).not.toContain('nothing was recorded');
     await act(async () => {
       renderer.unmount();
     });
@@ -915,8 +1018,8 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be started');
     expect(rendered).toContain(snippet);
+    expect(rendered).not.toContain('could not confirm');
     expect(rendered).not.toContain(code);
     await act(async () => {
       renderer.unmount();
@@ -931,8 +1034,8 @@ describe('protocol execution surface', () => {
       await Promise.resolve();
     });
     const rendered = text(renderer);
-    expect(rendered).toContain('could not be started');
-    expect(rendered).toContain('check your connection');
+    expect(rendered).toContain('could not confirm');
+    expect(rendered).not.toContain('nothing was recorded');
     expect(rendered).not.toContain('connection reset');
     await act(async () => {
       renderer.unmount();
@@ -948,4 +1051,39 @@ describe('protocol execution surface', () => {
         : step)),
     };
   }
+});
+
+describe('content withdrawn while the plan is open', () => {
+  it('never traps the owner behind a retry: the routine can still be stopped', async () => {
+    const renderer = await render();
+    await start(renderer);
+    mocks.transition.mockRejectedValueOnce(new Error('content-withdrawn'));
+    mocks.isWithdrawn.mockResolvedValue(true);
+    await press(renderer, 'Mark done: Step 1');
+    await press(renderer, 'Confirm done: Step 1');
+    await flushShelf();
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    expect(hasButton(renderer, 'Mark done: Step 1')).toBe(false);
+    expect(text(renderer)).toContain('this plan is out of date');
+    await press(renderer, 'Stop this plan');
+    await type(renderer, 'Reason for stopping', 'guidance changed');
+    await press(renderer, 'Confirm stop');
+    await flushShelf();
+    expect((mocks.server.execution as { status: string }).status).toBe('abandoned');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('explains a refused start instead of offering it again', async () => {
+    const renderer = await render();
+    mocks.start.mockRejectedValue(new Error('content-withdrawn'));
+    mocks.isWithdrawn.mockResolvedValue(true);
+    await press(renderer, 'Start this plan');
+    await flushShelf();
+    expect(text(renderer)).toContain('this plan is out of date');
+    expect(text(renderer)).not.toContain('stop this routine');
+    expect(text(renderer)).not.toContain('already confirmed');
+    expect(hasButton(renderer, 'Start this plan')).toBe(false);
+    expect(hasButton(renderer, 'Retry save')).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
 });

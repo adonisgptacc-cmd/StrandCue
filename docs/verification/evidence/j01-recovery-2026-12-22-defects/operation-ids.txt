@@ -1,0 +1,17 @@
+2026-12-22T13:03:18.721Z start_protocol_execution dropped-after-commit 200 81cf7fca-2b93-41ad-aa07-22dc909aff0e
+2026-12-22T13:03:39.991Z start_protocol_execution forwarded 200 81cf7fca-2b93-41ad-aa07-22dc909aff0e
+2026-12-22T13:04:46.769Z apply_protocol_execution_command dropped-after-commit 200 938167e0-3453-4656-b8fb-ef175dd6da23
+2026-12-22T13:10:57.254Z apply_protocol_execution_command forwarded 200 938167e0-3453-4656-b8fb-ef175dd6da23
+2026-12-22T13:16:04.898Z apply_protocol_execution_command dropped-after-commit 200 fe8771f1-8ccc-4f81-aee4-e44b4d521493
+2026-12-22T13:22:23.921Z apply_protocol_execution_command forwarded 200 a1729380-efb3-4578-9ee3-af585e20e23f
+2026-12-22T13:24:22.154Z record_cue_check dropped-after-commit 200 cc75151d-dcfe-41b5-83f9-9949eb97424c
+2026-12-22T13:25:02.924Z record_cue_check forwarded 200 cc75151d-dcfe-41b5-83f9-9949eb97424c
+2026-12-22T13:40:47.651Z record_cue_check dropped-after-commit 200 6fdbc11c-8c5b-4488-a940-a4c75e3a65d6
+2026-12-22T13:41:09.960Z record_cue_check forwarded 200 6fdbc11c-8c5b-4488-a940-a4c75e3a65d6
+2026-12-22T13:45:20.768Z start_protocol_execution forwarded 409 fc7dcd33-f027-43a9-92a4-3ac72775ee30
+2026-12-22T14:22:20.531Z start_protocol_execution dropped-after-commit 200 ef4d1c84-aa23-4d2b-b012-0a6e7ec8b3ef
+2026-12-22T14:22:42.288Z start_protocol_execution forwarded 200 ef4d1c84-aa23-4d2b-b012-0a6e7ec8b3ef
+2026-12-22T14:23:34.777Z apply_protocol_execution_command dropped-after-commit 200 a720fe01-d650-4ef4-a332-c440220f7440
+2026-12-22T14:29:23.918Z apply_protocol_execution_command forwarded 200 a720fe01-d650-4ef4-a332-c440220f7440
+2026-12-22T14:37:47.803Z apply_protocol_execution_command dropped-after-commit 200 e77a5e89-f0ef-4588-82b6-84bfef9a8df6
+2026-12-22T14:39:11.764Z apply_protocol_execution_command forwarded 200 6f67caf6-f728-4f93-915f-8ca434e45883

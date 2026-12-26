@@ -18,7 +18,8 @@ export const colors = {
 export const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.paper },
   content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 24, paddingBottom: 40, gap: 20 },
-  brand: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 16 },
+  // Wraps so the tagline drops below the name at large text instead of being cut off.
+  brand: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 16 },
   brandIdentity: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   brandMark: { width: 42, height: 42, borderRadius: 12 },
   logo: { fontSize: 24, fontWeight: '700', letterSpacing: -1, color: colors.ink },

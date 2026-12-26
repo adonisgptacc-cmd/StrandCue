@@ -44,6 +44,9 @@ describe('deletion mobile boundary', () => {
     expect(status).toMatchObject({ accountStatus: 'deleting', tombstoneExists: true });
     expect(status).not.toHaveProperty('email');
     expect(deletionStatusMessage(status)).toContain('blocked');
+    // Thirty days after the request is the earliest the records can go.
+    expect(deletionStatusMessage(status)).toContain('on or after 31 March 2024');
+    expect(deletionStatusMessage({ ...status, deletedAt: null })).toContain('cancel');
   });
 
   it('cancels deletion and reports the restored state', async () => {
@@ -80,5 +83,10 @@ describe('deletion mobile boundary', () => {
     expect(fallback).toBe('Deletion could not be cancelled.');
     expect(fallback).not.toContain(raw);
     expect(deletionCancelMessage('')).toBe('Deletion could not be cancelled.');
+  });
+
+  it('tells a stale session to retry the cancellation, not another deletion', () => {
+    expect(deletionCancelMessage('recent-auth-required')).toMatch(/cancel/i);
+    expect(deletionCancelMessage('recent-auth-required')).not.toMatch(/retry deletion/i);
   });
 });

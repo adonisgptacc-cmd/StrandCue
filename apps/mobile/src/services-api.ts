@@ -98,7 +98,7 @@ export type ServiceObservationReceipt = z.output<typeof ServiceObservationReceip
 type LoadServicesOptions = Readonly<{ limit?: number; cursor?: ServiceCursor | null }>;
 
 async function callRpc(name: string, parameters: Record<string, unknown>): Promise<unknown> {
-  if (!supabase) throw new Error('Chemical services are unavailable until the client is configured');
+  if (!supabase) throw new Error('Colour and treatments are unavailable until the client is configured');
   const { data, error } = await supabase.rpc(name, parameters);
   if (error) throw error;
   return data;

@@ -23,14 +23,14 @@ import { HeatCoachEntry } from './HeatCoachEntry';
 import { ReminderCalendar } from './ReminderCalendar';
 import { createReminderStore } from './reminder-store';
 import { activateReminderOwner, deactivateReminderOwner, reconcileDeviceReminders } from './reminder-notifications';
-import { clearReminderOwnerState } from './reminder-owner-lifecycle';
+import { clearOwnerDeviceData } from './owner-device-data';
 import { planReminderSchedules } from '../../../packages/domain/src/index';
 import type { OwnedHeatItem } from './HeatCoachIntent';
 import { ExportScreen } from './screens/ExportScreen';
 import { DeletionScreen } from './screens/DeletionScreen';
+import { deletionStatusMessage, statusDeletion, type DeletionStatus } from './deletion-api';
 import { changeUsername, suggestUsernames, usernameErrorMessage, usernameHelperText, usernameIdeasLabel } from './settings-api';
 import { consentErrorMessage, consentPurposeLabel, listConsents, optionalPurposes, setConsent, type ConsentList, type ConsentPurpose } from './consent-api';
-import { clearServiceDrafts } from './service-form';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import * as Crypto from 'expo-crypto';
 import { Button, Field, Page, styles, display, fieldLabel } from './ui';
@@ -175,6 +175,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   const previousWeatherOwner = useRef<{ owner: string; controller: ReturnType<typeof createWeatherController> } | null>(null);
   const [profile, setProfile] = useState<{username: string}|null>(null);
   const [record, setRecord] = useState<PassportRecord|null>(null);
+  const [accountStatus, setAccountStatus] = useState<DeletionStatus['accountStatus']|'unknown'>('unknown');
   const [loading, setLoading] = useState(true);
   const [errorState, setErrorState] = useState({ notice, error: notice });
   const [destination, setDestination] = useState<DestinationId>(INITIAL_DESTINATION);
@@ -213,9 +214,13 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
       const response = await supabase!.from('profiles').select('username').maybeSingle();
       if (response.error) throw response.error;
       const next = response.data ? await loadPassport() : null;
-      return { profile: response.data, record: next };
+      // Row-level security hides a deleting account's profile, so a missing
+      // profile is not proof of a new account.
+      const status = response.data ? 'active' as const
+        : await statusDeletion().then(value => value.accountStatus, () => 'unknown' as const);
+      return { profile: response.data, record: next, status };
     },
-    apply: result => { setProfile(result.profile); setRecord(result.record); },
+    apply: result => { setProfile(result.profile); setRecord(result.record); setAccountStatus(result.status); },
     handleError: (caught, mode) => {
       if (mode === 'initial') setErrorState({ notice: initialNotice, error: saveErrorMessage(caught) });
       else setError(saveErrorMessage(caught));
@@ -313,9 +318,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
       // is leaving. They are cleared before the sign-out, so the next person
       // to use this device cannot read them.
       clearAllCheckInDrafts();
-      await secureStorage.removeItem(`strandcue-draft-${user.id}`);
-      await clearServiceDrafts(secureStorage, user.id);
-      await clearReminderOwnerState(user.id);
+      await clearOwnerDeviceData(user.id);
       await weatherController.clearOwner();
       const {error: issue} = await supabase!.auth.signOut({scope:'local'});
       if (issue) throw issue;
@@ -330,6 +333,11 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   };
   if (!user.email_confirmed_at) return <Page><ReleaseStageBanner /><Text style={styles.title}>Confirm your email.</Text><Text style={styles.body}>Open your confirmation email, then sign in again to begin your private record.</Text><Button title="Sign out" onPress={() => void logout()}/></Page>;
   if (loading) return <Page><ReleaseStageBanner /><Text style={styles.title}>Opening your record…</Text><Text style={styles.subtitle}>Bringing your saved information together.</Text></Page>;
+  if (!profile && accountStatus !== 'active') return <Page><ReleaseStageBanner /><Text style={styles.title}>Your account.</Text>
+    {accountStatus === 'deleting' && <DeletionScreen owner={user.id} onCancelled={() => { setAccountStatus('unknown'); void refresh(); }} />}
+    {accountStatus === 'deleted' && <Text style={styles.body}>{deletionStatusMessage({ accountStatus, tombstoneExists: true, deletedAt: null, purgeCompletedAt: null, deletionReason: null })}</Text>}
+    {accountStatus === 'unknown' && <><Text style={styles.body}>Your account status could not be checked.</Text><Button title="Try again" disabled={busy} onPress={() => void refresh()}/></>}
+    {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}<Button title="Sign out" secondary disabled={busy} onPress={() => void logout()}/></Page>;
   if (!profile) return <Page><ReleaseStageBanner /><Text style={styles.title}>Make it yours.</Text><View style={styles.card}><Text style={styles.body}>Choose a private username. Your email and username are never public profile listings.</Text><Field label="Username" value={username} onChangeText={changeUsername} autoCapitalize="none" maxLength={24}/><Text style={styles.subtitle}>3–24 letters, numbers or underscores.</Text><Field label="Optional personal suffix" value={usernameSuffix} onChangeText={changeUsernameSuffix} autoCapitalize="none" maxLength={24}/>
     {usernameStatus === 'checking' && <Text style={styles.subtitle}>Checking availability…</Text>}
     {usernameStatus === 'available' && <Text style={styles.subtitle}>@{normalizeUsernameInput(username)} is available.</Text>}
@@ -354,6 +362,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     if (target === null) return;
     setDestination(target.destination);
     if (target.hairView !== undefined) setHairView(target.hairView);
+    if (target.journeyView !== undefined) setJourneyView(target.journeyView);
     setEditing(false);
     setTarget(undefined);
   };
@@ -365,7 +374,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     setEditing(false);
     setTarget(undefined);
   };
-  const destinationTitle = destination === 'my_hair' ? hairView === 'Passport' ? 'Your Hair Passport' : 'Your chemical services' : destination === 'my_shelf' ? 'My Shelf' : destination === 'my_tools' ? 'My Tools' : destination === 'journey' ? journeyView === 'History' ? 'Every change has a story.' : journeyView === 'Check-ins' ? 'How your hair felt' : journeyView === 'Programmes' ? 'Your treatment programmes' : journeyView === 'Calendar' ? 'Reminders and calendar' : 'Your activities' : destination === 'settings' ? 'Your account, your say.' : '';
+  const destinationTitle = destination === 'my_hair' ? hairView === 'Passport' ? 'Your Hair Passport' : 'Your colour & treatments' : destination === 'my_shelf' ? 'My Shelf' : destination === 'my_tools' ? 'My Tools' : destination === 'journey' ? journeyView === 'History' ? 'Every change has a story.' : journeyView === 'Check-ins' ? 'How your hair felt' : journeyView === 'Programmes' ? 'Your treatment plans' : journeyView === 'Calendar' ? 'Reminders and calendar' : 'Your activities' : destination === 'settings' ? 'Your account, your say.' : '';
   return <Page><ReleaseStageBanner /><ScrollView horizontal accessibilityLabel="Product destinations"><View style={styles.row}>{DESTINATIONS.map(entry => <Button key={entry.id} title={entry.label} accessibilityLabel={entry.accessibilityLabel} secondary={destination !== entry.id} onPress={() => selectDestination(entry.id)}/>)}</View></ScrollView>
     <Text style={styles.kicker}>PRIVATE · SOUTH AFRICA</Text>
     {destination === 'today' && <><WeatherContextCard key={`weather-${user.id}`} controller={weatherController} /><TodayGuidance key={user.id} ownerId={user.id} assessmentId={pendingHeatAssessment?.ownerId === user.id ? pendingHeatAssessment.assessmentId : null} onNavigate={selectRoute} onCueCheck={openCueCheck} onOpenHeatCoach={condition => openHeatCoach(null, condition)}/></>}
@@ -406,6 +415,6 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
       {visible?.revisions.filter(entry=>audit || !visible.projection.supersededRevisionIds.includes(entry.id)).slice().reverse().map(entry => <View style={styles.card} key={entry.id}><Text style={styles.kicker}>{entry.kind === 'correction' ? 'CORRECTION' : entry.kind === 'baseline' ? 'FIRST RECORD' : 'CHANGE'} · {entry.effectiveDate.value ?? 'DATE UNKNOWN'}</Text><Text style={styles.subtitle}>{entry.source.replaceAll('-',' ')} · {entry.effectiveDate.precision} precision</Text>{Object.entries(entry.patch).map(([key,value])=><Text key={key} style={styles.body}>{fieldLabel(key)}: {display(value)}</Text>)}{'correctionReason' in entry && <Text style={styles.body}>Reason: {entry.correctionReason}</Text>}{!record?.projection.supersededRevisionIds.includes(entry.id) && <Button title="Correct this entry" secondary onPress={() => {setTarget(entry);setEditing(true);}}/>}</View>)}
     </>}
     {destination === 'settings' && <SettingsView owner={user.id} profile={profile} busy={busy} weatherController={weatherController} onLogout={() => void logout()} onProfileChanged={() => void refresh()} />}
-    <Text style={styles.subtitle}>Your record, not a diagnosis. StrandCue records cosmetic hair-care information.</Text>
+    <Text style={styles.subtitle}>Your hair record, not a diagnosis.</Text>
   </Page>;
 }

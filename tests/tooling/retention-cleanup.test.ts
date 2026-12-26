@@ -22,6 +22,8 @@ describe('deterministic retention cleanup worker', () => {
       { data: { executions: 1, events: 3, operations: 4 }, error: null },
       { data: 5, error: null },
       { data: 6, error: null },
+      { data: 7, error: null },
+      { data: 8, error: null },
     ]);
     const result = await processRetentionCleanup(rpcClient, '2026-10-16T15:51:00.398Z');
     expect(result).toEqual({
@@ -30,7 +32,7 @@ describe('deterministic retention cleanup worker', () => {
       eventsPurged: 3,
       operationsPurged: 4,
       consentsPurged: 5,
-      cueCheckOperationsPurged: 6,
+      cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
     });
     expect(rpcClient.rpc).toHaveBeenNthCalledWith(1, 'export_retention_cleanup', {});
     expect(rpcClient.rpc).toHaveBeenNthCalledWith(2, 'protocol_execution_retention_cleanup', {});
@@ -39,6 +41,12 @@ describe('deterministic retention cleanup worker', () => {
     );
     expect(rpcClient.rpc).toHaveBeenNthCalledWith(
       4, 'cue_check_operation_retention_cleanup', { p_as_of: '2026-10-16T15:51:00.398Z' },
+    );
+    expect(rpcClient.rpc).toHaveBeenNthCalledWith(
+      5, 'heat_coach_operation_retention_cleanup', { p_as_of: '2026-10-16T15:51:00.398Z' },
+    );
+    expect(rpcClient.rpc).toHaveBeenNthCalledWith(
+      6, 'treatment_programme_operation_retention_cleanup', { p_as_of: '2026-10-16T15:51:00.398Z' },
     );
   });
 
@@ -50,6 +58,32 @@ describe('deterministic retention cleanup worker', () => {
     });
     await expect(processRetentionCleanup(rpcClient)).rejects.toThrow('Retention cleanup failed.');
     expect(rpcClient.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('can rerun the pass with the same cutoff after the final receipt cleanup fails', async () => {
+    const asOf = '2026-10-16T15:51:00.398Z';
+    const earlierSteps = [
+      { data: 0, error: null },
+      { data: { executions: 0, events: 0, operations: 0 }, error: null },
+      { data: 0, error: null },
+      { data: 0, error: null },
+    ];
+    const rpcClient = client([
+      ...earlierSteps,
+      { data: 1, error: null },
+      { data: null, error: { message: 'private database detail' } },
+      ...earlierSteps,
+      { data: 0, error: null },
+      { data: 1, error: null },
+    ]);
+    await expect(processRetentionCleanup(rpcClient, asOf)).rejects.toThrow(/^Retention cleanup failed\.$/);
+    await expect(processRetentionCleanup(rpcClient, asOf)).resolves.toMatchObject({
+      heatCoachOperationsPurged: 0,
+      treatmentProgrammeOperationsPurged: 1,
+    });
+    expect(rpcClient.rpc).toHaveBeenNthCalledWith(
+      12, 'treatment_programme_operation_retention_cleanup', { p_as_of: asOf },
+    );
   });
 
   it('fails closed when execution cleanup errors after exports', async () => {
@@ -95,10 +129,12 @@ describe('private scheduled retention worker', () => {
       { data: { executions: 1, events: 3, operations: 4 }, error: null },
       { data: 5, error: null },
       { data: 6, error: null },
+      { data: 7, error: null },
+      { data: 8, error: null },
     ]);
     const processRetention = vi.fn().mockResolvedValue({
       exportsPurged: 2, executionsPurged: 1, eventsPurged: 3, operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
     });
     const log = vi.fn();
     await expect(
@@ -107,7 +143,7 @@ describe('private scheduled retention worker', () => {
       }),
     ).resolves.toEqual({
       exportsPurged: 2, executionsPurged: 1, eventsPurged: 3, operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
     });
     expect(processRetention).toHaveBeenCalledExactlyOnceWith(
       rpcClient, '1970-01-01T00:00:00.042Z',
@@ -119,7 +155,7 @@ describe('private scheduled retention worker', () => {
       executionsPurged: 1,
       eventsPurged: 3,
       operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
       durationMs: 0,
     });
   });
@@ -140,7 +176,7 @@ describe('private scheduled retention worker', () => {
       executionsPurged: 0,
       eventsPurged: 0,
       operationsPurged: 0,
-      consentsPurged: 0, cueCheckOperationsPurged: 0,
+      consentsPurged: 0, cueCheckOperationsPurged: 0, heatCoachOperationsPurged: 0, treatmentProgrammeOperationsPurged: 0,
       durationMs: 0,
     });
     expect(JSON.stringify(log.mock.calls)).not.toContain(providerError.message);
@@ -166,6 +202,8 @@ describe('consent retention in the worker pass', () => {
       { data: { executions: 1, events: 3, operations: 4 }, error: null },
       { data: 5, error: null },
       { data: 6, error: null },
+      { data: 7, error: null },
+      { data: 8, error: null },
     ]);
     const result = await processRetentionCleanup(rpcClient, AS_OF);
     expect(result).toEqual({
@@ -173,7 +211,7 @@ describe('consent retention in the worker pass', () => {
       executionsPurged: 1,
       eventsPurged: 3,
       operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
     });
     expect(rpcClient.rpc).toHaveBeenNthCalledWith(1, 'export_retention_cleanup', {});
     expect(rpcClient.rpc).toHaveBeenNthCalledWith(2, 'protocol_execution_retention_cleanup', {});
@@ -211,10 +249,12 @@ describe('consent retention in the worker pass', () => {
       { data: { executions: 1, events: 3, operations: 4 }, error: null },
       { data: 5, error: null },
       { data: 6, error: null },
+      { data: 7, error: null },
+      { data: 8, error: null },
     ]);
     const processRetention = vi.fn().mockResolvedValue({
       exportsPurged: 2, executionsPurged: 1, eventsPurged: 3, operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
     });
     const log = vi.fn();
     await expect(
@@ -229,7 +269,7 @@ describe('consent retention in the worker pass', () => {
       executionsPurged: 1,
       eventsPurged: 3,
       operationsPurged: 4,
-      consentsPurged: 5, cueCheckOperationsPurged: 6,
+      consentsPurged: 5, cueCheckOperationsPurged: 6, heatCoachOperationsPurged: 7, treatmentProgrammeOperationsPurged: 8,
       durationMs: 0,
     });
   });
@@ -249,7 +289,7 @@ describe('consent retention in the worker pass', () => {
       executionsPurged: 0,
       eventsPurged: 0,
       operationsPurged: 0,
-      consentsPurged: 0, cueCheckOperationsPurged: 0,
+      consentsPurged: 0, cueCheckOperationsPurged: 0, heatCoachOperationsPurged: 0, treatmentProgrammeOperationsPurged: 0,
       durationMs: 0,
     });
   });

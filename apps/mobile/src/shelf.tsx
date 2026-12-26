@@ -255,7 +255,14 @@ function OwnerShelf({ owner }: { owner: string }) {
       </View>)}
       {cursor && <Button title={loading ? 'Loading more products…' : 'Load more products'} secondary disabled={loading} onPress={() => void refresh(true)} />}
       <Button title="Reload shelf" secondary disabled={loading} onPress={() => void refresh()} />
-      <Button title="Clear departing drafts" secondary disabled={loading} onPress={() => { void clearShelfDrafts(secureStorage, owner).then(() => void refresh()); }} />
+      <Button title="Clear departing drafts" secondary disabled={loading} onPress={() => {
+        void clearShelfDrafts(secureStorage, owner).then(result => {
+          // Refresh first: it clears the notice, and what actually happened is said after that.
+          void refresh();
+          // An unreadable index is removed, but the saves it would have listed were never enumerated.
+          if (result.unreadableIndexRemoved) setError('The list of unsent saves could not be read, so it was removed. Some unsent saves may remain on this device, and they can no longer be shown or sent.');
+        }, () => setError('Some unsent saves could not be cleared. Please try again.'));
+      }} />
     </>}
   </View>;
 }

@@ -223,6 +223,9 @@ export const GuidanceSnapshotSchema = frozen(
       asOf: IsoTimestampSchema,
       loadedAt: IsoTimestampSchema,
       passportFacts: factRecordSchema,
+      // Answers recorded with dates that cannot be put in order. Absent when
+      // there are none, so earlier snapshots are unchanged.
+      ambiguousPassportFacts: z.array(nonEmptyString).optional(),
       services: z.array(GuidanceServiceFactSchema),
       activities: z.array(GuidanceActivityFactSchema),
       products: z.array(GuidanceSourceItemSchema),
@@ -392,6 +395,13 @@ export const ReviewedGuidanceBundleSchema = frozen(
       goals: z.array(GuidanceGoalSchema).min(1),
       capabilities: z.array(ReviewedCapabilityRegistryEntrySchema),
       rules: z.array(ReviewedBundleRuleSchema),
+      /** Optional market-specific data for RA-03/RA-04 product comparison. */
+      marketData: z.object({
+        market: nonEmptyString,
+        currency: nonEmptyString,
+        priceByProductVersion: z.record(nonEmptyString, z.number()).optional(),
+        availabilityByProductVersion: z.record(nonEmptyString, z.enum(['available', 'unavailable', 'unknown'])).optional(),
+      }).optional(),
     })
     .strict()
     .superRefine((bundle, context) => {
@@ -497,6 +507,7 @@ export const GuidanceGapStateSchema = z.enum([
 export const GuidanceGapReasonSchema = z.enum([
   'passport_fact_missing',
   'passport_fact_unknown',
+  'passport_fact_ambiguous',
   'service_presence_unknown',
   'service_presence_conflicting',
   'service_effect_unsupported',

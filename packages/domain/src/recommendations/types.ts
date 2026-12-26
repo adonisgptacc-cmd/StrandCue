@@ -89,6 +89,11 @@ export interface FrequencyEffect {
   readonly unit: FrequencyUnit;
   readonly min?: number;
   readonly max?: number;
+  /** Explicit closed measurement window; advisory-only, ignored by effect application. */
+  readonly window?: {
+    readonly start: string;
+    readonly end: string;
+  };
 }
 
 export type HeatExposure =
@@ -142,6 +147,18 @@ export interface RecommendationRule {
   readonly effects: readonly RecommendationEffect[];
   readonly reason: string;
   readonly evidenceIds: readonly string[];
+  /**
+   * Declared product dependencies for this rule. Each entry identifies a
+   * reviewed dependent product version and the companion capability it
+   * requires. Version-scoped only — no standalone capability identity, no
+   * ownerItemId (ownership is established at the trusted preparation step).
+   * Optional for backwards compatibility with version `1` bundles and rules
+   * that declare no dependencies.
+   */
+  readonly dependencies?: readonly {
+    readonly dependentProductVersionId: string;
+    readonly companionCapability: string;
+  }[];
 }
 
 export interface ProductCandidate {

@@ -38,6 +38,7 @@ export const INITIAL_DESTINATION: DestinationId = 'today';
 export type GuidanceRoute =
   | 'my_hair'
   | 'my_hair_services'
+  | 'journey_history'
   | 'my_shelf'
   | 'my_tools'
   | 'today_check_in'
@@ -48,6 +49,8 @@ export interface GuidanceRouteTarget {
   readonly destination: DestinationId;
   /** Which part of My Hair to open; My Hair has two parts. */
   readonly hairView?: 'Passport' | 'Services';
+  /** Which part of Journey to open. */
+  readonly journeyView?: 'History';
 }
 
 /**
@@ -61,6 +64,8 @@ export function guidanceRouteTarget(route: GuidanceRoute): GuidanceRouteTarget |
       return { destination: 'my_hair', hairView: 'Passport' };
     case 'my_hair_services':
       return { destination: 'my_hair', hairView: 'Services' };
+    case 'journey_history':
+      return { destination: 'journey', journeyView: 'History' };
     case 'my_shelf':
       return { destination: 'my_shelf' };
     case 'my_tools':

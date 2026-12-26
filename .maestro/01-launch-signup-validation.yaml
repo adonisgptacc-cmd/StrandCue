@@ -5,7 +5,7 @@ appId: za.co.strandcue.app
 ---
 - launchApp:
     clearState: true
-- assertVisible: "Begin your hair record"
+- assertVisible: "Start your hair record"
 - tapOn: "Create account"
 - assertVisible: "Enter a valid email address."
 - tapOn: "Email"

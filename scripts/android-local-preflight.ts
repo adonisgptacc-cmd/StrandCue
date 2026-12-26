@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const REQUIRED_SOURCE_SHA = 'd8c2818a7fac0e996910a5a33d6784875800993b';
+export const SPRINT_SOURCE_SHA = '005a7a3cdc26da0abc4a1cb7f59d8750c50f856d';
 export const APPROVED_SCRATCH_ROOT = 'C:\\scb';
 export const MAX_SCRATCH_PATH_LENGTH = 40;
 export const MIN_AVAILABLE_DISK_BYTES = 30 * 1024 ** 3;
@@ -43,14 +44,14 @@ export interface AndroidLocalPreflightResult {
 
 const safeSha = (value: string): string => /^[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : '';
 
-export function checkAndroidLocalPreflight(input: AndroidLocalPreflightInput): AndroidLocalPreflightResult {
+export function checkAndroidLocalPreflight(input: AndroidLocalPreflightInput, requiredSource = REQUIRED_SOURCE_SHA): AndroidLocalPreflightResult {
   const sourceSha = safeSha(input.sourceSha);
   const evidenceHead = safeSha(input.evidenceHead);
   const normalizedScratch = win32.normalize(input.scratchPath);
   const underScratchRoot = win32.isAbsolute(input.scratchPath)
     && normalizedScratch.toLowerCase().startsWith(`${APPROVED_SCRATCH_ROOT.toLowerCase()}\\`);
   const errorCodes = [
-    sourceSha !== REQUIRED_SOURCE_SHA ? 'SOURCE_SHA_MISMATCH' : null,
+    sourceSha !== requiredSource ? 'SOURCE_SHA_MISMATCH' : null,
     !input.sourceIsCommit ? 'SOURCE_COMMIT_MISSING' : null,
     !evidenceHead ? 'EVIDENCE_HEAD_MISSING' : null,
     !input.cleanTree ? 'DIRTY_TREE' : null,
@@ -157,10 +158,10 @@ function scratchRealPathIsContained(scratchPath: string, probes: PreflightProbes
   });
 }
 
-export function gatherAndroidLocalPreflight(scratchPath: string, probes: PreflightProbes = liveProbes): AndroidLocalPreflightInput {
+export function gatherAndroidLocalPreflight(scratchPath: string, probes: PreflightProbes = liveProbes, sourceSha = REQUIRED_SOURCE_SHA): AndroidLocalPreflightInput {
   const head = command('git', ['rev-parse', 'HEAD'], probes);
   const tree = command('git', ['status', '--porcelain', '--untracked-files=normal'], probes);
-  const source = command('git', ['cat-file', '-t', REQUIRED_SOURCE_SHA], probes);
+  const source = command('git', ['cat-file', '-t', sourceSha], probes);
   const javaFile = probes.env.JAVA_HOME ? join(probes.env.JAVA_HOME, 'bin', 'java.exe') : 'java';
   const java = command(javaFile, ['-version'], probes);
   const javaMajor = java.status === 0 ? Number(/\bversion "(\d+)/.exec(java.output)?.[1] ?? 0) : 0;
@@ -169,7 +170,7 @@ export function gatherAndroidLocalPreflight(scratchPath: string, probes: Preflig
     availableDiskBytes = probes.diskBytes(win32.parse(scratchPath).root);
   } catch { /* An unavailable drive is reported as DISK_SPACE. */ }
   return {
-    sourceSha: REQUIRED_SOURCE_SHA,
+    sourceSha,
     sourceIsCommit: source.status === 0 && source.output.trim() === 'commit',
     evidenceHead: head.status === 0 ? head.output.trim() : '',
     cleanTree: tree.status === 0 && tree.output.trim() === '',
@@ -183,14 +184,17 @@ export function gatherAndroidLocalPreflight(scratchPath: string, probes: Preflig
 }
 
 export function runAndroidLocalPreflightCli(
-  args: readonly string[], gather: (scratchPath: string) => AndroidLocalPreflightInput = gatherAndroidLocalPreflight,
+  args: readonly string[],
+  gather = (scratchPath: string, sourceSha: string) => gatherAndroidLocalPreflight(scratchPath, liveProbes, sourceSha),
 ): number {
-  if (args.length !== 2 || args[0] !== '--scratch' || !args[1]) {
+  const sprint = args.length === 3 && args[2] === '--sprint';
+  if ((!sprint && args.length !== 2) || args[0] !== '--scratch' || !args[1]) {
     process.stdout.write('ANDROID-LOCAL-HOLD CLI_ARGUMENT\n');
     return 1;
   }
   try {
-    const result = checkAndroidLocalPreflight(gather(args[1]));
+    const sourceSha = sprint ? SPRINT_SOURCE_SHA : REQUIRED_SOURCE_SHA;
+    const result = checkAndroidLocalPreflight(gather(args[1], sourceSha), sourceSha);
     process.stdout.write(`${formatAndroidLocalPreflight(result)}\n`);
     return result.ok ? 0 : 1;
   } catch {

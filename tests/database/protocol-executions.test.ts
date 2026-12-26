@@ -904,8 +904,11 @@ describe('protocol executions owner-isolated idempotent persistence', () => {
     for (const { base, command, pattern } of cases) {
       expect(() => applyExecutionCommand(base as any, command as ExecutionCommand, { at: nowIso() })).toThrow();
       const id = crypto.randomUUID();
+      // Each execution needs its own run: a run starts at most once.
+      const runId = crypto.randomUUID();
+      await recordRun(db, { requestId: runId });
       let revision = 0;
-      let status = (await start(db, { executionId: id })).status;
+      let status = (await start(db, { executionId: id, runId })).status;
       if ((base as any).status === 'paused') {
         const pausedReceipt = await transition(db, { executionId: id, command: { kind: 'pause' } });
         status = pausedReceipt.status;
@@ -1160,9 +1163,12 @@ describe('protocol executions owner-isolated idempotent persistence', () => {
 
   it('pages history through cursors to a terminal null', async () => {
     await complete(db);
-    await recordRun(db);
     const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
-    for (const executionId of ids) await start(db, { executionId });
+    for (const executionId of ids) {
+      const runId = crypto.randomUUID();
+      await recordRun(db, { requestId: runId });
+      await start(db, { executionId, runId });
+    }
     const first = await listHistory(db, 2);
     expect(first.items).toHaveLength(2);
     expect(first.nextCursor).not.toBeNull();
@@ -1899,6 +1905,126 @@ describe('protocol executions owner-isolated idempotent persistence', () => {
       expect(anonGrants).toEqual([]);
     } finally {
       await asUser(db, USER_A);
+    }
+  });
+
+  async function changes(executionId = EXECUTION_ID) {
+    return (await db.query<{ result: any }>('select public.get_execution_changes($1) result', [executionId]))
+      .rows[0].result;
+  }
+  async function withdraw(effectiveAt: string) {
+    await db.exec('set session authorization postgres');
+    await db.query(
+      `insert into strandcue_private.guidance_withdrawals(bundle_id, bundle_version, effective_at)
+       values ('bundle-synthetic', '1', $1::timestamptz)`, [effectiveAt]);
+    await asUser(db, USER_A);
+  }
+  async function withdrawn(runId = RUN_ID) {
+    return (await db.query<{ result: boolean }>('select public.is_guidance_run_withdrawn($1) result', [runId]))
+      .rows[0].result;
+  }
+  async function clearWithdrawals() {
+    await db.exec('set session authorization postgres');
+    await db.exec('delete from strandcue_private.guidance_withdrawals');
+    await asUser(db, USER_A);
+  }
+
+  it('records an extra use without changing the plan and keeps it through later commands', async () => {
+    await complete(db);
+    await recordRun(db);
+    const started = await start(db);
+    const { userProductId } = await shelfAdd(db, { versionId: null, manualName: 'Own hair oil' });
+    const operationId = crypto.randomUUID();
+    const command = { kind: 'add-extra', item: { shelfItemId: userProductId }, reason: 'ends felt dry' };
+    const at = nowIso();
+    const first = await transition(db, { operationId, command, at });
+    expect(first.execution.extras).toEqual([expect.objectContaining({
+      shelfItemId: userProductId, productId: null, productVersionId: null,
+      itemName: 'Own hair oil', reason: 'ends felt dry',
+    })]);
+    expect(first.execution.steps).toEqual(started.execution.steps);
+    // A retry of the same operation replays; nothing is added twice.
+    expect(await transition(db, { operationId, command, at })).toEqual(first);
+    const paused = await transition(db, { expectedRevision: 1, command: { kind: 'pause' } });
+    expect(paused.execution.extras).toHaveLength(1);
+    await expect(transition(db, { expectedRevision: 2, command })).rejects.toThrow(/execution-not-active/);
+  });
+
+  it('refuses an extra use of an item the caller does not own', async () => {
+    await complete(db);
+    await recordRun(db);
+    await start(db);
+    await expect(transition(db, {
+      command: { kind: 'add-extra', item: { shelfItemId: crypto.randomUUID() }, reason: 'x' },
+    })).rejects.toThrow(/unknown-shelf-item/);
+    expect((await listExecutionRows(db))[0].revision).toBe(0);
+  });
+
+  it('reads what differed from the plan, for the owner only, without product identity', async () => {
+    await complete(db);
+    await recordRun(db);
+    await start(db);
+    const { userProductId } = await shelfAdd(db, { versionId: null, manualName: 'Own hair oil' });
+    expect(await changes()).toEqual([]);
+    await transition(db, { command: { kind: 'skip-step', stepId: 'step-2', reason: 'ran out' } });
+    await transition(db, { expectedRevision: 1, command: {
+      kind: 'modify-step', stepId: 'step-1', reason: 'hard water', detail: 'used more' } });
+    await transition(db, { expectedRevision: 2, command: {
+      kind: 'add-extra', item: { shelfItemId: userProductId }, reason: 'ends felt dry' } });
+    expect(await changes()).toEqual([
+      { kind: 'modify', position: 1, reason: 'hard water', detail: 'used more' },
+      { kind: 'skip', position: 2, reason: 'ran out', detail: null },
+      { kind: 'extra', position: null, reason: 'ends felt dry', detail: null },
+    ]);
+    await asUser(db, USER_B);
+    await expect(changes()).rejects.toThrow(/execution-not-found/);
+  });
+
+  it('refuses to start or continue a plan whose content was withdrawn, keeping what was confirmed', async () => {
+    await complete(db);
+    await recordRun(db);
+    const operationId = crypto.randomUUID();
+    const startedAt = nowIso();
+    await start(db);
+    const confirmAt = nowIso();
+    const confirmed = await transition(db, {
+      operationId, command: { kind: 'complete-step', stepId: 'step-1' }, at: confirmAt });
+    expect(await withdrawn()).toBe(false);
+    try {
+      await withdraw('infinity');
+      expect(await withdrawn()).toBe(true);
+      // A command that committed before the withdrawal still replays.
+      expect(await transition(db, {
+        operationId, command: { kind: 'complete-step', stepId: 'step-1' }, at: confirmAt })).toEqual(confirmed);
+      await expect(transition(db, { expectedRevision: 1, command: { kind: 'complete-step', stepId: 'step-2' } }))
+        .rejects.toThrow(/content-withdrawn/);
+      expect((await listExecutionRows(db))[0].execution).toEqual(confirmed.execution);
+      await transition(db, { expectedRevision: 1, command: { kind: 'pause' } });
+      await expect(transition(db, { expectedRevision: 2, command: { kind: 'resume' } }))
+        .rejects.toThrow(/content-withdrawn/);
+      const stopped = await transition(db, { expectedRevision: 2, command: { kind: 'abandon', reason: 'withdrawn' } });
+      expect(stopped.execution.steps[0].state).toBe('confirmed');
+      const second = '66666666-6666-4666-8666-666666666666';
+      await recordRun(db, { requestId: second });
+      await expect(start(db, { runId: second, executionId: crypto.randomUUID(), startedAt }))
+        .rejects.toThrow(/content-withdrawn/);
+      expect(await listExecutionRows(db)).toHaveLength(1);
+      await asUser(db, USER_B);
+      expect(await withdrawn()).toBe(false);
+    } finally {
+      await clearWithdrawals();
+    }
+  });
+
+  it('leaves a plan prepared after a material change usable', async () => {
+    await complete(db);
+    await withdraw(new Date(Date.now() - 60_000).toISOString());
+    try {
+      await recordRun(db);
+      await expect(start(db)).resolves.toBeTruthy();
+      expect(await withdrawn()).toBe(false);
+    } finally {
+      await clearWithdrawals();
     }
   });
 });

@@ -1,0 +1,229 @@
+{
+  "receivedDate": "2026-12-20",
+  "captureDate": "Unconfirmed; filename date only",
+  "status": "draft_human_review_required",
+  "files": [
+    {
+      "evidenceId": "D20-01",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03 (1).jpeg",
+      "sha256": "b216a6e6bb40dec3fee53268777f26abbfdcd8a5f84eafe99d30cf675d3cda78",
+      "bytes": 144076
+    },
+    {
+      "evidenceId": "D20-02",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03 (2).jpeg",
+      "sha256": "f6cad2c06a223ed9f38715e1b63af6d9e8542243bf557a3a8a452aa12af6e319",
+      "bytes": 171546
+    },
+    {
+      "evidenceId": "D20-03",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03 (3).jpeg",
+      "sha256": "59efddd68d2b6f5742e16c8277c1d69e59905c85b470f6da0fbfd8cdef985e2a",
+      "bytes": 168530
+    },
+    {
+      "evidenceId": "D20-04",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03 (4).jpeg",
+      "sha256": "e4945cf59f867ca8bfec192f2e86d47395f162ed0fc4901d67261c904bead4ac",
+      "bytes": 161597
+    },
+    {
+      "evidenceId": "D20-05",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03 (5).jpeg",
+      "sha256": "95d0200d014a17c7a1be8023a3c3412b2f11ea09d3bf1c5b706ecad44289721e",
+      "bytes": 159341
+    },
+    {
+      "evidenceId": "D20-06",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.03.jpeg",
+      "sha256": "c7eac0b6823c32c24d225dd67c82595072b9fe9d8b60f872566afdcaa013043f",
+      "bytes": 156864
+    },
+    {
+      "evidenceId": "D20-07",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (1).jpeg",
+      "sha256": "879216cd069499a16fbb8363781296cee522cc6bd93966c4c3ae3e909f7edeb4",
+      "bytes": 173520
+    },
+    {
+      "evidenceId": "D20-08",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (10).jpeg",
+      "sha256": "2259cbd4223696514c2d3e9c2ec0aca8e4e2044cb5ef752ee9c98b8377130213",
+      "bytes": 165842
+    },
+    {
+      "evidenceId": "D20-09",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (11).jpeg",
+      "sha256": "66a72a36c5769b639a58115f0f654c9346fe3039565d1d937ecfe75806025dc6",
+      "bytes": 176717
+    },
+    {
+      "evidenceId": "D20-10",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (12).jpeg",
+      "sha256": "d562ce4676fb2faf06532b107b7314961a2d5a6690fc5a44415af126af61cad3",
+      "bytes": 182765
+    },
+    {
+      "evidenceId": "D20-11",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (13).jpeg",
+      "sha256": "d4e1d8d7d47556feb077afca4533dedc75bb878d7dd4bb487eb254a14066dfa8",
+      "bytes": 149613
+    },
+    {
+      "evidenceId": "D20-12",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (14).jpeg",
+      "sha256": "2f9d2ae62192e320ddc88862f3c400271fb0519dc2b29b7af5fd59ab2dbb831b",
+      "bytes": 179062
+    },
+    {
+      "evidenceId": "D20-13",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (15).jpeg",
+      "sha256": "0a2e6922b6185d26e7bc156e673ee072311afbf9fa17eba8cd3cb882b8fa756f",
+      "bytes": 152896
+    },
+    {
+      "evidenceId": "D20-14",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (16).jpeg",
+      "sha256": "1172e48775d90e8a908fcd5a00b2d6be97d9c48dbb481ffba6e732097142684d",
+      "bytes": 153950
+    },
+    {
+      "evidenceId": "D20-15",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (17).jpeg",
+      "sha256": "0120f44fe929fc058cfec70f75b5eb409c1dcbb48658925a5c431d1ce697d2e3",
+      "bytes": 183971
+    },
+    {
+      "evidenceId": "D20-16",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (2).jpeg",
+      "sha256": "08ce7118aad3abdd2bc6deb4097afafa0b408301942a66fbfc2a712e4e3b67d6",
+      "bytes": 157314
+    },
+    {
+      "evidenceId": "D20-17",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (3).jpeg",
+      "sha256": "fa8e67b2954c522bbf00d7d9c0fcee0d7d1f214e4e970ac8667755cf26bc561c",
+      "bytes": 152218
+    },
+    {
+      "evidenceId": "D20-18",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (4).jpeg",
+      "sha256": "0e4c7eb3abe67fd4129edf55251ece0bf2d0c52a4554cffe8ff26a6fdef19d5e",
+      "bytes": 169978
+    },
+    {
+      "evidenceId": "D20-19",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (5).jpeg",
+      "sha256": "61ef2c48ae2d8585bca293db7a9c4f005fcdc4069cb147871f5eec439d71c9bb",
+      "bytes": 172812
+    },
+    {
+      "evidenceId": "D20-20",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (6).jpeg",
+      "sha256": "b2f3dbd608795d87a86fe69a68ed3f6034e357284d2ab3b59465f7f47b620dd6",
+      "bytes": 170794
+    },
+    {
+      "evidenceId": "D20-21",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (7).jpeg",
+      "sha256": "24bb9930d8dcda4c4bc309f058bad11d8c47ca47846b9d5e0a87c135badf7d37",
+      "bytes": 179432
+    },
+    {
+      "evidenceId": "D20-22",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (8).jpeg",
+      "sha256": "6f78e0caed7962e949c2397cfcb4b512356bd4034b0f5912d3758afc035827b1",
+      "bytes": 148838
+    },
+    {
+      "evidenceId": "D20-23",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04 (9).jpeg",
+      "sha256": "28f07275dd50bbf0ba84ddf1a0f098df9b9e2c72f0393214f537e72c97c0293e",
+      "bytes": 150856
+    },
+    {
+      "evidenceId": "D20-24",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.04.jpeg",
+      "sha256": "034d530daf4d7f9eb65cf587c066e663a9aea6016c1c2785b2a7a984432302e2",
+      "bytes": 148233
+    },
+    {
+      "evidenceId": "D20-25",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (1).jpeg",
+      "sha256": "9cb96e1345a23ec9332a1c982d9a993c52b79a971b0d52833d474f06d72477ca",
+      "bytes": 190885
+    },
+    {
+      "evidenceId": "D20-26",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (10).jpeg",
+      "sha256": "81758c912f9ec56c83a20369a44d1eff6a8b211bbee5beeae3f6b6c6ba11e256",
+      "bytes": 169092
+    },
+    {
+      "evidenceId": "D20-27",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (11).jpeg",
+      "sha256": "0e2c380a2a45bfcabf0cf365b4517829f7c0a3c1bd830647d91b1736cac87ab8",
+      "bytes": 198270
+    },
+    {
+      "evidenceId": "D20-28",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (12).jpeg",
+      "sha256": "d69e74b6584cf7ad7d7780df634e1b61c5d12414a0a76befcf39a97c531e73a8",
+      "bytes": 163685
+    },
+    {
+      "evidenceId": "D20-29",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (2).jpeg",
+      "sha256": "17cfec43c3ef09c8f58d0db4a5276755ecbcfa77f824a1f276d3059743fba2c4",
+      "bytes": 158070
+    },
+    {
+      "evidenceId": "D20-30",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (3).jpeg",
+      "sha256": "0fbd19bf9a26791a3dae6b14e10c15e649c160216d7d3d150de859e920a0e5b4",
+      "bytes": 157856
+    },
+    {
+      "evidenceId": "D20-31",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (4).jpeg",
+      "sha256": "13362eb2256989ee7a7145b0f03f1b72c895e5533a16cd2809c330dfda3cf32a",
+      "bytes": 154530
+    },
+    {
+      "evidenceId": "D20-32",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (5).jpeg",
+      "sha256": "763a0486c31e0cd0dbedcbdd1df8edad276d819eb3fb5e6ee7652e83b34d6fb0",
+      "bytes": 175904
+    },
+    {
+      "evidenceId": "D20-33",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (6).jpeg",
+      "sha256": "61e0519dd579438b620e738e3fa7d9bfde019aeebbe77476362083348ef9a7ef",
+      "bytes": 176434
+    },
+    {
+      "evidenceId": "D20-34",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (7).jpeg",
+      "sha256": "7370189ef6a5bd8e9882e9258ad11b16e7ba331b1d913a36a992743128eb141b",
+      "bytes": 188261
+    },
+    {
+      "evidenceId": "D20-35",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (8).jpeg",
+      "sha256": "1d513c2fe570208899e35469af2ff75985a60f55370b4c1fcecade893152da07",
+      "bytes": 186823
+    },
+    {
+      "evidenceId": "D20-36",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05 (9).jpeg",
+      "sha256": "30d77bc8f7efc1a451476dfefe162cd316f0fb4783d5f05273adde79eef17b86",
+      "bytes": 158228
+    },
+    {
+      "evidenceId": "D20-37",
+      "file": "WhatsApp Image 2026-12-20 at 18.31.05.jpeg",
+      "sha256": "f70adfc312f3382db5c3fd6322848f09181892c68bb10d9c3568fbe643c9231d",
+      "bytes": 197257
+    }
+  ]
+}

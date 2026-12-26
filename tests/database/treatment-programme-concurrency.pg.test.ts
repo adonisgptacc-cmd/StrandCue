@@ -5,8 +5,9 @@
 // operation id with the SAME command converge on one stored receipt; a different command gets
 // operation-conflict; two operations that cannot both win (a duplicate active enrolment, two changes
 // against one revision, a quota race) leave exactly one winner and the loser gets a stable code, never a
-// raw constraint or serialisation error. Each test asserts the second session actually waited on the
-// serialising advisory lock, so a pass cannot come from the sessions merely running one after the other.
+// raw constraint or serialisation error. Each contended case asserts the second session actually
+// waited on the serialising advisory lock, so those passes cannot come from sequential calls. The
+// cross-owner case is an authorization check on two live sessions and does not contend for that lock.
 //
 // Without a configured real PostgreSQL the suite is SKIPPED and reports itself as blocked. A skip is
 // never reported as a concurrency pass. The published rule and catalogue fixtures are immutable by
@@ -30,6 +31,7 @@ suite(suiteName, () => {
   const ownerId = crypto.randomUUID();
   const quotaOwnerId = crypto.randomUUID();
   const abandonOwnerId = crypto.randomUUID();
+  const crossOwnerId = crypto.randomUUID();
   /** The owner every session acts as; the quota test switches to its own owner. */
   let actor = ownerId;
   const tag = ownerId.replaceAll('-', '').slice(0, 10);
@@ -127,6 +129,7 @@ suite(suiteName, () => {
     await admin.query(`insert into public.product_verification_events(version_id, reviewer, reviewed_fields, status, reason) values($1, 'proof-verifier', array['identity'], 'verified', 'synthetic proof')`, [versionId]);
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [quotaOwnerId]);
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [abandonOwnerId]);
+    await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [crossOwnerId]);
     await asOwner(admin);
     await admin.query('select public.complete_account($1,true)', [`pgprog_${tag}`]);
     actor = quotaOwnerId;
@@ -135,6 +138,9 @@ suite(suiteName, () => {
     actor = abandonOwnerId;
     await asOwner(admin);
     await admin.query('select public.complete_account($1,true)', [`pgabandon_${tag}`]);
+    actor = crossOwnerId;
+    await asOwner(admin);
+    await admin.query('select public.complete_account($1,true)', [`pgcross_${tag}`]);
     actor = ownerId;
   }, 60_000);
 
@@ -142,11 +148,12 @@ suite(suiteName, () => {
     if (!admin) return;
     try {
       await admin.query('reset role');
-      await admin.query('delete from auth.users where id = any($1::uuid[])', [[ownerId, quotaOwnerId, abandonOwnerId]]);
+      const owners = [ownerId, quotaOwnerId, abandonOwnerId, crossOwnerId];
+      await admin.query('delete from auth.users where id = any($1::uuid[])', [owners]);
       const count = await admin.query<{ n: number }>(`select (
         (select count(*) from auth.users where id = any($1::uuid[])) + (select count(*) from public.profiles where user_id = any($1::uuid[])) +
         (select count(*) from public.treatment_programmes where user_id = any($1::uuid[])) + (select count(*) from public.treatment_programme_events where user_id = any($1::uuid[])) +
-        (select count(*) from strandcue_private.treatment_programme_operations where user_id = any($1::uuid[])))::int as n`, [[ownerId, quotaOwnerId, abandonOwnerId]]);
+        (select count(*) from strandcue_private.treatment_programme_operations where user_id = any($1::uuid[])))::int as n`, [owners]);
       expect(count.rows[0].n).toBe(0);
       console.log('LOCAL-PG-PROGRAMME-CLEANUP-PASS');
     } finally {
@@ -168,6 +175,11 @@ suite(suiteName, () => {
       expect(resultOf(outcome)).toEqual(winner);
     });
     expect(await countsFor(ruleId)).toMatchObject({ heads: 1, events: 1 });
+    await admin!.query('reset role');
+    const receipt = await admin!.query<{ operation_id: string }>(
+      'select operation_id from strandcue_private.treatment_programme_operations where user_id=$1 and operation_id=$2',
+      [ownerId, operationId]);
+    expect(receipt.rows).toEqual([{ operation_id: operationId }]);
   }, 60_000);
 
   it('answers a concurrent retry with a different command with operation-conflict, not a unique violation', async () => {
@@ -261,6 +273,56 @@ suite(suiteName, () => {
     const state = await admin!.query<{ status: string; revision: number }>('select status, revision from public.treatment_programmes where enrolment_id=$1', [record.enrolmentId]);
     expect(state.rows).toEqual([{ status: 'abandoned', revision: 2 }]);
     actor = ownerId;
+  }, 60_000);
+
+  it('denies an active cross-owner read and change from a second live session', async () => {
+    // The abandon owner has no active programme left by the earlier test, so
+    // the five-active quota cannot mask the owner-boundary assertion.
+    actor = abandonOwnerId;
+    try {
+      const { ruleId } = await publishRule();
+      await asOwner(admin!);
+      const record = (await admin!.query<{ result: { enrolmentId: string } }>(
+        enrolSql, enrolArgs(crypto.randomUUID(), ruleId))).rows[0].result;
+
+      await twoSessions(async (a, b, pids) => {
+        // Two distinct live backends; session b is then re-authenticated as a
+        // different, fully active owner before touching session a's programme.
+        expect(pids.a).not.toBe(pids.b);
+        const aUid = (await a.query<{ uid: string }>('select strandcue_private.request_uid() as uid')).rows[0].uid;
+        expect(aUid).toBe(actor);
+        await b.query(
+          "select set_config('request.jwt.claim.sub',$1,false), set_config('request.jwt.claims',$2,false)",
+          [crossOwnerId, JSON.stringify({ sub: crossOwnerId, role: 'authenticated', email: 'pgcross@example.test', is_anonymous: false })],
+        );
+        const bUid = (await b.query<{ uid: string }>('select strandcue_private.request_uid() as uid')).rows[0].uid;
+        expect(bUid).toBe(crossOwnerId);
+        const read = settle(b.query('select public.get_programme($1::uuid) as result', [record.enrolmentId]));
+        const change = settle(b.query(changeSql, [
+          crypto.randomUUID(), record.enrolmentId, 1,
+          JSON.stringify({ kind: 'pause', pausedAt: '2026-09-09T00:00:00.000Z', reasonCode: 'travel' }),
+        ]));
+        const readOutcome = await read;
+        const changeOutcome = await change;
+        expect(readOutcome.ok, messageOf(readOutcome)).toBe(false);
+        expect(messageOf(readOutcome)).toMatch(/programme-not-found/);
+        expect(messageOf(readOutcome)).not.toContain(record.enrolmentId);
+        expect(changeOutcome.ok, messageOf(changeOutcome)).toBe(false);
+        expect(messageOf(changeOutcome)).toMatch(/programme-not-found/);
+        expect(messageOf(changeOutcome)).not.toContain(record.enrolmentId);
+      });
+
+      // Autocommit statements: no enclosing transaction, so the rollback in
+      // twoSessions cannot hide a committed unauthorized write. This proves
+      // two live backends with a different active owner, not a lock race.
+      await admin!.query('reset role');
+      const state = await admin!.query<{ revision: number; status: string }>(
+        'select revision, status from public.treatment_programmes where enrolment_id=$1', [record.enrolmentId]);
+      expect(state.rows).toEqual([{ revision: 1, status: 'active' }]);
+      expect(await countsFor(ruleId)).toMatchObject({ heads: 1, events: 1 });
+    } finally {
+      actor = ownerId;
+    }
   }, 60_000);
 
   it('enforces the active-enrolment quota atomically when two sessions enrol at the limit', async () => {

@@ -92,6 +92,17 @@ vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({
   clearReminderOwnerState: componentMocks.clearReminderOwner,
 }));
 
+// A missing profile also triggers deletion_status(); these are new accounts.
+function answerUsernameChecks(options: unknown) {
+  componentMocks.rpc.mockImplementation(async (name: string) => ({
+    data: name === 'deletion_status'
+      ? { accountStatus: 'active', tombstoneExists: false, deletedAt: null, purgeCompletedAt: null, deletionReason: null }
+      : options,
+    error: null,
+  }));
+}
+const usernameChecks = () => componentMocks.rpc.mock.calls.filter(call => call[0] === 'username_options');
+
 type Deferred<T> = Readonly<{
   promise: Promise<T>;
   resolve: (value: T) => void;
@@ -374,9 +385,7 @@ describe('mobile component state contracts', () => {
   it('debounces username availability and offers neutral plus personalized checked suggestions', async () => {
     vi.useFakeTimers();
     componentMocks.loadProfile.mockResolvedValue({ data: null, error: null });
-    componentMocks.rpc.mockResolvedValue({
-      data: { available: false, suggestions: ['mark_za_curls', 'mark_2', 'mark_3'], rateLimited: false }, error: null,
-    });
+    answerUsernameChecks({ available: false, suggestions: ['mark_za_curls', 'mark_2', 'mark_3'], rateLimited: false });
     const user = { id: ownerA, email_confirmed_at: '2026-09-01T00:00:00.000Z' } as User;
     let renderer!: ReactTestRenderer;
     await act(async () => { renderer = create(createElement(Records, { user })); await Promise.resolve(); });
@@ -385,9 +394,9 @@ describe('mobile component state contracts', () => {
       input('Username').props.onChangeText('Mark');
       input('Optional personal suffix').props.onChangeText('ZA curls!');
     });
-    expect(componentMocks.rpc).not.toHaveBeenCalled();
+    expect(usernameChecks()).toHaveLength(0);
     await act(async () => { await vi.advanceTimersByTimeAsync(400); });
-    expect(componentMocks.rpc).toHaveBeenCalledTimes(1);
+    expect(usernameChecks()).toHaveLength(1);
     expect(componentMocks.rpc).toHaveBeenCalledWith('username_options', { p_username: 'mark', p_suffix: 'za_curls' });
     expect(renderedText(renderer)).toContain('is already taken.');
     expect(renderedText(renderer)).toContain('Use @mark_za_curls');
@@ -398,7 +407,7 @@ describe('mobile component state contracts', () => {
   it('reports a throttled username check accurately instead of claiming availability or a collision', async () => {
     vi.useFakeTimers();
     componentMocks.loadProfile.mockResolvedValue({ data: null, error: null });
-    componentMocks.rpc.mockResolvedValue({ data: { available: true, suggestions: [], rateLimited: true }, error: null });
+    answerUsernameChecks({ available: true, suggestions: [], rateLimited: true });
     const user = { id: ownerA, email_confirmed_at: '2026-09-01T00:00:00.000Z' } as User;
     let renderer!: ReactTestRenderer;
     await act(async () => { renderer = create(createElement(Records, { user })); await Promise.resolve(); });

@@ -1,0 +1,421 @@
+{
+  "run": "j01-recovery-l3-2026-12-22T07:59:44.822Z",
+  "scenarios": [
+    {
+      "scenario": "S0-today-edge-authenticated-http",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.498Z",
+      "details": {
+        "httpStatus": 200,
+        "planStatus": "ready",
+        "bundleId": "journey-basic-wash-bundle",
+        "receiptStatus": "ready",
+        "stepCount": 2
+      }
+    },
+    {
+      "scenario": "S0b-owner-cannot-persist-ready-run",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.513Z",
+      "details": {
+        "errorCode": "42501"
+      }
+    },
+    {
+      "scenario": "S1a-committed-mutation-lost-response",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.560Z",
+      "details": {
+        "clientLostResponse": true,
+        "dropProbe": "resolved transportFailure=true error=: TypeError: fetch failed",
+        "executionsCommitted": 1,
+        "status": "in_progress",
+        "droppedAfterCommit": true,
+        "droppedPaths": [
+          "/rest/v1/rpc/start_protocol_execution"
+        ]
+      }
+    },
+    {
+      "scenario": "S1b-retry-original-operation-id-exactly-once",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.582Z",
+      "details": {
+        "replayedExecutionId": "5679f8b5-574f-4d70-8547-1c4b13a451b8",
+        "sameExecution": true,
+        "executionsForRun": 1,
+        "receiptStatus": "in_progress",
+        "retryError": null
+      }
+    },
+    {
+      "scenario": "S1c-same-op-id-different-payload-refused",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.600Z",
+      "details": {
+        "errorCode": "23505",
+        "errorMessage": "operation-conflict",
+        "executionsForRun": 1
+      }
+    },
+    {
+      "scenario": "S2-step-completion-lost-response-retry-exactly-once",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.664Z",
+      "details": {
+        "clientLostResponse": true,
+        "committedBeforeRetry": 1,
+        "commandEvents": 1,
+        "retryError": null,
+        "retryStatus": "in_progress",
+        "retryRevision": 1
+      }
+    },
+    {
+      "scenario": "S3-cue-check-lost-response-retry-no-duplicates",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:47.917Z",
+      "details": {
+        "clientLostResponse": true,
+        "committedBeforeRetry": 1,
+        "cueCheckRows": 1,
+        "retryError": null,
+        "finishStatus": "completed"
+      }
+    },
+    {
+      "scenario": "S4a-offline-reconnect-recovery",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:48.012Z",
+      "details": {
+        "offlineRequestFailed": true,
+        "offlineProbe": "resolved transportFailure=true error=: TypeError: fetch failed",
+        "reconnectOk": true,
+        "stateIntact": true,
+        "offlineDestroys": 1
+      }
+    },
+    {
+      "scenario": "S4b-expired-session-denied-then-recover",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:48.526Z",
+      "details": {
+        "expiredTokenDenied": true,
+        "expiredProbe": "resolved error=JWT expired",
+        "globalSignOutOk": true,
+        "oldTokenAfterSignOut": "accepted-until-expiry",
+        "reSignInOk": true,
+        "executionRecovered": true,
+        "cueCheckLinked": true
+      }
+    },
+    {
+      "scenario": "S5-owner-switch-isolation",
+      "evidenceLevel": "L3",
+      "outcome": "PASS",
+      "utc": "2026-12-22T07:59:49.115Z",
+      "details": {
+        "attacks": [
+          {
+            "attack": "read-A-execution",
+            "denied": true,
+            "errorCode": null,
+            "rows": 0
+          },
+          {
+            "attack": "read-A-execution-events",
+            "denied": true,
+            "errorCode": null,
+            "rows": 0
+          },
+          {
+            "attack": "read-A-run",
+            "denied": true,
+            "errorCode": null,
+            "rows": 0
+          },
+          {
+            "attack": "read-A-cue-check",
+            "denied": true,
+            "errorCode": null,
+            "rows": 0
+          },
+          {
+            "attack": "get-A-cue-check",
+            "denied": true,
+            "errorCode": "42501",
+            "errorMessage": "record-not-found"
+          },
+          {
+            "attack": "record-cue-check-on-A-execution",
+            "denied": true,
+            "errorCode": "42501",
+            "errorMessage": "execution-not-found"
+          },
+          {
+            "attack": "correct-A-cue-check",
+            "denied": true,
+            "errorCode": "42501",
+            "errorMessage": "record-not-found"
+          },
+          {
+            "attack": "apply-command-on-A-execution",
+            "denied": true,
+            "errorCode": "42501",
+            "errorMessage": "execution-not-found"
+          },
+          {
+            "attack": "start-from-A-run",
+            "denied": true,
+            "errorCode": "42501",
+            "errorMessage": "run-not-owned"
+          }
+        ],
+        "aStateUnchanged": true,
+        "bExecutions": 0
+      }
+    }
+  ],
+  "finalCounts": {
+    "authUsers": 2,
+    "recommendationRuns": 1,
+    "protocolExecutions": 1,
+    "protocolExecutionEvents": 4,
+    "cueChecks": 1
+  },
+  "proxyLog": [
+    {
+      "at": "2026-12-22T07:59:45.309Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/complete_account",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:45.398Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/mutate_passport",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:45.619Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/shelf_add",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:45.701Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/shelf_match",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:45.737Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/shelf_add",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:45.761Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/shelf_match",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.493Z",
+      "method": "POST",
+      "path": "/functions/v1/today-guidance",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.512Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/record_recommendation_run",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    },
+    {
+      "at": "2026-12-22T07:59:47.550Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/start_protocol_execution",
+      "outcome": "dropped-after-commit",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.578Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/start_protocol_execution",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.596Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/start_protocol_execution",
+      "outcome": "forwarded",
+      "upstreamStatus": 409
+    },
+    {
+      "at": "2026-12-22T07:59:47.634Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/apply_protocol_execution_command",
+      "outcome": "dropped-after-commit",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.661Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/apply_protocol_execution_command",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.685Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/apply_protocol_execution_command",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.722Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/apply_protocol_execution_command",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.784Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/record_cue_check",
+      "outcome": "dropped-after-commit",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.857Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/record_cue_check",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:47.943Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_passport",
+      "outcome": "offline-destroy"
+    },
+    {
+      "at": "2026-12-22T07:59:48.000Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_passport",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.027Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_passport",
+      "outcome": "forwarded",
+      "upstreamStatus": 401
+    },
+    {
+      "at": "2026-12-22T07:59:48.267Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_passport",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.524Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_cue_check",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.957Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/complete_account",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.972Z",
+      "method": "GET",
+      "path": "/rest/v1/protocol_executions?select=*&execution_id=eq.5679f8b5-574f-4d70-8547-1c4b13a451b8",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.982Z",
+      "method": "GET",
+      "path": "/rest/v1/protocol_execution_events?select=*&execution_id=eq.5679f8b5-574f-4d70-8547-1c4b13a451b8",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:48.991Z",
+      "method": "GET",
+      "path": "/rest/v1/recommendation_runs?select=*&request_id=eq.808c9c66-a335-41b0-bc88-c85f94e5038f",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:49.003Z",
+      "method": "GET",
+      "path": "/rest/v1/cue_checks?select=*&record_id=eq.51f9e78c-3e27-497f-82f0-aef3f57cfbbd",
+      "outcome": "forwarded",
+      "upstreamStatus": 200
+    },
+    {
+      "at": "2026-12-22T07:59:49.014Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/get_cue_check",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    },
+    {
+      "at": "2026-12-22T07:59:49.029Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/record_cue_check",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    },
+    {
+      "at": "2026-12-22T07:59:49.044Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/correct_cue_check",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    },
+    {
+      "at": "2026-12-22T07:59:49.053Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/apply_protocol_execution_command",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    },
+    {
+      "at": "2026-12-22T07:59:49.064Z",
+      "method": "POST",
+      "path": "/rest/v1/rpc/start_protocol_execution",
+      "outcome": "forwarded",
+      "upstreamStatus": 403
+    }
+  ],
+  "success": true
+}

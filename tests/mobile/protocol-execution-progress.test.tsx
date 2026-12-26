@@ -2,6 +2,9 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { resolverItemFor } from '../../apps/mobile/src/guidance/guidance-gap-state';
+import { planItemNames } from '../../apps/mobile/src/guidance/protocol-preview-model';
+import { guidanceRouteTarget } from '../../apps/mobile/src/navigation';
 import { ExecutionProgress } from '../../apps/mobile/src/ProtocolExecutionProgress';
 
 function textContent(value: unknown): string {
@@ -47,5 +50,89 @@ describe('restored assessed heat execution progress', () => {
     expect(rendered).toContain('does not record an actual heat event');
     expect(rendered).not.toContain('heat event recorded');
     await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('planned step reasons on the running routine', () => {
+  it('never paints the engine rule references carried in the stored snapshot', async () => {
+    const step = {
+      stepId: 'step-1', position: 1,
+      planned: { stepId: 'step-1', position: 1, action: 'apply', productId: null, productVersionId: null,
+        toolId: null, toolVersionId: null, waitSeconds: null, rinse: null,
+        reasons: ["rule-wash@1 requires 'cleanse'", "Ordered by rule-wash@1: 'cleanse' before 'condition'",
+          "Advisory preference from rule-soft@1 for 'soften'"] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+    })); });
+    const rendered = textContent(renderer.toJSON());
+    expect(rendered).toContain('Apply');
+    expect(rendered).not.toContain('@1');
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('a planned wait on the running routine', () => {
+  it('says how long to wait', async () => {
+    const step = {
+      stepId: 'step-2', position: 2,
+      planned: { stepId: 'step-2', position: 2, action: 'wait', productId: null, productVersionId: null,
+        toolId: null, toolVersionId: null, waitSeconds: 300, rinse: null, reasons: ["rule-wash@1 requires a 300s wait"] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+    })); });
+    const rendered = textContent(renderer.toJSON()).replace(/\s+/g, ' ');
+    expect(rendered).toContain('Wait 300 seconds.');
+    expect(rendered).not.toContain('@1');
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('item names on the running routine', () => {
+  it('names the planned product on its step', async () => {
+    const step = {
+      stepId: 'step-1', position: 1,
+      planned: { stepId: 'step-1', position: 1, action: 'apply', productId: 'product-1', productVersionId: 'v1',
+        toolId: null, toolVersionId: null, waitSeconds: null, rinse: null, reasons: [] },
+      state: 'pending', confirmedAt: null, deviation: null,
+    };
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'in_progress', steps: [step], closeReason: null } as never, busy: false,
+      terminal: false, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+      itemNames: new Map([['product-1', 'Owned shampoo']]),
+    })); });
+    expect(textContent(renderer.toJSON()).replace(/\s+/g, ' ')).toContain('Use Owned shampoo.');
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('plan item names', () => {
+  it('never shows the placeholder given to an item saved without a name', () => {
+    const names = planItemNames({ products: [
+      { productId: 'a', name: 'Recorded item 11111111-1111-4111-8111-111111111111' },
+    ], tools: [{ toolId: 'b', name: 'Owned dryer' }] });
+    expect(names.get('a')).toBe('an item you saved');
+    expect(names.get('b')).toBe('Owned dryer');
+  });
+});
+
+describe('the gap for a Passport answer with unclear dates', () => {
+  it('sends the owner to History to correct it, never to add it again', () => {
+    const item = resolverItemFor({
+      kind: 'hair_profile', subject: 'naturalPattern', state: 'contradictory', destination: 'my_hair',
+      reason: 'passport_fact_ambiguous', subjectLabel: 'your natural hair pattern', detail: 'Dates overlap.',
+    });
+    expect(item.route).toBe('journey_history');
+    expect(item.primaryAction?.label).toBe('Fix your natural hair pattern in History');
+    expect(item.primaryAction?.label).not.toContain('Add');
+    expect(guidanceRouteTarget('journey_history')).toEqual({ destination: 'journey', journeyView: 'History' });
   });
 });

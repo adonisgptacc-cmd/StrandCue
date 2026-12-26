@@ -191,7 +191,7 @@ export function ServiceEditor({ owner, mode, detail, resume, onSaved, onCancel }
 
   return <View style={styles.card}>
     <Text style={styles.heading}>{copy.title}</Text>
-    <Text style={styles.body}>{mode === 'correction' ? 'Replace the current occurrence facts to correct a mistake. Earlier entries remain in the audit.' : mode === 'add' ? 'Record a chemical service you received. Approximate and unknown dates are welcome.' : 'An observation does not change when or how the service occurred.'}</Text>
+    <Text style={styles.body}>{mode === 'correction' ? 'Replace the current occurrence facts to correct a mistake. Earlier entries remain in the audit.' : mode === 'add' ? 'Record a colour or treatment you received. Approximate and unknown dates are welcome.' : 'An observation does not change when or how the service occurred.'}</Text>
     {pending && <Text style={styles.body}>A save is awaiting confirmation. The fields are locked so retrying sends the same command.</Text>}
     {mode !== 'observation' && <ServiceOccurrenceFields facts={facts} disabled={locked} onChange={setFacts} onError={setMessage} />}
     {mode === 'correction' && <Field label="Reason for correction" value={reason} editable={!locked} maxLength={500} onChangeText={setReason} />}

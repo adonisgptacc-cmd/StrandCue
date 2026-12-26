@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import config from '../../vitest.config';
+import { existsSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import {
   checkAndroidLocalPreflight,
   formatAndroidLocalPreflight,
@@ -7,6 +9,8 @@ import {
   REQUIRED_SOURCE_SHA,
   runAndroidLocalPreflightCli,
 } from '../../scripts/android-local-preflight';
+
+const SCRATCH_PATH = 'C:\\scb\\build-d8c2818';
 
 const ready = () => ({
   sourceSha: REQUIRED_SOURCE_SHA,
@@ -16,12 +20,12 @@ const ready = () => ({
   nodeMajor: 24,
   javaMajor: 17,
   sdkAvailable: true,
-  scratchPath: 'C:\\scb\\build-d8c2818',
+  scratchPath: SCRATCH_PATH,
   scratchRealPathContained: true,
   availableDiskBytes: 80 * 1024 ** 3,
 } as const);
 
-describe('Android local build preflight', () => {
+describe('Android local build preflight — unit tests', () => {
   it('is included in the standard per-file 80% coverage gate', () => {
     const path = 'scripts/android-local-preflight.ts';
     const coverage = config.test?.coverage;
@@ -29,6 +33,16 @@ describe('Android local build preflight', () => {
     const thresholds = coverage?.thresholds as Record<string, unknown>;
     expect(thresholds[path]).toMatchObject({ statements: 80, branches: 80, functions: 80, lines: 80, perFile: true });
   });
+
+  it('holds a scratch path outside the approved root using the real probes', () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      expect(runAndroidLocalPreflightCli(['--scratch', 'C:\\elsewhere\\build'])).toBe(1);
+      expect(write).toHaveBeenLastCalledWith(expect.stringMatching(/^ANDROID-LOCAL-HOLD .*SCRATCH_ROOT/));
+    } finally {
+      write.mockRestore();
+    }
+  }, 30_000);
 
   it('accepts the exact pinned source independently of the evidence HEAD', () => {
     const result = checkAndroidLocalPreflight(ready());
@@ -195,7 +209,27 @@ describe('Android local build preflight', () => {
       write.mockRestore();
     }
   });
+});
 
+function isValidAndroidPreflightEnvironment(): boolean {
+  if (!existsSync(SCRATCH_PATH)) return false;
+  try {
+    const stat = statSync(SCRATCH_PATH);
+    if (!stat.isDirectory()) return false;
+  } catch {
+    return false;
+  }
+  const gitDir = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', '--git-dir'], { encoding: 'utf8', windowsHide: true });
+  if (gitDir.status !== 0) return false;
+  const head = spawnSync('git', ['-C', SCRATCH_PATH, 'rev-parse', 'HEAD'], { encoding: 'utf8', windowsHide: true });
+  if (head.status !== 0 || head.stdout.trim() !== REQUIRED_SOURCE_SHA) return false;
+  return true;
+}
+
+const environmentAvailable = isValidAndroidPreflightEnvironment();
+const describeIntegration = environmentAvailable ? describe : describe.skip;
+
+describeIntegration('Android local build preflight — integration test', () => {
   it('uses the real local probes without exposing command output', () => {
     const facts = gatherAndroidLocalPreflight(ready().scratchPath);
     expect(facts.sourceSha).toBe(REQUIRED_SOURCE_SHA);
@@ -203,4 +237,17 @@ describe('Android local build preflight', () => {
     expect(facts.availableDiskBytes).toBeGreaterThanOrEqual(0);
     expect(formatAndroidLocalPreflight(checkAndroidLocalPreflight(facts))).toMatch(/^ANDROID-LOCAL-(PASS|HOLD) /);
   });
+});
+it('checks the pinned sprint source in explicit sprint mode', () => {
+  const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+  try {
+    const source = '005a7a3cdc26da0abc4a1cb7f59d8750c50f856d';
+    const args = ['--scratch', 'C:/scb/sprint-005a7a3', '--sprint'];
+    expect(runAndroidLocalPreflightCli(args, () => ({ ...ready(), sourceSha: source }))).toBe(0);
+    expect(write).toHaveBeenLastCalledWith(expect.stringContaining('source=' + source));
+    expect(runAndroidLocalPreflightCli(args, ready)).toBe(1);
+    expect(write).toHaveBeenLastCalledWith('ANDROID-LOCAL-HOLD SOURCE_SHA_MISMATCH\n');
+  } finally {
+    write.mockRestore();
+  }
 });

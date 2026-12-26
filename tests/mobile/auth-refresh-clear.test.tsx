@@ -1,9 +1,9 @@
 import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthApiError, AuthSessionMissingError } from '@supabase/supabase-js';
 
-import { useAccount } from '../../apps/mobile/src/auth';
+import { reconnectDelayMs, sessionRevokedNotice, useAccount } from '../../apps/mobile/src/auth';
 import { isSessionRevokedError, maxOfflineRefreshAttempts } from '../../apps/mobile/src/contracts';
 
 const accountMocks = vi.hoisted(() => ({
@@ -18,6 +18,7 @@ const accountMocks = vi.hoisted(() => ({
   clearReminderOwner: vi.fn(),
   transitionOwner: vi.fn(),
   appStateListener: null as ((value: string) => void) | null,
+  getSession: vi.fn(),
   linkListener: null as ((event: { url: string }) => void) | null,
 }));
 
@@ -51,6 +52,7 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
   supabase: {
     auth: {
       getUser: accountMocks.getUser,
+      getSession: accountMocks.getSession,
       signOut: accountMocks.signOut,
       exchangeCodeForSession: accountMocks.exchange,
       onAuthStateChange: (callback: (event: string) => void) => {
@@ -70,6 +72,11 @@ vi.mock('../../apps/mobile/src/ui.tsx', () => ({
 }));
 vi.mock('../../apps/mobile/src/service-form.ts', () => ({
   transitionServiceDraftOwner: accountMocks.transitionOwner,
+}));
+// What the cleanup removes is covered in owner-device-data.test.tsx; here the
+// spy only records which account auth asks to have cleared.
+vi.mock('../../apps/mobile/src/owner-device-data.ts', () => ({
+  clearOwnerDeviceData: accountMocks.clearReminderOwner,
 }));
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({
   clearReminderOwnerState: accountMocks.clearReminderOwner,
@@ -123,6 +130,7 @@ beforeEach(() => {
   accountMocks.clearReminderOwner.mockResolvedValue(undefined);
   accountMocks.transitionOwner.mockResolvedValue(undefined);
   accountMocks.signOut.mockResolvedValue({ error: null });
+  accountMocks.getSession.mockResolvedValue({ data: { session: {} }, error: null });
   accountMocks.exchange.mockResolvedValue({ data: { session: null }, error: new Error('no exchange stubbed') });
   // Default so an unstubbed refresh resolves instead of throwing on undefined;
   // per-test mockResolvedValueOnce/mockReturnValueOnce queues take precedence.
@@ -182,7 +190,7 @@ describe('refresh failure clears a revoked session (AU-003)', () => {
     expect(observed().loading).toBe(false);
     expect(observed().notice).toMatch(/signed out/i);
     expect(observed().notice).not.toContain(ownerA.id);
-    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function));
+    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function), accountMocks.clearReminderOwner);
     await act(async () => {
       renderer.unmount();
     });
@@ -282,7 +290,7 @@ describe('signed-out and missing-session transitions', () => {
 
     expect(observed().user).toBeNull();
     expect(observed().loading).toBe(false);
-    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function));
+    expect(accountMocks.transitionOwner).toHaveBeenCalledWith(expect.anything(), null, expect.any(Function), accountMocks.clearReminderOwner);
     await act(async () => {
       renderer.unmount();
     });
@@ -624,7 +632,7 @@ describe('refresh epoch, app state and recovery-callback neighbours', () => {
     accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerB }, error: null });
     accountMocks.clearReminderOwner.mockReturnValueOnce(cleanup.promise);
     await emitAuthEvent('SIGNED_IN');
-    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id));
 
     await emitAuthEvent('SIGNED_OUT');
     expect(observed().user).toBeNull();
@@ -656,5 +664,257 @@ describe('refresh epoch, app state and recovery-callback neighbours', () => {
     await act(async () => {
       renderer.unmount();
     });
+  });
+});
+
+describe('departing-owner reminder cleanup failure on user switch', () => {
+  it('clears the account with the reminder-cleanup notice when departing-owner reminder cleanup fails', async () => {
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerA }, error: null });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().user).toEqual(ownerA);
+
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerB }, error: null });
+    accountMocks.clearReminderOwner.mockRejectedValueOnce(new Error('storage locked'));
+    await emitAuthEvent('SIGNED_IN');
+    await vi.waitFor(() => expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id));
+    // Wait for the final user/notice/loading state to settle instead of a short timer
+    await vi.waitFor(() => expect(observed().user).toBeNull());
+    await vi.waitFor(() => expect(observed().notice).toMatch(/could not be cleared/i));
+    await vi.waitFor(() => expect(observed().loading).toBe(false));
+
+    expect(accountMocks.clearReminderOwner).toHaveBeenCalledWith(ownerA.id);
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('offline cold start recovers without a relaunch', () => {
+  const offline = { data: { user: null }, error: { name: 'AuthRetryableFetchError', status: 0 } };
+
+  async function advance(ms: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  async function mountOffline() {
+    accountMocks.getUser.mockResolvedValue(offline);
+    let observed!: ReturnType<typeof useAccount>;
+    function Harness() {
+      observed = useAccount();
+      return null;
+    }
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(Harness));
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    return { observed: () => observed, renderer };
+  }
+
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('retries by itself and restores the account when the connection returns', async () => {
+    const { observed, renderer } = await mountOffline();
+    expect(observed().user).toBeNull();
+    expect(observed().unverified).toBe(true);
+    expect(observed().notice).toMatch(/could not be verified/i);
+
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerA }, error: null });
+    await advance(reconnectDelayMs(1));
+
+    expect(observed().user).toEqual(ownerA);
+    expect(observed().unverified).toBe(false);
+    expect(observed().loading).toBe(false);
+    expect(observed().notice).toBe('');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('never purges the stored session however long the device stays offline', async () => {
+    const { observed, renderer } = await mountOffline();
+
+    for (let attempt = 1; attempt <= maxOfflineRefreshAttempts + 5; attempt += 1) {
+      await advance(reconnectDelayMs(attempt));
+      expect(observed().loading).toBe(false);
+    }
+
+    expect(accountMocks.getUser.mock.calls.length).toBeGreaterThan(maxOfflineRefreshAttempts + 1);
+    expect(accountMocks.signOut).not.toHaveBeenCalled();
+    expect(observed().unverified).toBe(true);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('retries at once on request and when the app returns to the foreground', async () => {
+    const { observed, renderer } = await mountOffline();
+    const calls = () => accountMocks.getUser.mock.calls.length;
+
+    let before = calls();
+    await act(async () => { observed().retry(); await vi.advanceTimersByTimeAsync(0); });
+    expect(calls()).toBe(before + 1);
+
+    before = calls();
+    await act(async () => { accountMocks.appStateListener?.('active'); await vi.advanceTimersByTimeAsync(0); });
+    expect(calls()).toBe(before + 1);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('stops retrying once the server says the session is revoked', async () => {
+    const { observed, renderer } = await mountOffline();
+    accountMocks.getUser.mockResolvedValue({
+      data: { user: null },
+      error: new AuthApiError('session not found', 401, 'session_not_found'),
+    });
+    await advance(reconnectDelayMs(1));
+    expect(observed().user).toBeNull();
+    expect(observed().unverified).toBe(false);
+    expect(observed().notice).toMatch(/signed out/i);
+
+    const calls = accountMocks.getUser.mock.calls.length;
+    await advance(120_000);
+    expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('shows the account that signed in instead, and stops retrying', async () => {
+    const { observed, renderer } = await mountOffline();
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerB }, error: null });
+    await act(async () => {
+      authCallback?.('SIGNED_IN');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(observed().user).toEqual(ownerB);
+    expect(observed().unverified).toBe(false);
+
+    const calls = accountMocks.getUser.mock.calls.length;
+    await advance(120_000);
+    expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('stops retrying on SIGNED_OUT', async () => {
+    const { observed, renderer } = await mountOffline();
+    await act(async () => {
+      authCallback?.('SIGNED_OUT');
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(observed().unverified).toBe(false);
+    const calls = accountMocks.getUser.mock.calls.length;
+    await advance(120_000);
+    expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('leaves the sign-in form alone once the person chooses to sign in', async () => {
+    const { observed, renderer } = await mountOffline();
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerA }, error: null });
+    await act(async () => { observed().chooseSignIn(); });
+    const calls = accountMocks.getUser.mock.calls.length;
+
+    // Neither the timer, the foreground nor the SDK's own refresh of the stored session may replace it.
+    await advance(120_000);
+    await act(async () => { accountMocks.appStateListener?.('active'); await vi.advanceTimersByTimeAsync(0); });
+    await act(async () => { authCallback?.('TOKEN_REFRESHED'); await vi.advanceTimersByTimeAsync(0); });
+
+    expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+    expect(observed().user).toBeNull();
+    expect(observed().unverified).toBe(true);
+    expect(accountMocks.signOut).not.toHaveBeenCalled();
+
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerB }, error: null });
+    await act(async () => { authCallback?.('SIGNED_IN'); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().user).toEqual(ownerB);
+    expect(observed().unverified).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the sign-in form when the stored session is revoked while it is open', async () => {
+    const { observed, renderer } = await mountOffline();
+    await act(async () => { observed().chooseSignIn(); });
+
+    await act(async () => { authCallback?.('SIGNED_OUT'); await vi.advanceTimersByTimeAsync(0); });
+    // Leaving the reconnect screen would remount the form as sign-up and lose what was typed.
+    expect(observed().unverified).toBe(true);
+    expect(observed().user).toBeNull();
+
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerB }, error: null });
+    await act(async () => { authCallback?.('SIGNED_IN'); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().user).toEqual(ownerB);
+    expect(observed().unverified).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('leaves the reconnect screen after a password recovery started from it', async () => {
+    const { observed, renderer } = await mountOffline();
+    await act(async () => { observed().chooseSignIn(); });
+    accountMocks.storageGet.mockImplementation(async (key: string) => key === 'recovery' ? String(Date.now()) : null);
+    accountMocks.exchange.mockResolvedValue({ data: { session: {}, redirectType: 'recovery' }, error: null });
+    await act(async () => {
+      accountMocks.linkListener?.({ url: 'strandcue://auth/callback?code=abc&sb_flow_id=12345678' });
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(observed().recovery).toBe(true);
+
+    // The recovery exchange reports PASSWORD_RECOVERY, never SIGNED_IN.
+    accountMocks.getUser.mockResolvedValue({ data: { user: ownerA }, error: null });
+    await act(async () => { observed().finishRecovery(); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().recovery).toBe(false);
+    expect(observed().unverified).toBe(false);
+    expect(observed().user).toEqual(ownerA);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('says the session ended, not that it could not be checked, once it is revoked', async () => {
+    const { observed, renderer } = await mountOffline();
+    expect(observed().notice).toMatch(/could not be verified/i);
+    await act(async () => { authCallback?.('SIGNED_OUT'); await vi.advanceTimersByTimeAsync(0); });
+    expect(observed().notice).toBe(sessionRevokedNotice);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('stops retrying after unmount', async () => {
+    const { renderer } = await mountOffline();
+    await act(async () => { renderer.unmount(); });
+    const calls = accountMocks.getUser.mock.calls.length;
+    await advance(120_000);
+    expect(accountMocks.getUser.mock.calls.length).toBe(calls);
+  });
+});
+
+describe('a session that ends during password recovery', () => {
+  const recoveryActive = async (key: string) => (key === 'recovery-active' ? '1' : null);
+
+  it('leaves the reset screen, so the next sign-in is accepted', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(true);
+
+    await emitAuthEvent('SIGNED_OUT');
+    expect(observed().recovery).toBe(false);
+    expect(observed().unverified).toBe(false);
+    expect(observed().notice).toBe(sessionRevokedNotice);
+    expect(accountMocks.storageRemove).toHaveBeenCalledWith('recovery-active');
+
+    accountMocks.getUser.mockResolvedValueOnce({ data: { user: ownerA }, error: null });
+    await emitAuthEvent('SIGNED_IN');
+    expect(observed().user).toEqual(ownerA);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('does not reopen the reset screen after a restart with no session left', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    accountMocks.getSession.mockResolvedValue({ data: { session: null }, error: null });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(false);
+    expect(observed().loading).toBe(false);
+    expect(accountMocks.storageRemove).toHaveBeenCalledWith('recovery-active');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the reset screen when the stored session cannot be read yet', async () => {
+    accountMocks.storageGet.mockImplementation(recoveryActive);
+    accountMocks.getSession.mockResolvedValue({ data: { session: null }, error: new Error('offline') });
+    const { observed, renderer } = await mountAccount();
+    expect(observed().recovery).toBe(true);
+    await act(async () => { renderer.unmount(); });
   });
 });

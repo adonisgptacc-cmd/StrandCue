@@ -1,4 +1,4 @@
-import { defineStage, ruleProvenance } from '../stage-runner.js';
+import { defineStage, ruleProvenance } from '../stage-runner.ts';
 
 /** Hard compatibility/order filtering: removes excluded candidates and records why. */
 export const filterCandidates = defineStage({

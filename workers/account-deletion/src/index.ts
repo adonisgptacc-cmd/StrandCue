@@ -37,6 +37,8 @@ type RetentionMetric = {
   operationsPurged: number;
   consentsPurged: number;
   cueCheckOperationsPurged: number;
+  heatCoachOperationsPurged: number;
+  treatmentProgrammeOperationsPurged: number;
   durationMs: number;
 };
 
@@ -129,6 +131,8 @@ export async function runScheduledRetention(
     operationsPurged: 0,
     consentsPurged: 0,
     cueCheckOperationsPurged: 0,
+    heatCoachOperationsPurged: 0,
+    treatmentProgrammeOperationsPurged: 0,
   };
   try {
     const counts = await dependencies.processRetention(

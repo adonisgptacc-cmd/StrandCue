@@ -11,12 +11,16 @@ import {
   CHECK_IN_CONTINUE_LABEL,
   CHECK_IN_START_LABEL,
   CHECK_IN_SUMMARY_HEADING,
+  EXECUTION_RELOAD_LABEL,
   EXECUTION_START_LABEL,
   START_OVER_LABEL,
   TIME_INPUT_LABEL,
+  VERIFICATION_CARD_HEADING,
+  VERIFICATION_ZERO_GAP,
 } from '../../apps/mobile/src/guidance/guidance-copy';
 
 const mocks = vi.hoisted(() => ({
+  withdrawn: vi.fn(async () => false),
   generate: vi.fn(),
   recordRun: vi.fn(),
   executionStart: vi.fn(),
@@ -24,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   executionGetActive: vi.fn(),
   restoreAggregate: vi.fn(),
   preview: vi.fn(),
+  itemNames: vi.fn(),
   heatAssessment: vi.fn(),
   heatReviewedCopy: vi.fn(),
   nowIso: '2026-10-11T09:00:00.000Z',
@@ -71,6 +76,7 @@ vi.mock('../../apps/mobile/src/guidance/recommendation-run-api', () => ({
 }));
 vi.mock('../../apps/mobile/src/guidance/protocol-preview-model', () => ({
   buildProtocolPreview: mocks.preview,
+  planItemNames: mocks.itemNames,
 }));
 vi.mock('../../apps/mobile/src/heat-coach-api', () => ({
   getHeatCoachAssessment: mocks.heatAssessment,
@@ -87,6 +93,7 @@ vi.mock('../../apps/mobile/src/guidance/protocol-execution-api', () => ({
   transitionProtocolExecution: mocks.executionTransition,
   getActiveProtocolExecution: mocks.executionGetActive,
   getActiveExecutionWithDecision: mocks.restoreAggregate,
+  isGuidanceRunWithdrawn: mocks.withdrawn,
 }));
 
 // The substitute picker reads the shelf through shelf-api; mocking it keeps
@@ -340,6 +347,7 @@ beforeEach(() => {
   mocks.restoreAggregate.mockResolvedValue(null);
   mocks.executionGetActive.mockResolvedValue(null);
   mocks.preview.mockReturnValue(readyPreviewModel());
+  mocks.itemNames.mockReturnValue(new Map());
   mocks.heatAssessment.mockReset();
   mocks.heatReviewedCopy.mockReset();
 });
@@ -571,6 +579,22 @@ describe('today guidance states', () => {
     }
   });
 
+  it('shows no steps and no start for a plan whose content was withdrawn', async () => {
+    mocks.withdrawn.mockResolvedValueOnce(true);
+    mocks.generate.mockResolvedValue(readyResult({
+      receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
+    }));
+    const renderer = await render();
+    await generate(renderer);
+    const rendered = text(renderer);
+    expect(rendered).toContain('this plan is out of date');
+    expect(rendered).not.toContain('step 1');
+    expect(rendered).not.toContain('your plan is ready');
+    expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(false);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('offers Retry on a source error and keeps the selected goal', async () => {
     mocks.generate.mockResolvedValue({ status: 'source_error', detail: 'Could not read records.' });
     const renderer = await render();
@@ -612,22 +636,41 @@ describe('today guidance states', () => {
     await act(async () => { renderer.unmount(); });
   });
 
-  it('offers start only for a matching trusted server receipt', async () => {
+  it('offers start only for a matching trusted server receipt, and starts on one press', async () => {
     mocks.generate.mockResolvedValue(readyResult({
       receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
     }));
+    mocks.executionStart.mockRejectedValue(new Error('source-changed'));
     const renderer = await render();
     await generate(renderer);
     expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(true);
     expect(mocks.recordRun).not.toHaveBeenCalled();
     expect(mocks.executionStart).not.toHaveBeenCalled();
     await press(renderer, EXECUTION_START_LABEL);
+    // Looked for a running routine first, then started this plan once.
     expect(mocks.executionGetActive).toHaveBeenCalled();
-    expect(mocks.executionStart).not.toHaveBeenCalled();
-    mocks.executionStart.mockRejectedValue(new Error('source-changed'));
-    await press(renderer, EXECUTION_START_LABEL);
     expect(mocks.executionStart).toHaveBeenCalledTimes(1);
     expect(mocks.executionStart.mock.calls[0][0].recommendationRunId).toBe('request-1');
+    // A refused start is never repeated without another press.
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.executionStart).toHaveBeenCalledTimes(1);
+    // The running routine is given names from this plan's own context.
+    expect(mocks.itemNames).toHaveBeenCalledWith(readyResult().input);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('does not start on its own when the running-routine check fails', async () => {
+    mocks.generate.mockResolvedValue(readyResult({
+      receipt: { id: 'run-1', requestId: 'request-1', inputFingerprint: 'a'.repeat(64), status: 'ready' },
+    }));
+    mocks.executionGetActive.mockRejectedValueOnce(new Error('network'));
+    const renderer = await render();
+    await generate(renderer);
+    await press(renderer, EXECUTION_START_LABEL);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    await press(renderer, EXECUTION_RELOAD_LABEL);
+    expect(mocks.executionStart).not.toHaveBeenCalled();
+    expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(true);
     await act(async () => { renderer.unmount(); });
   });
 
@@ -1073,4 +1116,180 @@ describe('task 5 preflight: condition-aware generation', () => {
       ).length > 0
     );
   }
+});
+
+describe('task 4: Today verification-gap card', () => {
+  const AUDIT = {
+    ownerCopy: {
+      summary: 'Some items need attention in Product verification.',
+      items: ['Product version cannot be verified.'],
+      categories: ['product'],
+    },
+    gapCount: 1,
+  };
+
+  function hasCard(renderer: ReactTestRenderer): boolean {
+    return renderer.root.findAll(
+      node => node.props.accessibilityLabel === VERIFICATION_CARD_HEADING,
+    ).length > 0;
+  }
+
+  it('shows the card with a ready decision without changing persistence or start eligibility', async () => {
+    mocks.generate.mockResolvedValue(readyResult({ audit: AUDIT }));
+    const renderer = await render();
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(true);
+    expect(text(renderer)).toContain('product version cannot be verified.');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(mocks.recordRun).not.toHaveBeenCalled();
+    // No trusted receipt in this fixture: the card must not make Start available.
+    expect(hasButton(renderer, EXECUTION_START_LABEL)).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('hides the card when the advisory is absent', async () => {
+    mocks.generate.mockResolvedValue(readyResult());
+    const renderer = await render();
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('hides the card for fail-closed statuses even if an advisory is attached', async () => {
+    const results = [
+      { status: 'needs_setup', missing: [GAP], audit: AUDIT },
+      { status: 'content_pending', audit: AUDIT },
+      { status: 'source_error', detail: 'Could not read records.', audit: AUDIT },
+    ];
+    for (const result of results) {
+      mocks.generate.mockResolvedValue(result);
+      const renderer = await render();
+      await generate(renderer);
+      expect(hasCard(renderer)).toBe(false);
+      await act(async () => { renderer.unmount(); });
+    }
+  });
+
+  it('uses cautious zero-gap wording in the controller', async () => {
+    mocks.generate.mockResolvedValue(readyResult({
+      audit: {
+        ownerCopy: { summary: 'No verification gaps identified.', items: [], categories: [] },
+        gapCount: 0,
+      },
+    }));
+    const renderer = await render();
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(true);
+    expect(text(renderer)).toContain(VERIFICATION_ZERO_GAP.toLowerCase());
+    expect(text(renderer)).not.toContain('routine complete');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('drops an earlier owner’s card on owner switch and ignores a stale response', async () => {
+    const marked = (mark: string) => readyResult({
+      audit: {
+        ownerCopy: {
+          summary: 'Some items need attention in Product verification.',
+          items: [`Synthetic ${mark} verification note.`],
+          categories: ['product'],
+        },
+        gapCount: 1,
+      },
+    });
+
+    mocks.generate.mockResolvedValue(marked('owner-a'));
+    let renderer = await render(OWNER);
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(true);
+    expect(text(renderer)).toContain('synthetic owner-a verification note.');
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { key: 'owner-2', ownerId: 'owner-2', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    expect(hasCard(renderer)).toBe(false);
+    expect(text(renderer)).not.toContain('synthetic owner-a verification note.');
+    await act(async () => { renderer.unmount(); });
+
+    mocks.generate.mockImplementation(
+      () => new Promise(resolve => { setTimeout(() => resolve(marked('stale')), 25); }),
+    );
+    await act(async () => {
+      renderer = create(createElement(TodayGuidance, { ownerId: OWNER, onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await completeCheckIn(renderer);
+    await act(async () => {
+      button(renderer, 'Generate my plan').props.onPress();
+      await Promise.resolve();
+    });
+    mocks.generate.mockResolvedValue({ status: 'content_pending' });
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { key: 'owner-3', ownerId: 'owner-3', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await Promise.resolve();
+    });
+    expect(text(renderer)).not.toContain('synthetic stale verification note.');
+    expect(hasCard(renderer)).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('drops an earlier owner’s card on a same-mounted owner switch and ignores a late response', async () => {
+    const marked = (mark: string) => readyResult({
+      audit: {
+        ownerCopy: {
+          summary: 'Some items need attention in Product verification.',
+          items: [`Synthetic ${mark} verification note.`],
+          categories: ['product'],
+        },
+        gapCount: 1,
+      },
+    });
+
+    mocks.generate.mockResolvedValue(marked('same-mounted-owner-a'));
+    let renderer = await render(OWNER);
+    await generate(renderer);
+    expect(hasCard(renderer)).toBe(true);
+    expect(text(renderer)).toContain('synthetic same-mounted-owner-a verification note.');
+
+    // No key: the very same mounted instance receives a different ownerId.
+    // The controller must discard the stored result synchronously, before any
+    // frame can paint the previous owner's advisory.
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { ownerId: 'owner-2', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    expect(hasCard(renderer)).toBe(false);
+    expect(text(renderer)).not.toContain('synthetic same-mounted-owner-a verification note.');
+    expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    await act(async () => { renderer.unmount(); });
+
+    // A response already in flight for the earlier owner must not paint either.
+    mocks.generate.mockImplementation(
+      () => new Promise(resolve => { setTimeout(() => resolve(marked('same-mounted-stale')), 25); }),
+    );
+    await act(async () => {
+      renderer = create(createElement(TodayGuidance, { ownerId: OWNER, onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await completeCheckIn(renderer);
+    await act(async () => {
+      button(renderer, 'Generate my plan').props.onPress();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      renderer.update(createElement(TodayGuidance, { ownerId: 'owner-3', onNavigate: vi.fn() }));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+      await Promise.resolve();
+    });
+    expect(text(renderer)).not.toContain('synthetic same-mounted-stale verification note.');
+    expect(hasCard(renderer)).toBe(false);
+    expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    await act(async () => { renderer.unmount(); });
+  });
 });

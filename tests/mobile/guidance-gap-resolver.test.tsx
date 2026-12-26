@@ -367,7 +367,7 @@ describe('the resolver on the screen', () => {
     mocks.generate.mockResolvedValue({ status: 'needs_setup', missing: [SERVICE_GAP] });
     const renderer = await render();
     await generate(renderer);
-    const service = button(renderer, 'Review your chemical services in My Hair');
+    const service = button(renderer, 'Review your colour & treatments in My Hair');
     expect(service.props.accessibilityLabel).not.toContain('→');
     expect(text(renderer)).not.toContain('→');
     await act(async () => { renderer.unmount(); });
@@ -442,7 +442,7 @@ describe('the resolver on the screen', () => {
     mocks.generate.mockResolvedValue({ status: 'needs_setup', missing: [SERVICE_GAP] });
     const renderer = await render();
     await generate(renderer);
-    const service = button(renderer, 'Review your chemical services in My Hair');
+    const service = button(renderer, 'Review your colour & treatments in My Hair');
     const style = service.props.style as Record<string, unknown>[];
     expect((style[0] as { minHeight?: number }).minHeight).toBeGreaterThanOrEqual(44);
     await act(async () => { renderer.unmount(); });

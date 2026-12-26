@@ -31,4 +31,30 @@ describe('backup rehearsal script contract', () => {
     expect(script).not.toMatch(/postgres(ql)?:\/\/[^/\s]*:[^/\s]*@/);
     expect(script).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
   });
+
+  it('rejects a malformed RETENTION_DAYS instead of reporting silent success', async () => {
+    const script = await readFile('scripts/backup-restore.sh', 'utf8');
+    // The cleanup pass must validate RETENTION_DAYS as a non-negative integer
+    // before invoking find, so a malformed value fails loudly rather than
+    // matching zero files and logging "Deleted 0 backup(s)".
+    expect(script).toMatch(/RETENTION_DAYS must be a non-negative integer/);
+    expect(script).toMatch(/case "\$RETENTION_DAYS" in/);
+    expect(script).toMatch(/\*\[!0-9\]\*/);
+  });
+});
+
+describe('restoring an existing archive into an empty target', () => {
+  it('is a supported command of the script', async () => {
+    const script = await readFile('scripts/backup-restore.sh', 'utf8');
+    expect(script).toMatch(/^ {4}restore-empty\) restore_empty /m);
+    expect(script).toMatch(/^ {2}restore-empty {2,}\S/m);
+  });
+
+  it.each([
+    'docs/runbooks/backup-restore-rehearsal.md',
+    'docs/runbooks/backend-rollout-2026-12-23.md',
+  ])('is named by %s', async (path) => {
+    const runbook = await readFile(path, 'utf8');
+    expect(runbook).toContain('backup-restore.sh restore-empty');
+  });
 });

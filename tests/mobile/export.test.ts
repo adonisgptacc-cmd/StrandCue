@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   downloadExport,
   exportStatusMessage,
+  recentAuthMessage,
   requestExport,
   statusExport,
 } from '../../apps/mobile/src/export-api';
@@ -71,5 +72,37 @@ describe('export mobile boundary', () => {
     await expect(downloadExport(jobId)).rejects.toThrow(/download-link-expired/i);
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'recent-auth-required' } });
     await expect(requestExport(operationId, 'json')).rejects.toThrow(/recent-auth-required/i);
+  });
+
+  // Postgres renders timestamptz inside jsonb with a +00:00 offset and trims
+  // trailing fraction zeros. These are the shapes the real RPCs return.
+  it('accepts the UTC timestamps Postgres actually returns', async () => {
+    rpc.mockResolvedValueOnce({
+      data: { jobId, status: 'completed', recordCount: 12, expiresAt: '2026-12-24T19:26:39.853916+00:00' },
+      error: null,
+    });
+    await expect(requestExport(operationId, 'json')).resolves.toMatchObject({ jobId });
+    rpc.mockResolvedValueOnce({
+      data: { jobId, status: 'completed', format: 'json', recordCount: 12, createdAt: '2026-12-23T10:00:00.12+00:00', completedAt: '2026-12-23T10:00:00+00:00', expiresAt: '2026-12-24T10:00:00.12+00:00', errorMessage: null },
+      error: null,
+    });
+    await expect(statusExport(jobId)).resolves.toMatchObject({ status: 'completed' });
+    rpc.mockResolvedValueOnce({ data: { jobId, format: 'json', expiresAt: '2026-12-24T10:00:00.12+00:00', document: {} }, error: null });
+    await expect(downloadExport(jobId)).resolves.toMatchObject({ jobId });
+  });
+
+  it('still rejects a non-UTC or offset-free timestamp', async () => {
+    for (const expiresAt of ['2026-12-24T12:00:00+02:00', '2026-12-24T10:00:00']) {
+      rpc.mockResolvedValueOnce({ data: { jobId, status: 'completed', recordCount: 1, expiresAt }, error: null });
+      await expect(requestExport(operationId, 'json')).rejects.toThrow();
+    }
+  });
+
+  it('explains size and expiry failures without raw error codes', () => {
+    expect(recentAuthMessage('payload-too-large')).toMatch(/too large/i);
+    expect(recentAuthMessage('payload-too-large')).not.toContain('payload-too-large');
+    expect(recentAuthMessage('download-link-expired')).toMatch(/expired.*new export/i);
+    expect(recentAuthMessage('export-not-ready')).toBe('That export is not available. Request a new export.');
+    expect(recentAuthMessage('connection lost')).toBe('connection lost');
   });
 });

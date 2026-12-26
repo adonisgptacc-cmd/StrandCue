@@ -204,3 +204,12 @@ reviewer fields null, rationale citing directions never the category name):
 shampoo → `cleanse`, conditioner → `condition`. No other capability is
 inferred. The production bundle is untouched: still draft, withdrawn
 placeholder rule, empty capabilities.
+
+## 26 December 2026: photographed shampoo version and signed review
+
+- Added catalogue version `40a9cc3e-0d0d-4a53-9a53-0c2f0c240533` for the Banana shampoo bottle
+  photographed on 20 December, label code C240533/1. The web version keeps C244837/1.
+- Lynnette Adonis (author) and Marion Adonis (independent reviewer) signed the
+  [review pack](../../research/review-packs/2026-12-26-basic-wash/review-pack.md). Three evidence records and two
+  capability decisions are approved. The six web records stay drafts.
+- Nothing is published.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { supabase } from './client';
+import { deletionGraceDays } from './deletion-grace';
 
 const DeletionRequestSchema = z.object({
   operationId: z.string().uuid(),
@@ -49,9 +50,22 @@ export async function statusDeletion(): Promise<DeletionStatus> {
   return DeletionStatusSchema.parse(data);
 }
 
+function purgeEarliestDate(deletedAt: string | null): string | null {
+  // Postgres sends microseconds, which not every JavaScript engine parses.
+  const requested = deletedAt ? Date.parse(deletedAt.replace(/(\.\d{3})\d+/, '$1')) : Number.NaN;
+  if (Number.isNaN(requested)) return null;
+  return new Date(requested + deletionGraceDays * 86_400_000)
+    .toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
 export function deletionStatusMessage(status: DeletionStatus): string {
   if (status.accountStatus === 'deleted') return 'This account has been permanently deleted.';
-  if (status.accountStatus === 'deleting') return 'Deletion is in progress. Access is blocked. You can cancel while purging has not run.';
+  if (status.accountStatus === 'deleting') {
+    const from = purgeEarliestDate(status.deletedAt);
+    return from
+      ? `Deletion is in progress. Access is blocked. Your records can be permanently deleted on or after ${from}; you can cancel until that happens.`
+      : 'Deletion is in progress. Access is blocked. You can cancel while purging has not run.';
+  }
   return 'Account active.';
 }
 
@@ -63,7 +77,7 @@ export function recentAuthMessage(message: string): string {
 
 export function deletionCancelMessage(message: string): string {
   if (message.includes('recent-auth-required')) {
-    return 'For your security, sign out and sign in again, then retry deletion.';
+    return 'For your security, sign out and sign in again, then cancel the deletion.';
   }
   if (message.includes('deletion-not-in-progress')) {
     return 'There is no deletion in progress. The account is active.';

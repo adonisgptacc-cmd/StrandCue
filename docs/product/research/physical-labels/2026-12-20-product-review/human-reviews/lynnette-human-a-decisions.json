@@ -1,0 +1,141 @@
+{
+  "reviewerAsEntered": "Lynnette adonis",
+  "dateTimeAsEntered": "21.12.26 18:00",
+  "timeZone": "Not specified",
+  "sourceFile": "StrandCue December Human A Review.lynnett.docx",
+  "sourceSha256": "2f0398d7d765d03a413ccc2cce5c1ec4b1da4372e12946285e766efa70d6d2cd",
+  "reviewedPacketDigest": "770EDFCCAEA5B3DB22ED046B23F910C9D2640E4DF7BB095E5D914AAB3F757FCC",
+  "selectionMethod": "X marks before Accept/adopt",
+  "decisions": [
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X  Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  XAccept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  XAccept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  XAccept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selection": "Accept/adopt",
+      "originalText": "Decision  X Accept/adopt   \u2610 Correct   \u2610 Reject   \u2610 Insufficient evidence"
+    }
+  ],
+  "overallDecision": "Blank",
+  "signature": "Blank",
+  "reasoningFields": "Blank",
+  "scope": "Earlier packet; refreshed manufacturer comparisons remain pending review"
+}

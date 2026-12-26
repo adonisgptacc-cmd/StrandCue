@@ -243,7 +243,7 @@ describe('Cue Check journey through the real client boundary', () => {
     c.editDraft({ timing: 'immediate', observedAt: OBSERVED_AT, overallResult: 'better', dryness: 'unknown', notes: ' as typed ' });
     await c.save();
     expect(c.getState()).toMatchObject({ phase: 'offline-pending' });
-    expect(c.getState().failure?.message).toBe(CUE_CHECK_ERROR_COPY.offline);
+    expect(c.getState().failure?.message).toBe('You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.');
     expect(c.getState().draft).toMatchObject({ notes: ' as typed ' });
     await c.retry();
     const [first, second] = rpcMocks.rpc.mock.calls;

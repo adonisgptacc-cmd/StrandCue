@@ -1,7 +1,7 @@
-import type { CompiledRule, EngineInput, EngineStageId, RuleEffect, StageTraceEntry } from '../contracts.js';
-import { collectFactIds, evaluateExpression, isBlockingResolution } from './evaluate-expression.js';
-import type { PipelineState, Provenance, StageFunction } from './state.js';
-import { compareStrings, mergeProvenance, stageIndexOf, uniqueSorted } from './state.js';
+import type { CompiledRule, EngineInput, EngineStageId, RuleEffect, StageTraceEntry } from '../contracts.ts';
+import { collectFactIds, evaluateExpression, isBlockingResolution } from './evaluate-expression.ts';
+import type { PipelineState, Provenance, StageFunction } from './state.ts';
+import { compareStrings, mergeProvenance, stageIndexOf, uniqueSorted } from './state.ts';
 
 type EffectKind = RuleEffect['kind'];
 
