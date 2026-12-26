@@ -15,6 +15,7 @@ vi.mock('react-native',()=>{
   };
   return {ScrollView:host('main'),Text:host('span'),TextInput:host('input'),View:host('div'),Pressable:host('button'),StyleSheet:{create:(v:unknown)=>v}};
 });
+vi.mock('../../apps/mobile/src/owner-device-data',()=>({clearOwnerDeviceData:vi.fn(async()=>undefined)}));
 vi.mock('expo-crypto',()=>({randomUUID:mocks.uuid}));
 vi.mock('../../apps/mobile/src/deletion-api',()=>({requestDeletion:mocks.request,cancelDeletion:mocks.cancel,statusDeletion:mocks.status,
   deletionCancelMessage:mocks.cancelMessage,

@@ -23,7 +23,7 @@ import { HeatCoachEntry } from './HeatCoachEntry';
 import { ReminderCalendar } from './ReminderCalendar';
 import { createReminderStore } from './reminder-store';
 import { activateReminderOwner, deactivateReminderOwner, reconcileDeviceReminders } from './reminder-notifications';
-import { clearReminderOwnerState } from './reminder-owner-lifecycle';
+import { clearOwnerDeviceData } from './owner-device-data';
 import { planReminderSchedules } from '../../../packages/domain/src/index';
 import type { OwnedHeatItem } from './HeatCoachIntent';
 import { ExportScreen } from './screens/ExportScreen';
@@ -31,7 +31,6 @@ import { DeletionScreen } from './screens/DeletionScreen';
 import { deletionStatusMessage, statusDeletion, type DeletionStatus } from './deletion-api';
 import { changeUsername, suggestUsernames, usernameErrorMessage, usernameHelperText, usernameIdeasLabel } from './settings-api';
 import { consentErrorMessage, consentPurposeLabel, listConsents, optionalPurposes, setConsent, type ConsentList, type ConsentPurpose } from './consent-api';
-import { clearServiceDrafts } from './service-form';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import * as Crypto from 'expo-crypto';
 import { Button, Field, Page, styles, display, fieldLabel } from './ui';
@@ -319,9 +318,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
       // is leaving. They are cleared before the sign-out, so the next person
       // to use this device cannot read them.
       clearAllCheckInDrafts();
-      await secureStorage.removeItem(`strandcue-draft-${user.id}`);
-      await clearServiceDrafts(secureStorage, user.id);
-      await clearReminderOwnerState(user.id);
+      await clearOwnerDeviceData(user.id);
       await weatherController.clearOwner();
       const {error: issue} = await supabase!.auth.signOut({scope:'local'});
       if (issue) throw issue;

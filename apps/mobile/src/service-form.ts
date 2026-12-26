@@ -103,13 +103,20 @@ function withDraftLock<T>(storage: ServiceDraftStorage, owner: string, action: (
   return next;
 }
 
-async function transitionServiceDraftOwnerUnlocked(storage: ServiceDraftStorage, nextOwner: string | null): Promise<void> {
+async function transitionServiceDraftOwnerUnlocked(
+  storage: ServiceDraftStorage, nextOwner: string | null, clearDeparting?: (owner: string) => Promise<void>,
+): Promise<void> {
   const validatedNextOwner = nextOwner === null ? null : uuid.parse(nextOwner);
   const storedOwner = await storage.getItem(serviceDraftOwnerKey);
   const parsedOwner = uuid.safeParse(storedOwner);
   const previousOwner = parsedOwner.success ? parsedOwner.data : null;
   if (storedOwner && !parsedOwner.success) await storage.removeItem(serviceDraftOwnerKey);
-  if (previousOwner && previousOwner !== validatedNextOwner) await clearServiceDrafts(storage, previousOwner);
+  if (previousOwner && previousOwner !== validatedNextOwner) {
+    await clearServiceDrafts(storage, previousOwner);
+    // The stored owner is the only record of who was here after a restart, so
+    // it is kept until their other device data is gone too.
+    await clearDeparting?.(previousOwner);
+  }
   if (validatedNextOwner === previousOwner) return;
   if (validatedNextOwner) await storage.setItem(serviceDraftOwnerKey, validatedNextOwner);
   else await storage.removeItem(serviceDraftOwnerKey);
@@ -119,10 +126,11 @@ export function transitionServiceDraftOwner(
   storage: ServiceDraftStorage,
   nextOwner: string | null,
   isCurrent: () => boolean = () => true,
+  clearDeparting?: (owner: string) => Promise<void>,
 ): Promise<void> {
   return withDraftLock(storage, serviceDraftOwnerKey, async () => {
     if (!isCurrent()) return;
-    await transitionServiceDraftOwnerUnlocked(storage, nextOwner);
+    await transitionServiceDraftOwnerUnlocked(storage, nextOwner, clearDeparting);
   });
 }
 

@@ -263,8 +263,8 @@ describe('public website content', () => {
 
   it('identifies the operator and contact consistently', () => {
     const effectiveDates: Readonly<Record<string, string>> = {
-      '/privacy': '6 December 2026',
-      '/delete-account': '8 October 2026',
+      '/privacy': '26 December 2026',
+      '/delete-account': '26 December 2026',
       '/support': '8 October 2026',
       '/terms': '8 October 2026',
     };
@@ -303,6 +303,12 @@ describe('public website content', () => {
     expect(emailLinks).toContain('mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request');
     expect(emailLinks.every(link => link === 'mailto:support@strandcue.co.za'
       || link === 'mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request')).toBe(true);
+  });
+
+  it('states the 30-day cancellation window wherever deletion is explained', () => {
+    for (const file of ['delete-account/index.html', 'privacy/index.html']) {
+      expect(readPage(file), `missing cancellation window on ${file}`).toContain('cancel the request for 30 days');
+    }
   });
 
   it('describes only verified privacy behavior', () => {

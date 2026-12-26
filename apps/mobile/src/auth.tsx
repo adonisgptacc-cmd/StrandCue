@@ -6,6 +6,7 @@ import { RECOVERY_ACTIVE_KEY, RECOVERY_KEY, secureStorage, supabase } from './cl
 import { authNeedsLoading, isApprovedAuthCallback, isRefusedRecoveryCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import { transitionServiceDraftOwner } from './service-form';
+import { clearOwnerDeviceData } from './owner-device-data';
 import { clearReminderOwnerState } from './reminder-owner-lifecycle';
 import { Button, Field, Page, styles } from './ui';
 
@@ -20,7 +21,7 @@ const refreshDeferredNotice = 'Your session could not be refreshed yet. Your ope
 const sessionCheckFailedNotice = 'Your session could not be verified. Check your connection and try again.';
 /** Wait before the nth automatic session check after an offline start. */
 export const reconnectDelayMs = (attempt: number) => Math.min(3_000 * 2 ** (attempt - 1), 15_000);
-const reminderCleanupNotice = 'Saved reminders could not be cleared from this device. Please try signing out again before sharing it.';
+const deviceCleanupNotice = 'Saved drafts and reminders could not be cleared from this device. Please try signing out again before sharing it.';
 const authCallbackUrl = 'https://strandcue.adonisgptacc.workers.dev/auth/callback';
 
 type RecoveryAuth = {
@@ -119,14 +120,14 @@ export function useAccount() {
       client.auth.stopAutoRefresh();
       void client.auth.signOut({scope: 'local'}).catch(() => undefined);
       if (departingOwner) {
-        void clearReminderOwnerState(departingOwner).catch(() => {
-          if (mounted && request === epoch) setNotice(reminderCleanupNotice);
+        void clearOwnerDeviceData(departingOwner).catch(() => {
+          if (mounted && request === epoch) setNotice(deviceCleanupNotice);
         });
       }
       // The temporary check-in and the resolver state belong to the account
       // that is going away. They live in memory only, and they go with it.
       clearAllCheckInDrafts();
-      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch).catch(() => {
+      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
         if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
       });
     };
@@ -143,16 +144,16 @@ export function useAccount() {
             clearAccountState(sessionRevokedNotice, request);
             return null;
           }
-          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard), isCurrent);
+          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard, clearOwnerDeviceData), isCurrent);
         })
         .then(async outcome => {
         if (outcome && isCurrent()) {
           const departingOwner = verifiedUser.current?.id;
           if (departingOwner && departingOwner !== outcome.user?.id) {
-            try { await clearReminderOwnerState(departingOwner); }
+            try { await clearOwnerDeviceData(departingOwner); }
             catch {
               if (!isCurrent()) return;
-              clearAccountState(reminderCleanupNotice, request);
+              clearAccountState(deviceCleanupNotice, request);
               return;
             }
           }
@@ -236,11 +237,11 @@ export function useAccount() {
         // belonged to it are cleared with it.
         clearAllCheckInDrafts();
         if (departingOwner) {
-          void clearReminderOwnerState(departingOwner).catch(() => {
-            if (mounted && request === epoch) setNotice(reminderCleanupNotice);
+          void clearOwnerDeviceData(departingOwner).catch(() => {
+            if (mounted && request === epoch) setNotice(deviceCleanupNotice);
           });
         }
-        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch).catch(() => {
+        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
           if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
         });
       } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current && !signInChosen) refresh(event === 'SIGNED_IN'); }, 0);
@@ -278,7 +279,7 @@ export function useAccount() {
           recoveryRef.current = false;
           const departingOwner = verifiedUser.current?.id;
           verifiedUser.current = null;
-          if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(reminderCleanupNotice); });
+          if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(deviceCleanupNotice); });
           if (mounted) { setUser(null); setRecovery(false); setLoading(false); setNotice(recoveryFailureMessage(outcome.reason)); }
           return;
         }
@@ -290,7 +291,7 @@ export function useAccount() {
         verifiedUser.current = null;
         await secureStorage.removeItem(RECOVERY_KEY).catch(() => undefined);
         await client.auth.signOut({scope: 'local'}).catch(() => undefined);
-        if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(reminderCleanupNotice); });
+        if (departingOwner) void clearReminderOwnerState(departingOwner).catch(() => { if (mounted) setNotice(deviceCleanupNotice); });
         if (mounted) { setUser(null); setRecovery(false); setLoading(false); setNotice(recoveryFailureMessage('failure')); }
       }
       finally { processing = false; }

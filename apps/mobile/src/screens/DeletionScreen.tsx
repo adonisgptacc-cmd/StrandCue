@@ -10,7 +10,9 @@ import {
   statusDeletion,
   type DeletionStatus,
 } from '../deletion-api';
+import { deletionGraceDays } from '../deletion-grace';
 import { clearCheckInDraft } from '../guidance/current-condition-state';
+import { clearOwnerDeviceData } from '../owner-device-data';
 import { Button, styles } from '../ui';
 
 const CONFIRM_TEXT = 'DELETE MY ACCOUNT';
@@ -79,6 +81,7 @@ function OwnerDeletionScreen({ owner, onCancelled }: Props) {
       // resolver state that belonged to it go with it, whether or not this
       // screen is still on the way out.
       clearCheckInDraft(owner);
+      const deviceCleared = await clearOwnerDeviceData(owner).then(() => true, () => false);
       if (!alive.current) return;
       pendingRequest.current = null;
       setRetryPending(false);
@@ -86,6 +89,7 @@ function OwnerDeletionScreen({ owner, onCancelled }: Props) {
       setReason('');
       setConfirmText('');
       await refresh();
+      if (!deviceCleared && alive.current) setError('Your deletion request was accepted, but saved drafts could not be cleared from this device. Sign out before sharing it.');
     } catch (caught) {
       if (!alive.current) return;
       setError(recentAuthMessage((caught as { message?: string })?.message ?? 'Deletion could not be requested.'));
@@ -115,7 +119,7 @@ function OwnerDeletionScreen({ owner, onCancelled }: Props) {
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <View style={styles.card}>
       <Text style={styles.heading}>Delete account</Text>
-      <Text style={styles.body}>Deleting removes your Hair Passport, services, activities, shelf, tools and history. Catalogue facts stay. This cannot be undone after purging runs.</Text>
+      <Text style={styles.body}>Deleting removes your Hair Passport, services, activities, shelf, tools and history. Catalogue facts stay. You can cancel for {deletionGraceDays} days; after that your records are permanently deleted and this cannot be undone. Drafts and reminders on this device are removed as soon as you ask.</Text>
       {status && <Text style={styles.body}>{deletionStatusMessage(status)}</Text>}
     </View>
     {status?.accountStatus === 'deleting' && <>
