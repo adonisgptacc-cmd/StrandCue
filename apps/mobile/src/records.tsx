@@ -113,7 +113,8 @@ function SettingsView({ owner, profile, busy, weatherController, onLogout, onPro
         <Text style={styles.body}>On (required)</Text>
       </View>
       {consents === null && <Text style={styles.body}>Loading choices…</Text>}
-      {optionalPurposes.map(purpose => <View key={purpose} style={styles.row}>
+      {/* Saved safety report details are granted only where their wording is shown, so this row can only withdraw them. */}
+      {optionalPurposes.filter(purpose => purpose !== 'safety_report_details' || consents?.[purpose] === true).map(purpose => <View key={purpose} style={styles.row}>
         <Text style={styles.label}>{consentPurposeLabel(purpose)}</Text>
         <Button title={consents?.[purpose] ? 'On — turn off' : 'Off — turn on'} secondary disabled={saving} onPress={() => void toggleConsent(purpose, !(consents?.[purpose] ?? false))} />
       </View>)}
