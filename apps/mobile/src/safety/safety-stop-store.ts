@@ -63,6 +63,8 @@ export interface SafetyStopMemory {
   /** The account's data was cleared: late work must write nothing. */
   forgotten: boolean;
   sending: { operationId: string; result: Promise<string> } | null;
+  /** Every send not yet settled, including ones `sending` no longer tracks. */
+  readonly inFlight: Set<Promise<string>>;
   refreshing: Promise<void> | null;
   refreshAgain: boolean;
   lifting: Promise<void> | null;
@@ -80,7 +82,7 @@ export function safetyStopMemory(owner: string): SafetyStopMemory {
   const memory: SafetyStopMemory = {
     snapshot: { status: 'loading', enabled: null, pendingSync: false, reportId: null },
     pending: null, damaged: false, epoch: 0, reports: 0, forgotten: false,
-    sending: null, refreshing: null, refreshAgain: false, lifting: null, liftOperationId: null,
+    sending: null, inFlight: new Set(), refreshing: null, refreshAgain: false, lifting: null, liftOperationId: null,
     listeners,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };

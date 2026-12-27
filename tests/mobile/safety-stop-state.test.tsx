@@ -371,13 +371,72 @@ describe('the owner’s safety stop', () => {
     let first!: Promise<unknown>;
     await act(async () => { first = current.report('check_in'); });
     await flush();
-    mocks.rpc.mockImplementationOnce(async () => ({ data: null, error: new Error('network down') }));
+    // The newer stop stays unsendable; the held call is already under way.
+    mocks.rpc.mockImplementation(async () => ({ data: null, error: new Error('network down') }));
     await run(() => current.report('plan'));
     const newer = mocks.values.get(KEY_A);
     await run(async () => { gate.release(); await first; });
     expect(mocks.values.get(KEY_A)).toBe(newer);
     expect(current.pendingSync).toBe(true);
     expect(current.reportId).toBeNull();
+  });
+
+  it('a lift waits for an older send that is still on its way', async () => {
+    await mount();
+    const gate = holdNext('record_safety_stop');
+    let first!: Promise<unknown>;
+    await act(async () => { first = current.report('check_in'); });
+    await flush();
+    await run(() => current.report('plan'));
+    let lifting!: Promise<unknown>;
+    await act(async () => { lifting = current.lift(); });
+    await flush();
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).not.toContain('lift_safety_stops');
+    await run(async () => { gate.release(); await first; await lifting; });
+    expect(server.open).toBe(false);
+    expect(current.status).toBe('clear');
+  });
+
+  it('reads the state again when an older send opens a stop after clear', async () => {
+    await mount();
+    const gate = holdNext('record_safety_stop');
+    let first!: Promise<unknown>;
+    await act(async () => { first = current.report('check_in'); });
+    await flush();
+    await run(() => current.report('plan'));
+    server.open = false;
+    await run(() => current.refresh());
+    expect(current.status).toBe('clear');
+    await run(async () => { gate.release(); await first; });
+    expect(server.open).toBe(true);
+    expect(current.status).toBe('stopped');
+  });
+
+  it('does not send from a refresh whose storage write outlasted the start of a lift', async () => {
+    server.online = false;
+    await mount();
+    mocks.storage.setItem.mockRejectedValueOnce(new Error('full'));
+    await run(() => current.report('check_in'));
+    server.online = true;
+    server.enabled = false;
+    let written!: () => void;
+    mocks.storage.setItem.mockImplementationOnce(async (key, value) => {
+      await new Promise<void>(resolve => { written = resolve; });
+      mocks.values.set(key, value);
+    });
+    let refreshing!: Promise<void>;
+    await act(async () => { refreshing = current.refresh(); });
+    await flush();
+    const gate = holdNext('lift_safety_stops');
+    mocks.rpc.mockClear();
+    let lifting!: Promise<unknown>;
+    await act(async () => { lifting = current.lift(); });
+    await flush();
+    await run(async () => { written(); });
+    expect(mocks.rpc.mock.calls.filter(([name]) => name === 'record_safety_stop')).toHaveLength(1);
+    await run(async () => { gate.release(); await lifting; await refreshing; });
+    expect(current.status).toBe('clear');
+    expect(mocks.values.has(KEY_A)).toBe(false);
   });
 
   it('writes an unsaved stop again on the next refresh', async () => {

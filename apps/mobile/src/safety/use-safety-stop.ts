@@ -52,6 +52,9 @@ function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promi
     if (current) memory.pending = null;
     memory.epoch += 1;
     publish(memory, current ? { reportId } : {});
+    // An older stop landing late is open again. This answer may predate a lift,
+    // so ask the server rather than trusting it.
+    if (!current && state.open) void refreshStop(owner, memory);
     // The marker goes down first, so the device never holds neither. If either
     // write fails the record stays and the same operation is sent again.
     try {
@@ -61,8 +64,10 @@ function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promi
     } catch { /* kept for the next try */ }
     return reportId;
   })().finally(() => {
+    memory.inFlight.delete(result);
     if (memory.sending?.result === result) memory.sending = null;
   });
+  memory.inFlight.add(result);
   memory.sending = { operationId: stop.operationId, result };
   return result;
 }
@@ -84,6 +89,8 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
   const marked = marker.status === 'fulfilled' && marker.value;
   const held = () => memory.pending !== null || memory.damaged;
   if (held() || (marked && unchanged)) publish(memory, { status: 'stopped' });
+  // Waited for twice: nothing is written during a lift, and a lift that starts
+  // while writing still holds back the send.
   await liftSettled(memory);
   if (memory.forgotten) return;
   if (memory.pending) {
@@ -93,6 +100,8 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
       await writePendingStop(secureStorage, owner, memory.pending).catch(() => undefined);
     }
   }
+  await liftSettled(memory);
+  if (memory.forgotten) return;
   if (memory.pending) await send(owner, memory, memory.pending).catch(() => undefined);
   const asked = memory.epoch;
   const server = await getSafetyStopState(owner).catch(() => null);
@@ -174,6 +183,8 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
       if (!isSafetyStopDisabled(error)) throw error;
     }
   }
+  // An older stop still on its way would otherwise land after the lift.
+  await Promise.allSettled(memory.inFlight);
   if (memory.forgotten) return;
   const epoch = memory.epoch;
   const overtaken = () => memory.reports !== reports;
