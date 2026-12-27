@@ -12,6 +12,7 @@
   },
   "scripts": {
     "check:runtime": "node scripts/check-runtime.ts",
+    "check:db-permissions": "node scripts/check-db-permissions.ts",
     "check:android-local": "node scripts/android-local-preflight.ts",
     "verify:android-artifact": "node scripts/verify-android-artifact.ts",
     "verify:supabase-owner-isolation": "node scripts/supabase-owner-isolation.ts",
