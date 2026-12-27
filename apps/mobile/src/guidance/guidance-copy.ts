@@ -431,6 +431,8 @@ export const EXECUTION_STATUS_LABELS = {
   completed: 'Completed',
   abandoned: 'Stopped',
 } as const;
+/** Shown in place of the reason the server stores when a safety stop ends a plan. */
+export const EXECUTION_ENDED_BY_SAFETY_STOP = 'your hair guidance was stopped';
 /** Today's headline once a routine exists: the server-confirmed state. */
 export const ROUTINE_HEADLINES = {
   in_progress: 'Your routine is in progress',

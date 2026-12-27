@@ -197,7 +197,7 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   const [routineStatus, setRoutineStatus] = useState<keyof typeof ROUTINE_HEADLINES | null>(null);
   // `loading` does not hold anything back: a stop this device knows of is read
   // before the network answers, and the database refuses a plan regardless.
-  const { status: safetyStatus, available: canReportSafety, planRefused } = useSafetyStop(ownerId);
+  const { status: safetyStatus, available: canReportSafety, lifts, planRefused } = useSafetyStop(ownerId);
   const stopped = safetyStatus === 'stopped';
   const [reportingSafety, setReportingSafety] = useState(false);
   const requestEpoch = useRef(0);
@@ -232,11 +232,14 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     if (draft !== null) dispatch({ type: 'restore_check_in', draft });
   }
 
-  // A stop ends whatever was here. The next plan starts from a new check-in.
+  // A stop ends whatever was here, also one that was lifted before this device
+  // heard of it. The next plan starts from a new check-in.
   const [seenStopped, setSeenStopped] = useState(false);
-  if (seenStopped !== stopped) {
+  const [seenLifts, setSeenLifts] = useState(lifts);
+  if (seenStopped !== stopped || seenLifts !== lifts) {
     setSeenStopped(stopped);
-    if (stopped) {
+    setSeenLifts(lifts);
+    if (stopped || seenLifts !== lifts) {
       dispatch({ type: 'safety_stopped' });
       setSaving(false);
       setSaveFailed(false);
@@ -244,23 +247,28 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
       setStartRequested(false);
       setRoutineStatus(null);
       setFocusSection(null);
-      setReportingSafety(false);
+      if (stopped) setReportingSafety(false);
     }
   }
   const wasStopped = useRef(false);
+  const endedLifts = useRef(lifts);
   const { releaseAbandoned: releaseStoppedPlan, retry: readPlanAgain } = restore;
   useEffect(() => {
-    if (stopped) {
-      wasStopped.current = true;
+    const missed = endedLifts.current !== lifts;
+    endedLifts.current = lifts;
+    if (stopped || missed) {
       requestEpoch.current += 1;
       inflight.current = false;
       releaseStoppedPlan();
-    } else if (wasStopped.current) {
+    }
+    if (stopped) {
+      wasStopped.current = true;
+    } else if (wasStopped.current || missed) {
       wasStopped.current = false;
       // The stop ended any plan on the server; ask rather than assume.
       readPlanAgain();
     }
-  }, [stopped, releaseStoppedPlan, readPlanAgain]);
+  }, [stopped, lifts, releaseStoppedPlan, readPlanAgain]);
 
   useEffect(() => {
     mounted.current = true;

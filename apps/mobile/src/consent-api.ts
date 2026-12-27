@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { abortable } from './abortable';
 import { supabase } from './client';
 
 export const ConsentPurposeSchema = z.enum([
@@ -32,14 +33,14 @@ const ConsentListSchema = z.object({
 export type ConsentReceipt = z.output<typeof ConsentReceiptSchema>;
 export type ConsentList = z.output<typeof ConsentListSchema>;
 
-async function callRpc(name: string, parameters: Record<string, unknown>): Promise<unknown> {
+async function callRpc(name: string, parameters: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
   if (!supabase) throw new Error('Consent is unavailable until the client is configured');
-  const { data, error } = await supabase.rpc(name, parameters);
+  const { data, error } = await abortable(supabase.rpc(name, parameters), signal);
   if (error) throw error;
   return data;
 }
 
-export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean): Promise<ConsentReceipt> {
+export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean, signal?: AbortSignal): Promise<ConsentReceipt> {
   const request = z.object({
     operationId: z.string().uuid(),
     purpose: ConsentPurposeSchema,
@@ -49,7 +50,7 @@ export async function setConsent(operationId: string, purpose: ConsentPurpose, g
     p_operation_id: request.operationId,
     p_purpose: request.purpose,
     p_granted: request.granted,
-  });
+  }, signal);
   return ConsentReceiptSchema.parse(data);
 }
 

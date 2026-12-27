@@ -20,6 +20,9 @@ const pendingKey = (owner: string) => `strandcue-safety-stop-${owner}`;
 /** The server has an open stop, so a restart without a connection stays stopped. */
 const seenKey = (owner: string) => `strandcue-safety-stop-seen-${owner}`;
 
+/** When the last lift this device knows of happened. */
+const liftKey = (owner: string) => `strandcue-safety-stop-lift-${owner}`;
+
 /** `damaged`: something was saved but cannot be read back, so it counts as a stop. */
 export async function readPendingStop(storage: SecureBackend, owner: string): Promise<PendingStop | 'damaged' | null> {
   let raw: string | null;
@@ -43,6 +46,13 @@ export async function readSeenStop(storage: SecureBackend, owner: string): Promi
 export const writeSeenStop = (storage: SecureBackend, owner: string) => storage.setItem(seenKey(owner), 'open');
 export const removeSeenStop = (storage: SecureBackend, owner: string) => storage.removeItem(seenKey(owner));
 
+/** An unreadable time counts as none, so the next answer clears what is on screen once more. */
+export async function readLastLift(storage: SecureBackend, owner: string): Promise<string | null> {
+  try { return await storage.getItem(liftKey(owner)); } catch { return null; }
+}
+export const writeLastLift = (storage: SecureBackend, owner: string, liftedAt: string) =>
+  storage.setItem(liftKey(owner), liftedAt);
+
 export interface SafetyStopSnapshot {
   readonly status: 'loading' | 'clear' | 'stopped';
   /** Whether the server accepts new reports. Null until it has answered. */
@@ -50,12 +60,15 @@ export interface SafetyStopSnapshot {
   readonly pendingSync: boolean;
   /** The server's id for the stop just sent. Held in memory only. */
   readonly reportId: string | null;
+  /** Lifts of stops this device never showed. Each one ends whatever was made before it. */
+  readonly lifts: number;
 }
 
 export interface SafetyStopMemory {
   snapshot: SafetyStopSnapshot;
   pending: PendingStop | null;
   damaged: boolean;
+  lastLiftedAt: string | null;
   /** Moves on each report, send and lift, so an older answer cannot undo a newer one. */
   epoch: number;
   /** Reports made, so a lift can tell that one arrived while it was running. */
@@ -80,8 +93,8 @@ export function safetyStopMemory(owner: string): SafetyStopMemory {
   if (existing) return existing;
   const listeners = new Set<() => void>();
   const memory: SafetyStopMemory = {
-    snapshot: { status: 'loading', enabled: null, pendingSync: false, reportId: null },
-    pending: null, damaged: false, epoch: 0, reports: 0, forgotten: false,
+    snapshot: { status: 'loading', enabled: null, pendingSync: false, reportId: null, lifts: 0 },
+    pending: null, damaged: false, lastLiftedAt: null, epoch: 0, reports: 0, forgotten: false,
     sending: null, inFlight: new Set(), refreshing: null, refreshAgain: false, lifting: null, liftOperationId: null,
     listeners,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -100,10 +113,33 @@ export async function hasUnsentStop(storage: SecureBackend, owner: string, possi
   try { return await readPendingStop(storage, owner) !== null; } catch { return possible; }
 }
 
-export async function clearSafetyStop(storage: SecureBackend, owner: string): Promise<void> {
+function forget(owner: string): SafetyStopMemory | undefined {
   const memory = memories.get(owner);
   if (memory) memory.forgotten = true;
   memories.delete(owner);
-  const results = await Promise.allSettled([removePendingStop(storage, owner), removeSeenStop(storage, owner)]);
+  return memory;
+}
+
+/**
+ * For a session that ended without the person signing out. An unsent stop stays
+ * on the device, under its owner's id, and is sent when that owner is back.
+ */
+export async function setAsideSafetyStop(storage: SecureBackend, owner: string): Promise<void> {
+  const unsent = forget(owner)?.pending;
+  // The first write may have failed, and the copy in memory is now gone.
+  if (unsent) await writePendingStop(storage, owner, unsent).catch(() => undefined);
+  await removeAll([removeSeenStop(storage, owner), storage.removeItem(liftKey(owner))]);
+}
+
+/** For a confirmed sign-out or a deleted account: nothing is kept. */
+export async function clearSafetyStop(storage: SecureBackend, owner: string): Promise<void> {
+  forget(owner);
+  await removeAll([
+    removePendingStop(storage, owner), removeSeenStop(storage, owner), storage.removeItem(liftKey(owner)),
+  ]);
+}
+
+async function removeAll(removals: Promise<void>[]): Promise<void> {
+  const results = await Promise.allSettled(removals);
   if (results.some(result => result.status === 'rejected')) throw new Error('safety-stop-cleanup-incomplete');
 }

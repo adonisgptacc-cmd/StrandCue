@@ -76,7 +76,7 @@ vi.mock('../../apps/mobile/src/service-form.ts', () => ({
 // What the cleanup removes is covered in owner-device-data.test.tsx; here the
 // spy only records which account auth asks to have cleared.
 vi.mock('../../apps/mobile/src/owner-device-data.ts', () => ({
-  clearOwnerDeviceData: accountMocks.clearReminderOwner,
+  clearEndedSession: accountMocks.clearReminderOwner,
 }));
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({
   clearReminderOwnerState: accountMocks.clearReminderOwner,

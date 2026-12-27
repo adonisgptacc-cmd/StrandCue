@@ -36,7 +36,7 @@ export const PROGRAMME_DUE_LABELS: Readonly<Record<ProgrammeDueStatus, string>> 
 
 /** Shown in place of what is due during a safety stop (SF-02). */
 export const PROGRAMME_STOPPED_COPY =
-  'Your hair guidance is stopped because a warning sign was reported. You can still read what you recorded, or stop this programme.';
+  'Your hair guidance is stopped because a warning sign was reported. You can still read what you recorded, and pause or stop this programme.';
 
 /** The named counting unit, never collapsed to a generic "washes". */
 export const PROGRAMME_UNIT_LABELS: Readonly<Record<WashCountUnit, string>> = {

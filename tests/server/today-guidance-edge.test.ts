@@ -129,9 +129,27 @@ describe('server Today guidance boundary', () => {
     const h = harness({ authenticate: vi.fn(async () => null) });
     const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }), h.deps);
     expect(response.status).toBe(401);
+    expect(h.readSafetyStop).not.toHaveBeenCalled();
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.reserveRequest).not.toHaveBeenCalled();
     expect(h.persistReady).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no token', '', async () => ({ id: USER })],
+    ['a failing sign-in check', 'Bearer user-token', async () => { throw new Error('auth down'); }],
+    ['an account id that is not one', 'Bearer user-token', async () => ({ id: 'someone' })],
+  ])('never reads a safety stop for %s', async (_name, authorization, authenticate) => {
+    const h = harness({ authenticate });
+    const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }, authorization), h.deps);
+    expect(response.status).toBe(401);
+    expect(h.readSafetyStop).not.toHaveBeenCalled();
+  });
+
+  it('answers source-changed when the plan was begun before a lift', async () => {
+    const h = harness({ persistReady: vi.fn(async () => { throw new Error('source-changed'); }) });
+    const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }), h.deps);
+    expect(response.status).toBe(409);
   });
 
   it('rejects a source correction between evaluation and persistence', async () => {
@@ -366,7 +384,7 @@ describe('deployed adapter with published production content', () => {
     edgeMocks.ownerRpc.mockImplementation(async (name: string) => ({
       data: name === 'get_guidance_source_revision' ? 2
         : name === 'reserve_today_guidance_request' ? { allowed: true }
-        : name === 'get_safety_stop_state' ? { enabled: false, open: false, openSince: null }
+        : name === 'get_safety_stop_state' ? { enabled: false, open: false, openSince: null, lastLiftedAt: null }
         : name === 'get_passport' ? null
           : { items: [], nextCursor: null },
       error: null,

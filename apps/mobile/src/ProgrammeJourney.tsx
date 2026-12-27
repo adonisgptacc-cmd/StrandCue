@@ -54,7 +54,7 @@ export function ProgrammeJourney({ owner, api, programmeOffer, now, onNavigate, 
     }
   }, [visibleState.phase, visibleState.lastSaved, visibleState.failure, onRefused]);
   useEffect(() => {
-    if (!stopped || visibleState.confirmation === null || visibleState.confirmation === 'abandon') return;
+    if (!stopped || visibleState.confirmation === null || visibleState.confirmation === 'abandon' || visibleState.confirmation === 'pause') return;
     // Ignored while it is being saved; this runs again once that settles.
     controller.cancelConfirmation();
     const { confirmation, phase } = controller.getState();

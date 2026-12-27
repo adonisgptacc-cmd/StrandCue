@@ -6,7 +6,7 @@ import { RECOVERY_ACTIVE_KEY, RECOVERY_KEY, secureStorage, supabase } from './cl
 import { authNeedsLoading, isApprovedAuthCallback, isRefusedRecoveryCallback, isSessionRevokedError, maxOfflineRefreshAttempts, parseRecoveryCallback, recoveryFailureMessage, resolveAuthRefresh, resolvedRefreshUser } from './contracts';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import { transitionServiceDraftOwner } from './service-form';
-import { clearOwnerDeviceData } from './owner-device-data';
+import { clearEndedSession } from './owner-device-data';
 import { clearReminderOwnerState } from './reminder-owner-lifecycle';
 import { Button, Field, Page, styles } from './ui';
 
@@ -120,14 +120,14 @@ export function useAccount() {
       client.auth.stopAutoRefresh();
       void client.auth.signOut({scope: 'local'}).catch(() => undefined);
       if (departingOwner) {
-        void clearOwnerDeviceData(departingOwner).catch(() => {
+        void clearEndedSession(departingOwner).catch(() => {
           if (mounted && request === epoch) setNotice(deviceCleanupNotice);
         });
       }
       // The temporary check-in and the resolver state belong to the account
       // that is going away. They live in memory only, and they go with it.
       clearAllCheckInDrafts();
-      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
+      void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearEndedSession).catch(() => {
         if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
       });
     };
@@ -144,13 +144,13 @@ export function useAccount() {
             clearAccountState(sessionRevokedNotice, request);
             return null;
           }
-          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard, clearOwnerDeviceData), isCurrent);
+          return resolveAuthRefresh(result, (owner, guard) => transitionServiceDraftOwner(secureStorage, owner, guard, clearEndedSession), isCurrent);
         })
         .then(async outcome => {
         if (outcome && isCurrent()) {
           const departingOwner = verifiedUser.current?.id;
           if (departingOwner && departingOwner !== outcome.user?.id) {
-            try { await clearOwnerDeviceData(departingOwner); }
+            try { await clearEndedSession(departingOwner); }
             catch {
               if (!isCurrent()) return;
               clearAccountState(deviceCleanupNotice, request);
@@ -237,11 +237,11 @@ export function useAccount() {
         // belonged to it are cleared with it.
         clearAllCheckInDrafts();
         if (departingOwner) {
-          void clearOwnerDeviceData(departingOwner).catch(() => {
+          void clearEndedSession(departingOwner).catch(() => {
             if (mounted && request === epoch) setNotice(deviceCleanupNotice);
           });
         }
-        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearOwnerDeviceData).catch(() => {
+        void transitionServiceDraftOwner(secureStorage, null, () => mounted && request === epoch, clearEndedSession).catch(() => {
           if (mounted && request === epoch) setNotice(serviceDraftCleanupNotice);
         });
       } else setTimeout(() => { if (mounted && initialLinkChecked && !recoveryRef.current && !signInChosen) refresh(event === 'SIGNED_IN'); }, 0);

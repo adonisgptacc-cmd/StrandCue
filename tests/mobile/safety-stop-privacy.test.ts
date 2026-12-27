@@ -4,6 +4,8 @@ import { act, create } from 'react-test-renderer';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { SafetySignSchema } from '../../packages/domain/src/safety-stop';
+import { createAnalytics } from '../../apps/mobile/src/analytics';
+import { createCrashReporter } from '../../apps/mobile/src/crash-report';
 import { holdSigns, useSafetyDetails } from '../../apps/mobile/src/safety/safety-details';
 import { useSafetyStop } from '../../apps/mobile/src/safety/use-safety-stop';
 import { flush } from '../helpers/native-render';
@@ -44,6 +46,7 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
 }));
 
 const signs = SafetySignSchema.options;
+const FORBIDDEN = /analytics|crash-report|console\.|notification/i;
 const logged: unknown[][] = [];
 /** Errors keep their text in properties JSON would drop. */
 const spelled = (value: unknown) => JSON.stringify(value, (_key, entry: unknown) =>
@@ -60,7 +63,7 @@ beforeAll(() => {
 
 describe('what the safety stop sends elsewhere', () => {
   it('leaves no sign key in analytics, crash reports or logs, through a failed save and a saved one', async () => {
-    const state = { enabled: true, open: true, openSince: '2026-12-27T10:00:00+00:00' };
+    const state = { enabled: true, open: true, openSince: '2026-12-27T10:00:00+00:00', lastLiftedAt: null };
     mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
       if (name === 'record_safety_stop') return { data: { reportId: REPORT, state }, error: null };
       if (name === 'consent_set') return { data: { purpose: args.p_purpose, granted: true, recordedAt: state.openSince }, error: null };
@@ -100,8 +103,33 @@ describe('what the safety stop sends elsewhere', () => {
     const saves = mocks.rpc.mock.calls.filter(call => call[0] === 'save_safety_stop_details');
     expect(saves).toHaveLength(2);
     expect(saves[1]![1]).toMatchObject({ p_signs: [...signs] });
-    const elsewhere = spelled({ analytics: mocks.analytics, crashes: mocks.crashes, logged, stored, device: [...mocks.values] });
-    for (const sign of signs) expect(elsewhere).not.toContain(sign);
+    expect(stored.map(([key]) => key)).toEqual([`strandcue-safety-stop-seen-${OWNER}`]);
+    expect(stored.every(([, value]) => value !== '')).toBe(true);
+    const elsewhere = () => spelled({ analytics: mocks.analytics, crashes: mocks.crashes, logged, stored, device: [...mocks.values] });
+    for (const sign of signs) expect(elsewhere()).not.toContain(sign);
+
+    // Each of those places is watched: a sign sent there would have been seen.
+    const [sign] = signs;
+    const leaks: [unknown[][], () => void][] = [
+      [mocks.analytics, () => createAnalytics().track('session_start', { sign })],
+      [mocks.crashes, () => createCrashReporter().report(new Error(sign))],
+      [logged, () => console.warn(sign)],
+    ];
+    for (const [seen, leak] of leaks) {
+      leak();
+      expect(elsewhere()).toContain(sign);
+      seen.pop();
+      expect(elsewhere()).not.toContain(sign);
+    }
+  });
+
+  it.each([
+    ["import { createAnalytics } from '../analytics';"],
+    ["import { createCrashReporter } from '../crash-report';"],
+    ['console.error(error);'],
+    ["import * as Notifications from 'expo-notifications';"],
+  ])('would notice %s in the safety code', source => {
+    expect(source).toMatch(FORBIDDEN);
   });
 
   it('has no path from the safety code to analytics, crash reports, the console or notifications', () => {
@@ -110,7 +138,7 @@ describe('what the safety stop sends elsewhere', () => {
     expect(files.length).toBeGreaterThan(0);
     for (const name of files) {
       const source = readFileSync(new URL(name, folder), 'utf8');
-      expect(source, name).not.toMatch(/analytics|crash-report|console\.|notification/i);
+      expect(source, name).not.toMatch(FORBIDDEN);
     }
   });
 });

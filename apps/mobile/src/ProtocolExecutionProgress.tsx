@@ -5,6 +5,7 @@ import type { ProtocolExecution as ProtocolExecutionRecord } from '../../../pack
 import {
   EXECUTION_ACTUAL_HEADING,
   extraUseSummary,
+  EXECUTION_ENDED_BY_SAFETY_STOP,
   EXECUTION_NOTHING_CONFIRMED,
   EXECUTION_PLANNED_HEADING,
   EXECUTION_STATUS_LABELS,
@@ -145,7 +146,7 @@ export function ExecutionProgress({
       <Text key={`extra-${index}`} style={styles.body}>{extraUseSummary(extra.itemName, extra.reason)}</Text>
     ))}
     {execution.closeReason !== null && (
-      <Text style={styles.body}>{`Stopped: ${execution.closeReason}`}</Text>
+      <Text style={styles.body}>{`Stopped: ${execution.closeReason === 'safety-stop' ? EXECUTION_ENDED_BY_SAFETY_STOP : execution.closeReason}`}</Text>
     )}
   </>;
 }

@@ -52,16 +52,16 @@ const content: SafetyContent = {
   version: 'test-1',
   approval: { author: 'A', reviewer: 'B', source: 'test', approvedAt: '2026-12-27' },
   signs: {
-    'severe-burning': 'PLACEHOLDER: burning',
-    'swelling': 'PLACEHOLDER: swelling',
-    'breathing-difficulty': 'PLACEHOLDER: breathing',
-    'eye-exposure': 'PLACEHOLDER: eye',
-    'open-wound': 'PLACEHOLDER: wound',
-    'sudden-patchy-loss': 'PLACEHOLDER: patchy',
+    'severe-burning': 'TEST burning',
+    'swelling': 'TEST swelling',
+    'breathing-difficulty': 'TEST breathing',
+    'eye-exposure': 'TEST eye',
+    'open-wound': 'TEST wound',
+    'sudden-patchy-loss': 'TEST patchy',
   },
-  urgentCare: 'PLACEHOLDER: urgent care',
-  savePrompt: 'PLACEHOLDER: save?',
-  liftConfirmation: 'PLACEHOLDER: confirm lift',
+  urgentCare: 'TEST urgent care',
+  savePrompt: 'TEST save?',
+  liftConfirmation: 'TEST confirm lift',
 };
 
 const reportId = '40000000-0000-4000-8000-000000000001';
@@ -72,7 +72,7 @@ const productChoices: SafetyProductChoice[] = [
   { userProductId: shelfProduct, label: 'Shelf oil', inPlan: false },
   { userProductId: planProduct, label: 'Plan shampoo', inPlan: true },
 ];
-const SIGN = 'What you noticed: PLACEHOLDER: swelling';
+const SIGN = 'What you noticed: TEST swelling';
 const CONFIRM = 'Stop my guidance';
 
 let owner = '';
@@ -158,7 +158,7 @@ describe('SafetyStopReport', () => {
     const { renderer } = open();
     expect(renderedText(renderer)).not.toContain('✓');
     press(renderer, SIGN);
-    expect(renderedText(renderer)).toContain('✓ PLACEHOLDER: swelling');
+    expect(renderedText(renderer)).toContain('✓ TEST swelling');
     expect(hasPressable(renderer, SIGN)).toBe(true);
   });
 
@@ -257,7 +257,7 @@ describe('SafetyStopScreen', () => {
     press(renderer, 'Product: Not sure');
     act(() => renderer.unmount());
     const memory = safetyStopMemory(owner);
-    memory.snapshot = { status: 'stopped', enabled: true, pendingSync: false, reportId };
+    memory.snapshot = { status: 'stopped', enabled: true, pendingSync: false, reportId, lifts: 0 };
     await act(async () => { memory.listeners.forEach(listener => listener()); });
     await flush(8);
     expect(saved().p_report_id).toBe(reportId);
@@ -284,7 +284,7 @@ describe('SafetyStopScreen', () => {
   /** The server now has the stop: what the hook publishes once it has synced. */
   async function sync(): Promise<void> {
     const memory = safetyStopMemory(owner);
-    memory.snapshot = { status: 'stopped', enabled: true, pendingSync: false, reportId };
+    memory.snapshot = { status: 'stopped', enabled: true, pendingSync: false, reportId, lifts: 0 };
     await act(async () => { memory.listeners.forEach(listener => listener()); });
     await flush(8);
   }
@@ -296,6 +296,22 @@ describe('SafetyStopScreen', () => {
     press(renderer, 'Product: Not sure');
     return renderer;
   }
+
+  it('gives up on a consent request that never settles, and can try again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      mocks.rpc.mockImplementation(() => new Promise(() => undefined));
+      const renderer = sayYes(reportId);
+      await flush(8);
+      await act(async () => { vi.advanceTimersByTime(15_000); });
+      await flush(8);
+      expect(renderedText(renderer)).toContain('could not confirm');
+      succeed();
+      press(renderer, 'Try again');
+      await flush(8);
+      expect(renderedText(renderer)).toContain('Saved to your account.');
+    } finally { vi.useRealTimers(); }
+  });
 
   it('saves nothing when a yes given offline is taken back before the stop syncs', async () => {
     const renderer = sayYes(null);

@@ -73,7 +73,7 @@ describe('safety stop: record and lift', () => {
     await setEnabled(false);
     await asUser(db, USER_A);
     await expect(record()).rejects.toThrow(/safety-stop-disabled/);
-    expect(await state()).toEqual({ enabled: false, open: false, openSince: null });
+    expect(await state()).toEqual({ enabled: false, open: false, openSince: null, lastLiftedAt: null });
   });
 
   it('still reads and lifts an open stop after being switched off', async () => {
@@ -112,7 +112,25 @@ describe('safety stop: record and lift', () => {
     const second = await record(crypto.randomUUID(), 'plan', '2026-01-03T00:00:00Z');
     expect(Date.parse(second.state.openSince)).toBe(Date.parse('2026-01-02T00:00:00Z'));
     const result = await lift();
-    expect(result).toEqual({ lifted: 2, state: { enabled: true, open: false, openSince: null } });
+    expect(result).toEqual({ lifted: 2, state: { enabled: true, open: false, openSince: null,
+      lastLiftedAt: expect.any(String) } });
+  });
+
+  it('tells every device when the last lift was', async () => {
+    expect((await record()).state.lastLiftedAt).toBeNull();
+    const first = (await lift()).state.lastLiftedAt;
+    const [row] = await asPostgres('select lifted_at from public.safety_reports');
+    expect(Date.parse(first)).toBe(row.lifted_at.getTime());
+    await asUser(db, USER_A);
+    expect((await state()).lastLiftedAt).toBe(first);
+    expect((await record()).state.lastLiftedAt).toBe(first);
+    const second = (await lift()).state.lastLiftedAt;
+    expect(Date.parse(second)).toBeGreaterThan(Date.parse(first));
+    // A lift counts even when the server had no stop to close.
+    const third = (await lift()).state.lastLiftedAt;
+    expect(Date.parse(third)).toBeGreaterThan(Date.parse(second));
+    await asUser(db, USER_B);
+    expect((await state()).lastLiftedAt).toBeNull();
   });
 
   it('a replayed lift does not close a later stop', async () => {

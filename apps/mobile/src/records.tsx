@@ -208,15 +208,21 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   }
   const agreed = agreement.ownerId === user.id && agreement.agreed;
   const [busy, setBusy] = useState(false);
-  const { status: safetyStatus, available: canReportSafety, planRefused } = useSafetyStop(user.id);
+  const { status: safetyStatus, available: canReportSafety, lifts, planRefused } = useSafetyStop(user.id);
   const stopped = safetyStatus === 'stopped';
   // Nothing chosen before a stop may feed the next plan, whichever screen is open.
   const [seenStopped, setSeenStopped] = useState(false);
-  if (seenStopped !== stopped) {
+  const [seenLifts, setSeenLifts] = useState(lifts);
+  if (seenStopped !== stopped || seenLifts !== lifts) {
     setSeenStopped(stopped);
-    if (stopped) { setPendingHeatAssessment(null); setHeatCondition(null); }
+    setSeenLifts(lifts);
+    if (stopped || seenLifts !== lifts) { setPendingHeatAssessment(null); setHeatCondition(null); }
   }
-  useEffect(() => { if (stopped) clearCheckInDraft(user.id); }, [stopped, user.id]);
+  const clearedLifts = useRef(lifts);
+  useEffect(() => {
+    if (stopped || clearedLifts.current !== lifts) clearCheckInDraft(user.id);
+    clearedLifts.current = lifts;
+  }, [stopped, lifts, user.id]);
   const [askingToSignOut, setAskingToSignOut] = useState(false);
   const [audit, setAudit] = useState(false);
   const [asOf, setAsOf] = useState('');
@@ -445,7 +451,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     {destination === 'my_shelf' && <Shelf owner={user.id} />}
     {destination === 'my_tools' && <Tools owner={user.id} onOpenHeatCoach={openHeatCoach} />}
     {destination === 'heat_coach' && stopped && <SafetyStopPanel ownerId={user.id} />}
-    {destination === 'heat_coach' && !stopped && <HeatCoachEntry key={user.id} ownerKey={user.id} selectedTool={heatTool}
+    {destination === 'heat_coach' && !stopped && <HeatCoachEntry key={`${user.id}:${lifts}`} ownerKey={user.id} selectedTool={heatTool}
       currentCondition={heatCondition?.ownerId === user.id ? heatCondition.value : null}
       onRefused={planRefused}
       onUseAssessment={assessmentId => { setPendingHeatAssessment({ ownerId: user.id, assessmentId }); setDestination('today'); }}

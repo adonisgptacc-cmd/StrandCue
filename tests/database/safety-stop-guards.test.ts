@@ -1,5 +1,5 @@
 import type { PGlite } from '@electric-sql/pglite';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { asUser, complete, database, USER_A, USER_B } from './harness.ts';
 import {
@@ -11,6 +11,7 @@ import { changeProgramme, enrolProgramme, publishedRule, seedProgrammeCatalogue 
 
 const HEAT_RULE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const REFUSED = { message: 'safety-stop-open', code: '42501' };
+const OUTDATED = { message: 'source-changed', code: '22023' };
 
 let db: PGlite;
 let heatDigest: string;
@@ -30,7 +31,7 @@ const recordStop = async (operationId: string = crypto.randomUUID()) => (await d
 const lift = async (operationId: string = crypto.randomUUID()) => (await db.query<{ result: any }>(
   'select public.lift_safety_stops($1) result', [operationId])).rows[0]!.result;
 
-async function recordServerRun(owner = USER_A) {
+async function recordServerRun(owner = USER_A, extra: { asOf?: string; heatAssessmentBinding?: unknown } = {}) {
   const id = crypto.randomUUID();
   const { rows } = await privileged<{ revision: string }>(db,
     `select coalesce((select revision from strandcue_private.guidance_source_revisions
@@ -41,9 +42,12 @@ async function recordServerRun(owner = USER_A) {
   await db.exec('set session authorization service_role');
   try {
     await db.query(`select public.record_server_recommendation_run(
-      $1::uuid,$2::uuid,$3,now(),'synthetic','bundle-synthetic','1','ready',$4::jsonb,$5::jsonb,$6::bigint)`,
+      $1::uuid,$2::uuid,$3,coalesce($7::timestamptz,now()),'synthetic','bundle-synthetic','1','ready',
+      $4::jsonb,$5::jsonb,$6::bigint)`,
     [owner, id, 'e'.repeat(64), JSON.stringify({ requestId: id, goal: 'basic_wash' }),
-      JSON.stringify(decisionFixture(id)), rows[0]!.revision]);
+      JSON.stringify({ ...decisionFixture(id),
+        ...(extra.heatAssessmentBinding ? { heatAssessmentBinding: extra.heatAssessmentBinding } : {}) }),
+      rows[0]!.revision, extra.asOf ?? null]);
   } finally {
     await asUser(db, owner);
   }
@@ -157,15 +161,22 @@ describe('safety stop: guidance is refused', () => {
     expect((await assessHeat(operationId)).rows[0]!.result.assessmentId).toBe(first.assessmentId);
   });
 
-  it('refuses enrolling in or advancing a programme, but not leaving one', async () => {
+  it('refuses enrolling in or advancing a programme, but not pausing or leaving one', async () => {
     const { identity } = await publishedRule(db);
     const enrolment = await enrolProgramme(db, { ruleId: identity.ruleId });
     const other = (await publishedRule(db)).identity;
     await openReportOnly();
     expect(await failureOf(() => enrolProgramme(db, { ruleId: other.ruleId }))).toEqual(REFUSED);
-    expect(await failureOf(() => changeProgramme(db, { enrolmentId: enrolment.enrolmentId, expectedRevision: 1,
-      command: { kind: 'pause', pausedAt: nowIso(), reasonCode: 'reaction' } }))).toEqual(REFUSED);
-    await changeProgramme(db, { enrolmentId: enrolment.enrolmentId, expectedRevision: 1, command: { kind: 'abandon' } });
+    await changeProgramme(db, { enrolmentId: enrolment.enrolmentId, expectedRevision: 1,
+      command: { kind: 'pause', pausedAt: nowIso(), reasonCode: 'reaction' } });
+    // Which steps a rule allows is checked before the write, so the write
+    // itself is what is tried here.
+    for (const kind of ['change', 'resume', 'maintenance', 'complete']) {
+      expect(await failureOf(() => privileged(db, `insert into public.treatment_programme_events
+        (user_id,enrolment_id,sequence,kind,recorded_at) values($1,$2,3,$3,now())`,
+      [USER_A, enrolment.enrolmentId, kind])), kind).toEqual(REFUSED);
+    }
+    await changeProgramme(db, { enrolmentId: enrolment.enrolmentId, expectedRevision: 2, command: { kind: 'abandon' } });
   });
 
   it('recording ends a running and a paused execution and keeps confirmed steps', async () => {
@@ -298,6 +309,109 @@ describe('safety stop: guidance is refused', () => {
     await openReportOnly();
     expect(await lift()).toMatchObject({ lifted: 1, state: { open: false } });
     expect(await executions()).toMatchObject([{ status: 'abandoned' }]);
+  });
+
+  it('a plan made before a stop cannot be started after the lift', async () => {
+    const before = await recordServerRun();
+    await recordStop();
+    expect(await failureOf(() => startRun(before))).toEqual(REFUSED);
+    await lift();
+    expect(await failureOf(() => startRun(before))).toEqual(OUTDATED);
+    expect(await executions()).toEqual([]);
+    await startRun(await recordServerRun());
+    expect(await executions()).toMatchObject([{ status: 'in_progress' }]);
+  });
+
+  it('a plan from before a stop the server never heard of cannot be started after its lift', async () => {
+    const before = await seedRun(db, USER_A);
+    await lift();
+    expect(await failureOf(() => startRun(before))).toEqual(OUTDATED);
+  });
+
+  it('a start that went through before the stop still replays after the lift', async () => {
+    const runId = await seedRun(db, USER_A);
+    const args = [crypto.randomUUID(), crypto.randomUUID(), runId, nowIso()];
+    const start = async () => (await db.query<{ result: any }>(
+      'select public.start_protocol_execution($1,$2,$3,$4::timestamptz) result', args)).rows[0]!.result;
+    const first = await start();
+    await recordStop();
+    await lift();
+    expect(await start()).toEqual(first);
+    expect(await executions()).toMatchObject([{ status: 'abandoned' }]);
+  });
+
+  it('another owner’s lift does not outdate a plan', async () => {
+    const runId = await seedRun(db, USER_A);
+    await asUser(db, USER_B);
+    await lift();
+    await asUser(db, USER_A);
+    await startRun(runId);
+  });
+
+  it('refuses to save a plan whose making began before the lift', async () => {
+    const asOf = nowIso();
+    await recordStop();
+    await lift();
+    expect(await failureOf(() => recordServerRun(USER_A, { asOf }))).toEqual(OUTDATED);
+  });
+
+  it('refuses a plan built on a Heat Coach assessment from before the stop, until it is made again', async () => {
+    // This synthetic assessment is not complete enough to be bound, so the
+    // checks that run first are set aside to reach this one.
+    const bindingChecks = (state: 'enable' | 'disable') => privileged(db, `alter table public.recommendation_runs
+      ${state} trigger trusted_heat_binding_guard, ${state} trigger trusted_heat_product_guard`);
+    await bindingChecks('disable');
+    try {
+      const bound = (assessment: any) => recordServerRun(USER_A,
+        { heatAssessmentBinding: { assessmentId: assessment.assessmentId } });
+      const assessment = (await assessHeat()).rows[0]!.result;
+      await bound(assessment);
+      await recordStop();
+      await lift();
+      expect(await failureOf(() => bound(assessment))).toEqual(OUTDATED);
+      // The same answers converge on the stored assessment; giving them again counts.
+      const again = (await assessHeat()).rows[0]!.result;
+      expect(again.assessmentId).toBe(assessment.assessmentId);
+      await bound(again);
+    } finally {
+      await bindingChecks('enable');
+    }
+  });
+
+  describe('when a plan cannot be ended', () => {
+    const failWith = async (executionId: string, code: string) => {
+      await privileged(db, `create or replace function public.test_fail_plan() returns trigger language plpgsql as $$
+        begin raise exception 'synthetic' using errcode='${code}'; end; $$`);
+      await privileged(db, `create trigger test_fail_plan before update on public.protocol_executions
+        for each row when (new.execution_id='${executionId}') execute function public.test_fail_plan()`);
+    };
+    const mend = () => privileged(db, 'drop trigger if exists test_fail_plan on public.protocol_executions');
+    afterEach(mend);
+
+    it('the report is still kept, the other plans end, and the guard holds that plan', async () => {
+      const broken = await startPlan();
+      const other = await startPlan();
+      await failWith(broken, '22023');
+      expect(await recordStop()).toMatchObject({ state: { open: true } });
+      const status = Object.fromEntries((await executions()).map(row => [row.execution_id, row.status]));
+      expect(status).toEqual({ [broken]: 'in_progress', [other]: 'abandoned' });
+      await mend();
+      expect(await failureOf(() => command(broken, 0, confirm))).toEqual(REFUSED);
+    });
+
+    it('a lift stays strict', async () => {
+      await failWith(await startPlan(), '22023');
+      await recordStop();
+      expect(await failureOf(() => lift())).toEqual({ message: 'synthetic', code: '22023' });
+      const { rows } = await db.query<{ result: any }>('select public.get_safety_stop_state() result');
+      expect(rows[0]!.result).toMatchObject({ open: true, lastLiftedAt: null });
+    });
+
+    it.each(['40001', '40P01', '55P03'])('an error worth retrying (%s) is passed on', async (code) => {
+      await failWith(await startPlan(), code);
+      expect(await failureOf(() => recordStop())).toEqual({ message: 'synthetic', code });
+      expect((await privileged(db, 'select 1 from public.safety_reports')).rows).toEqual([]);
+    });
   });
 
   it('a retried lift does not end a plan started since', async () => {

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { SafetyStopStateSchema, type SafetySign, type SafetyStopState } from '../../../../packages/domain/src/safety-stop.ts';
+import { abortable } from '../abortable';
 import { supabase } from '../client';
 import { setConsent } from '../consent-api';
 import type { PendingStop } from './safety-stop-store';
@@ -8,23 +9,50 @@ import type { PendingStop } from './safety-stop-store';
 const RecordedSchema = z.strictObject({ reportId: z.uuid(), state: SafetyStopStateSchema });
 const LiftedSchema = z.strictObject({ lifted: z.number().int().nonnegative(), state: SafetyStopStateSchema });
 
+const requestMs = 15_000;
+
+/**
+ * Every call here is given up after a while. One that never settled would hold
+ * back sending, retrying and lifting for as long as the app stays open.
+ */
+async function limited<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('safety-stop-timeout'));
+      controller.abort();
+    }, requestMs);
+  });
+  try {
+    return await Promise.race([work(controller.signal), expired]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The database acts for whoever is signed in, so every call first checks that
  * this is still the account it is meant for. Otherwise one person's unsent stop
  * could be recorded, or another's lifted, after an account switch.
  */
-async function assertOwner(owner: string) {
+async function assertOwner(owner: string, signal: AbortSignal) {
   if (!supabase) throw new Error('Safety stop is unavailable until the client is configured');
   const session = await supabase.auth.getSession();
+  // The caller has been told this failed, so it must not happen after all.
+  if (signal.aborted) throw new Error('safety-stop-timeout');
   if (session.error) throw session.error;
   if (session.data.session?.user.id !== owner) throw new Error('safety-stop-owner-changed');
   return supabase;
 }
 
 async function callRpc(owner: string, name: string, parameters: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await (await assertOwner(owner)).rpc(name, parameters);
-  if (error) throw error;
-  return data;
+  return limited(async signal => {
+    const client = await assertOwner(owner, signal);
+    const { data, error } = await abortable(client.rpc(name, parameters), signal);
+    if (error) throw error;
+    return data as unknown;
+  });
 }
 
 export async function recordSafetyStop(owner: string, stop: PendingStop): Promise<z.output<typeof RecordedSchema>> {
@@ -46,8 +74,10 @@ export async function getSafetyStopState(owner: string): Promise<SafetyStopState
 
 /** Only after the person's explicit yes. Reuse the operation id to retry it. */
 export async function grantSafetyDetailsConsent(owner: string, operationId: string): Promise<void> {
-  await assertOwner(owner);
-  await setConsent(operationId, 'safety_report_details', true);
+  await limited(async signal => {
+    await assertOwner(owner, signal);
+    await setConsent(operationId, 'safety_report_details', true, signal);
+  });
 }
 
 /** Signs are health information: errors from here are never logged or shown. */

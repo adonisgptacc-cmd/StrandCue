@@ -8,16 +8,18 @@ import * as Crypto from 'expo-crypto';
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
-import type { SafetySurface } from '../../../../packages/domain/src/safety-stop.ts';
+import type { SafetyStopState, SafetySurface } from '../../../../packages/domain/src/safety-stop.ts';
 import { secureStorage } from '../client';
 import { getSafetyStopState, isSafetyStopDisabled, liftSafetyStops, recordSafetyStop } from './safety-api';
 import { CURRENT_SAFETY_CONTENT, isSafetyStopAvailable } from './safety-content';
 import {
+  readLastLift,
   readPendingStop,
   readSeenStop,
   removePendingStop,
   removeSeenStop,
   safetyStopMemory,
+  writeLastLift,
   writePendingStop,
   writeSeenStop,
   type PendingStop,
@@ -32,9 +34,24 @@ function publish(memory: SafetyStopMemory, change: Partial<Omit<SafetyStopSnapsh
   const next = { ...previous, ...change, pendingSync: memory.pending !== null };
   if (next.status === 'clear') next.reportId = null;
   if (next.status === previous.status && next.enabled === previous.enabled
-    && next.pendingSync === previous.pendingSync && next.reportId === previous.reportId) return;
+    && next.pendingSync === previous.pendingSync && next.reportId === previous.reportId
+    && next.lifts === previous.lifts) return;
   memory.snapshot = next;
   memory.listeners.forEach(listener => listener());
+}
+
+/**
+ * A lift newer than the last one known here means guidance was stopped and
+ * started again without this device showing it. While it shows a stop there is
+ * nothing left to end.
+ */
+function noteLift(owner: string, memory: SafetyStopMemory, { lastLiftedAt }: SafetyStopState): void {
+  const known = memory.lastLiftedAt;
+  if (lastLiftedAt === null || lastLiftedAt === known) return;
+  if (known !== null && Date.parse(lastLiftedAt) <= Date.parse(known)) return;
+  memory.lastLiftedAt = lastLiftedAt;
+  if (memory.snapshot.status !== 'stopped') publish(memory, { lifts: memory.snapshot.lifts + 1 });
+  void writeLastLift(secureStorage, owner, lastLiftedAt).catch(() => undefined);
 }
 
 /** A stop is not sent while a lift is running, or the lift could close it unseen. */
@@ -48,6 +65,7 @@ function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promi
   const result = (async () => {
     const { reportId, state } = await recordSafetyStop(owner, stop);
     if (memory.forgotten) return reportId;
+    noteLift(owner, memory, state);
     const current = memory.pending?.operationId === stop.operationId;
     if (current) memory.pending = null;
     memory.epoch += 1;
@@ -74,11 +92,13 @@ function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promi
 
 async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<void> {
   const epoch = memory.epoch;
-  const [stored, marker] = await Promise.allSettled([
+  const [stored, marker, lifted] = await Promise.allSettled([
     readPendingStop(secureStorage, owner),
     readSeenStop(secureStorage, owner),
+    readLastLift(secureStorage, owner),
   ]);
   if (memory.forgotten) return;
+  if (lifted.status === 'fulfilled') memory.lastLiftedAt ??= lifted.value;
   // What was read before a report, send or lift may no longer be true.
   const unchanged = memory.epoch === epoch;
   if (stored.status === 'fulfilled' && unchanged && !memory.pending) {
@@ -115,6 +135,7 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
     if (memory.snapshot.status === 'loading' && readable && !held() && !marked) publish(memory, { status: 'clear' });
     return;
   }
+  noteLift(owner, memory, server);
   if (server.open) {
     publish(memory, { status: 'stopped', enabled: server.enabled });
     await writeSeenStop(secureStorage, owner).catch(() => undefined);
@@ -206,6 +227,7 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
   memory.liftOperationId ??= Crypto.randomUUID();
   const { state } = await liftSafetyStops(owner, memory.liftOperationId);
   if (memory.forgotten) return;
+  noteLift(owner, memory, state);
   if (overtaken() || memory.epoch !== epoch) throw new Error('safety-stop-still-open');
   memory.liftOperationId = null;
   if (state.open) {
@@ -234,6 +256,8 @@ export function useSafetyStop(ownerId: string): {
   pendingSync: boolean;
   /** Null until the server has the stop just reported. */
   reportId: string | null;
+  /** Changes when a stop this device never showed was lifted: drop what was made before it. */
+  lifts: number;
   report(surface: SafetySurface): Promise<{ reportId: string | null }>;
   lift(): Promise<void>;
   refresh(): Promise<void>;
@@ -271,6 +295,7 @@ export function useSafetyStop(ownerId: string): {
     available: isSafetyStopAvailable(CURRENT_SAFETY_CONTENT) && snapshot.enabled !== false,
     pendingSync: snapshot.pendingSync,
     reportId: snapshot.reportId,
+    lifts: snapshot.lifts,
     report,
     lift,
     refresh,

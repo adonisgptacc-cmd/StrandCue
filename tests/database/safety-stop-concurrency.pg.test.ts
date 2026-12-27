@@ -60,15 +60,15 @@ suite('real-Postgres safety stop races', () => {
   const decision = (id: string) => JSON.stringify({ status: 'ready', requestId: id, steps: [{ stepId: 'synthetic-1',
     position: 1, action: 'Synthetic test', productId: null, productVersionId: null, toolId: null,
     toolVersionId: null, waitSeconds: null, rinse: null, reasons: ['fixture'] }] });
-  const seedRun = async () => {
+  const seedRun = async (client = admin) => {
     const id = crypto.randomUUID();
-    await asOwner(admin);
-    await admin.query('reset role');
-    await admin.query('set role strandcue_mutator');
+    await asOwner(client);
+    await client.query('reset role');
+    await client.query('set role strandcue_mutator');
     try {
-      await admin.query(`select strandcue_private.record_trusted_run($1,$2,now(),'synthetic','pgproof-synthetic','1','ready',$3::jsonb,$4::jsonb)`,
+      await client.query(`select strandcue_private.record_trusted_run($1,$2,now(),'synthetic','pgproof-synthetic','1','ready',$3::jsonb,$4::jsonb)`,
         [id, 'd'.repeat(64), JSON.stringify({ requestId: id, goal: 'basic_wash' }), decision(id)]);
-    } finally { await admin.query('reset role'); }
+    } finally { await client.query('reset role'); }
     return id;
   };
   const startSql = 'select public.start_protocol_execution($1::uuid,$2::uuid,$3::uuid,now()) result';
@@ -193,7 +193,7 @@ suite('real-Postgres safety stop races', () => {
     expect(await plan(executionId)).toMatchObject({ status: 'abandoned' });
   });
 
-  it('a start racing a lift is a new plan when it comes second', async () => {
+  it('a start racing a lift is refused when it comes second, but a new plan starts', async () => {
     const executionId = crypto.randomUUID();
     const runId = await seedRun();
     const starter = await session(), lifter = await session();
@@ -202,8 +202,25 @@ suite('real-Postgres safety stop races', () => {
     const start = send(starter, startSql, startArgs(runId, executionId));
     await observeBlocking(starter, lifter);
     await lifter.query('commit');
-    await start;
+    await expect(start).rejects.toThrow(/source-changed/);
+    expect(await live()).toBe(0);
+    await starter.query(startSql, startArgs(await seedRun(), executionId));
     expect(await plan(executionId)).toMatchObject({ status: 'in_progress' });
+  });
+
+  it('a plan saved while a lift was waiting cannot be started after it', async () => {
+    const saver = await session(), lifter = await session();
+    // The lift's transaction is the older one, so its start time proves nothing.
+    await lifter.query('begin');
+    await lifter.query('select now()');
+    await saver.query('begin');
+    const runId = await seedRun(saver);
+    const lift = send(lifter, liftSql, operation());
+    await observeBlocking(lifter, saver);
+    await saver.query('commit');
+    await lift;
+    await lifter.query('commit');
+    await expect(lifter.query(startSql, startArgs(runId, crypto.randomUUID()))).rejects.toThrow(/source-changed/);
   });
 
   it('a step confirm racing a lift does not deadlock (confirm first)', async () => {

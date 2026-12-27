@@ -25,5 +25,7 @@ export const SafetyStopStateSchema = z.strictObject({
   enabled: z.boolean(),
   open: z.boolean(),
   openSince: z.iso.datetime({ offset: true }).nullable(),
+  /** Anything prepared at or before this moment is out of date. */
+  lastLiftedAt: z.iso.datetime({ offset: true }).nullable(),
 });
 export type SafetyStopState = z.output<typeof SafetyStopStateSchema>;

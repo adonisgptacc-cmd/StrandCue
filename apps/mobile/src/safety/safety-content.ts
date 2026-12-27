@@ -50,9 +50,11 @@ export function shownSafetyContent(content: SafetyContent): SafetyContent {
   };
 }
 
-/** Approved by a second person, never by its author alone. */
+/** Approved by a second person, never by its author alone, with every placeholder replaced. */
 export function isSafetyStopAvailable(content: SafetyContent): boolean {
   if (content.approval === null) return false;
+  const wording = [content.urgentCare, content.savePrompt, content.liftConfirmation, ...Object.values(content.signs)];
+  if (wording.some(text => text.includes('PLACEHOLDER:'))) return false;
   const author = content.approval.author.trim().toLowerCase();
   const reviewer = content.approval.reviewer.trim().toLowerCase();
   return author !== '' && reviewer !== '' && author !== reviewer;

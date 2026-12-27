@@ -33,6 +33,7 @@ const REPORT_ID = '33333333-3333-4333-8333-333333333333';
 const PLAN_PRODUCT = '44444444-4444-4444-8444-444444444444';
 const SHELF_PRODUCT = '55555555-5555-4555-8555-555555555555';
 const T0 = '2026-12-27T10:00:00+00:00';
+const LIFTED = '2026-12-27T11:00:00+00:00';
 const URGENT = 'TEST urgent care';
 const REPORT = 'Report a warning sign';
 const SIGN = 'What you noticed: TEST swelling';
@@ -92,7 +93,8 @@ vi.mock('../../apps/mobile/src/safety/safety-content.ts', async importOriginal =
       get urgentCare() { return mocks.approved.value ? 'TEST urgent care' : original.CURRENT_SAFETY_CONTENT.urgentCare; },
       get liftConfirmation() { return mocks.approved.value ? 'TEST confirm lift' : original.CURRENT_SAFETY_CONTENT.liftConfirmation; },
       savePrompt: 'TEST save?',
-      signs: { ...original.CURRENT_SAFETY_CONTENT.signs, swelling: 'TEST swelling' },
+      signs: Object.fromEntries(Object.entries(original.CURRENT_SAFETY_CONTENT.signs)
+        .map(([sign, words]) => [sign, words.replace('PLACEHOLDER:', 'TEST')])),
     },
   };
 });
@@ -139,8 +141,9 @@ vi.mock('../../apps/mobile/src/screens/DeletionScreen.tsx', () => ({ DeletionScr
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({ clearReminderOwnerState: vi.fn(async () => undefined) }));
 
 /** A small stand-in for the database: a stop ends the running plan, as it does there. */
-const server = { online: true, enabled: true, open: false, planRunning: false };
-const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? T0 : null });
+const server = { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null as string | null };
+const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? T0 : null,
+  lastLiftedAt: server.lastLiftedAt });
 const answer = async (name: string, args: Record<string, unknown> = {}) => {
   if (!server.online) return { data: null, error: new Error('network down') };
   if (name === 'get_safety_stop_state') return { data: state(), error: null };
@@ -152,6 +155,7 @@ const answer = async (name: string, args: Record<string, unknown> = {}) => {
   }
   if (name === 'lift_safety_stops') {
     server.open = false;
+    server.lastLiftedAt = LIFTED;
     // As in the database: a lift also ends a plan the server never stopped.
     server.planRunning = false;
     return { data: { lifted: 1, state: state() }, error: null };
@@ -240,6 +244,13 @@ async function checkIn(renderer: ReactTestRenderer) {
   type(renderer, TIME_INPUT_LABEL, '30');
   await tap(renderer, CHECK_IN_CONTINUE_LABEL);
 }
+/** Another device stopped and lifted while this one was not looking. */
+async function comeBackAfterMissedStop() {
+  server.lastLiftedAt = LIFTED;
+  server.planRunning = false;
+  await act(async () => { emitAppStateChange('active'); });
+  await flush(12);
+}
 const rpcs = (name: string) => mocks.rpc.mock.calls.filter(call => call[0] === name);
 
 const originalConsoleError = console.error.bind(console);
@@ -259,7 +270,7 @@ beforeEach(() => {
   mocks.brokenReads.value = false;
   mocks.assessHeat.mockReset();
   mocks.readHeat.mockReset();
-  Object.assign(server, { online: true, enabled: true, open: false, planRunning: false });
+  Object.assign(server, { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null });
   owner = `20000000-0000-4000-8000-${String(++owners).padStart(12, '0')}`;
   mocks.sessionOwner.value = owner;
   mocks.rpc.mockImplementation(answer);
@@ -333,6 +344,43 @@ describe('Today', () => {
     expect(hasPressable(renderer, GENERATE_LABEL)).toBe(false);
   });
 
+  it.each([
+    ['a finished check-in', false],
+    ['a plan on screen', true],
+  ])('a stop and lift made elsewhere clear %s', async (_name, generated) => {
+    mocks.generate.mockResolvedValue(ready());
+    const renderer = await today();
+    await checkIn(renderer);
+    if (generated) {
+      await tap(renderer, GENERATE_LABEL);
+      expect(hasPressable(renderer, EXECUTION_START_LABEL) || renderedText(renderer).includes('Start')).toBe(true);
+    }
+    await comeBackAfterMissedStop();
+    expect(renderedText(renderer)).not.toContain(URGENT);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    expect(hasPressable(renderer, GENERATE_LABEL)).toBe(false);
+    expect(loadCheckInDraft(owner)).toBeNull();
+  });
+
+  it('a plan still being made when a missed lift is noticed is thrown away', async () => {
+    let finish!: (value: unknown) => void;
+    mocks.generate.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    const renderer = await today();
+    await checkIn(renderer);
+    await tap(renderer, GENERATE_LABEL);
+    await comeBackAfterMissedStop();
+    await act(async () => { finish(ready()); });
+    await flush(12);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
+  it('a missed lift does not close a report being filled in', async () => {
+    const renderer = await today();
+    await tap(renderer, REPORT);
+    await comeBackAfterMissedStop();
+    expect(hasPressable(renderer, SIGN)).toBe(true);
+  });
+
   it('can keep the stop from the lift screen', async () => {
     server.open = true;
     const renderer = await today();
@@ -340,6 +388,24 @@ describe('Today', () => {
     await tap(renderer, 'Keep the stop');
     expect(renderedText(renderer)).toContain(URGENT);
     expect(rpcs('lift_safety_stops')).toHaveLength(0);
+  });
+
+  it('the lift screen can be used again after a lift that never answered', async () => {
+    const renderer = await today();
+    await report(renderer);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      mocks.rpc.mockImplementation((name: string, args?: Record<string, unknown>) =>
+        name === 'lift_safety_stops' ? new Promise(() => undefined) : answer(name, args));
+      await lift(renderer);
+      expect(renderedText(renderer)).not.toContain('still in place');
+      await act(async () => { vi.advanceTimersByTime(15_000); });
+      await flush(12);
+      expect(renderedText(renderer)).toContain('still in place');
+      mocks.rpc.mockImplementation(answer);
+      await tap(renderer, 'Lift the stop');
+      expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    } finally { vi.useRealTimers(); }
   });
 
   it('a stop can be lifted when reporting is off, and no placeholder is shown', async () => {
@@ -498,6 +564,15 @@ describe('a running plan', () => {
     const text = renderedText(renderer);
     expect(labels).toContain(REPORT);
     expect(text.indexOf(REPORT)).toBeLessThan(text.indexOf('Step 1'));
+  });
+
+  it('is taken away when a stop and lift made elsewhere ended it', async () => {
+    server.planRunning = true;
+    const renderer = await today();
+    expect(hasPressable(renderer, EXECUTION_PAUSE_LABEL)).toBe(true);
+    await comeBackAfterMissedStop();
+    expect(hasPressable(renderer, EXECUTION_PAUSE_LABEL)).toBe(false);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
   });
 
   it('does not come back after lifting', async () => {
@@ -788,6 +863,31 @@ describe('the rest of the app', () => {
       expect(JSON.stringify(mocks.generate.mock.calls)).not.toContain(id);
     });
 
+    it('a stop and lift made elsewhere clear an open result', async () => {
+      const renderer = await openResult();
+      await comeBackAfterMissedStop();
+      expect(renderedText(renderer)).not.toContain(URGENT);
+      expect(renderedText(renderer)).not.toContain('TEST heat advice');
+      mocks.assessHeat.mockClear();
+      await tap(renderer, 'Check heat choices');
+      expect(JSON.stringify(mocks.assessHeat.mock.calls)).not.toContain('heat-concern');
+    });
+
+    it('a stop and lift made elsewhere clear the chosen assessment and the check-in', async () => {
+      mocks.readHeat.mockResolvedValue(heatReceipt);
+      const renderer = await openResult();
+      await tap(renderer, 'Use this plan');
+      await tap(renderer, labelsOf(renderer).find(label => label.startsWith('My Shelf'))!);
+      expect(loadCheckInDraft(owner)).not.toBeNull();
+      await comeBackAfterMissedStop();
+      expect(loadCheckInDraft(owner)).toBeNull();
+      await goToToday(renderer);
+      await checkIn(renderer);
+      await tap(renderer, GENERATE_LABEL);
+      expect(mocks.generate).toHaveBeenCalled();
+      expect(JSON.stringify(mocks.generate.mock.calls)).not.toContain(id);
+    });
+
     it('forgets the chosen assessment, the condition and the check-in', async () => {
       mocks.readHeat.mockResolvedValue(heatReceipt);
       const renderer = await openResult();
@@ -849,6 +949,21 @@ describe('the rest of the app', () => {
       await tap(renderer, 'Stop this programme');
       await tap(renderer, 'Confirm: stop this programme');
       expect(programmes.callsNamed('change_programme')).toHaveLength(1);
+    });
+
+    it('can be paused while stopped, but offers no way on', async () => {
+      server.open = true;
+      const { programmes, renderer } = await openProgramme();
+      await openFirst(renderer);
+      await tap(renderer, 'Pause this programme');
+      const reason = labelsOf(renderer).find(label => label.startsWith('Reason: '))!;
+      await tap(renderer, reason);
+      expect(programmes.callsNamed('change_programme')).toHaveLength(1);
+      expect(JSON.stringify(programmes.callsNamed('change_programme')[0])).toContain('"kind":"pause"');
+      expect(hasPressable(renderer, 'Pause this programme')).toBe(false);
+      expect(hasPressable(renderer, COMPLETE)).toBe(false);
+      expect(hasPressable(renderer, 'Stop this programme')).toBe(true);
+      expect(renderedText(renderer)).not.toContain('Resume');
     });
 
     it('a stop arriving during a completion closes the question and leaves stopping possible', async () => {

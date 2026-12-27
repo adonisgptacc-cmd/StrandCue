@@ -28,10 +28,13 @@ create table strandcue_private.safety_stop_settings (
 insert into strandcue_private.safety_stop_settings default values;
 
 -- A lift retried after a lost response must not close a stop reported since.
+-- lifted_at is the owner's record of every lift, including one for a stop that
+-- never got here: whatever was prepared at or before the last one is outdated.
 create table strandcue_private.safety_lift_operations (
   user_id uuid not null references public.profiles(user_id) on delete cascade,
   operation_id uuid not null,
   lifted integer not null,
+  lifted_at timestamptz not null,
   primary key (user_id, operation_id)
 );
 
@@ -94,7 +97,9 @@ begin
   return jsonb_build_object(
     'enabled', (select s.enabled from strandcue_private.safety_stop_settings s),
     'open', since is not null,
-    'openSince', since);
+    'openSince', since,
+    'lastLiftedAt', (select max(o.lifted_at)
+      from strandcue_private.safety_lift_operations o where o.user_id = uid));
 end;
 $$;
 alter function strandcue_private.get_safety_stop_state() owner to strandcue_mutator;
@@ -125,8 +130,11 @@ $$;
 alter function strandcue_private.lock_for_safety_stop(uuid) owner to strandcue_mutator;
 
 -- Call only after the locks above: it reads the plans again now that nothing
--- can change.
-create function strandcue_private.end_plans_for_safety_stop(p_uid uuid)
+-- can change. A report must be kept even when a plan cannot be ended, so it
+-- skips that plan, which the guard below still holds. A lift skips nothing.
+-- Errors that a retry can get past (rollbacks and deadlocks, locks, resources,
+-- shutdown, system) are always passed on.
+create function strandcue_private.end_plans_for_safety_stop(p_uid uuid, p_skip_failed boolean)
 returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   plan record;
@@ -134,12 +142,17 @@ begin
   for plan in select e.execution_id, e.revision from public.protocol_executions e
     where e.user_id = p_uid and e.status in ('in_progress', 'paused')
   loop
-    perform strandcue_private.apply_execution_command(gen_random_uuid(), plan.execution_id,
-      plan.revision, jsonb_build_object('kind', 'abandon', 'reason', 'safety-stop'), now());
+    begin
+      perform strandcue_private.apply_execution_command(gen_random_uuid(), plan.execution_id,
+        plan.revision, jsonb_build_object('kind', 'abandon', 'reason', 'safety-stop'), now());
+    exception when others then
+      if not p_skip_failed or left(sqlstate, 2) in ('40', '53', '55', '57', '58') then raise; end if;
+      raise warning 'safety-stop-plan-not-ended: %', sqlstate;
+    end;
   end loop;
 end;
 $$;
-alter function strandcue_private.end_plans_for_safety_stop(uuid) owner to strandcue_mutator;
+alter function strandcue_private.end_plans_for_safety_stop(uuid,boolean) owner to strandcue_mutator;
 
 create function strandcue_private.record_safety_stop(
   p_operation_id uuid, p_surface text, p_reported_at timestamptz
@@ -165,7 +178,7 @@ begin
       returning id into report;
     -- A retried report skips this, so it cannot end a plan started after the
     -- stop was lifted.
-    perform strandcue_private.end_plans_for_safety_stop(uid);
+    perform strandcue_private.end_plans_for_safety_stop(uid, true);
   end if;
   return jsonb_build_object('reportId', report,
     'state', strandcue_private.get_safety_stop_state());
@@ -178,6 +191,7 @@ returns jsonb language plpgsql security definer set search_path = pg_catalog, pg
 declare
   uid uuid := strandcue_private.safety_stop_require_owner();
   closed integer;
+  lifted_now timestamptz;
 begin
   if p_operation_id is null then
     raise exception 'invalid-operation' using errcode = '22023';
@@ -189,12 +203,15 @@ begin
     -- A device can hold a stop that never got here: its record was damaged, or
     -- recording was switched off. The plan from before it ends now, so that it
     -- cannot come back. A retried lift skips this.
-    perform strandcue_private.end_plans_for_safety_stop(uid);
-    update public.safety_reports set lifted_at = now()
+    perform strandcue_private.end_plans_for_safety_stop(uid, false);
+    -- The clock, not the start of this transaction: a plan saved while this
+    -- waited for its locks is also from before the lift.
+    lifted_now := clock_timestamp();
+    update public.safety_reports set lifted_at = lifted_now
       where user_id = uid and lifted_at is null;
     get diagnostics closed = row_count;
-    insert into strandcue_private.safety_lift_operations (user_id, operation_id, lifted)
-      values (uid, p_operation_id, closed);
+    insert into strandcue_private.safety_lift_operations (user_id, operation_id, lifted, lifted_at)
+      values (uid, p_operation_id, closed, lifted_now);
   end if;
   return jsonb_build_object('lifted', closed,
     'state', strandcue_private.get_safety_stop_state());
@@ -226,7 +243,7 @@ $$;
 
 revoke all on function strandcue_private.safety_stop_require_owner(),
   strandcue_private.lock_for_safety_stop(uuid),
-  strandcue_private.end_plans_for_safety_stop(uuid),
+  strandcue_private.end_plans_for_safety_stop(uuid,boolean),
   strandcue_private.get_safety_stop_state(),
   strandcue_private.record_safety_stop(uuid,text,timestamptz),
   strandcue_private.lift_safety_stops(uuid),
@@ -651,11 +668,18 @@ revoke set option for strandcue_mutator from current_user;
 -- The guard. It sits on the tables that record or advance guidance, so a new
 -- write path cannot forget it. It judges the row's owner, not the caller: the
 -- Today service saves runs with no signed-in owner. It therefore belongs to
--- the migration role, like guard_trusted_heat_binding, and that role gets a
--- read policy because it does not bypass row security everywhere.
+-- the migration role, like guard_trusted_heat_binding, and that role gets
+-- read policies because it does not bypass row security everywhere. Runs and
+-- assessments already have theirs.
 do $$ begin
   execute format(
     'create policy safety_report_guard_read on public.safety_reports for select to %I using (true)',
+    current_user);
+  execute format(
+    'create policy safety_lift_guard_read on strandcue_private.safety_lift_operations for select to %I using (true)',
+    current_user);
+  execute format(
+    'create policy safety_heat_guard_read on strandcue_private.heat_coach_operations for select to %I using (true)',
     current_user);
 end $$;
 
@@ -665,6 +689,7 @@ create function strandcue_private.refuse_during_safety_stop()
 returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   owner_id uuid;
+  last_lift timestamptz;
 begin
   if tg_table_name in ('heat_coach_assessments', 'heat_coach_operations') then owner_id := new.owner;
   else owner_id := new.user_id; end if;
@@ -677,6 +702,37 @@ begin
   if exists (select 1 from public.safety_reports r
       where r.user_id = owner_id and r.lifted_at is null) then
     raise exception 'safety-stop-open' using errcode = '42501';
+  end if;
+  if tg_op <> 'INSERT' or tg_table_name not in ('protocol_executions', 'recommendation_runs') then
+    return new;
+  end if;
+
+  -- After a lift the person starts again from a new check-in, so nothing made
+  -- before it may carry on. A repeated start returned its receipt before this.
+  select max(o.lifted_at) into last_lift
+    from strandcue_private.safety_lift_operations o where o.user_id = owner_id;
+  if last_lift is null then return new; end if;
+  if tg_table_name = 'protocol_executions' then
+    if exists (select 1 from public.recommendation_runs r
+        where r.user_id = owner_id and r.request_id = new.recommendation_run_id
+          and r.created_at <= last_lift) then
+      raise exception 'source-changed' using errcode = '22023';
+    end if;
+  else
+    -- The service began this plan before the lift and saved it after.
+    if new.source_revision is not null and new.as_of <= last_lift then
+      raise exception 'source-changed' using errcode = '22023';
+    end if;
+    -- An assessment made again with the same answers keeps its first row, so a
+    -- later operation that returned it counts as making it again.
+    if exists (select 1 from public.heat_coach_assessments a
+        where a.owner = owner_id and a.created_at <= last_lift
+          and a.id::text = lower(new.decision #>> '{heatAssessmentBinding,assessmentId}')
+          and not exists (select 1 from strandcue_private.heat_coach_operations o
+            where o.owner = owner_id and o.recorded_at > last_lift
+              and o.result ->> 'assessmentId' = a.id::text)) then
+      raise exception 'source-changed' using errcode = '22023';
+    end if;
   end if;
   return new;
 end;
@@ -701,8 +757,9 @@ create trigger safety_stop_guard before insert on strandcue_private.heat_coach_o
   for each row execute function strandcue_private.refuse_during_safety_stop();
 create trigger safety_stop_guard before insert on public.treatment_programmes
   for each row execute function strandcue_private.refuse_during_safety_stop();
+-- Pausing or leaving a programme is not advancing it.
 create trigger safety_stop_guard before insert on public.treatment_programme_events
-  for each row when (new.kind <> 'abandon')
+  for each row when (new.kind not in ('pause', 'abandon'))
   execute function strandcue_private.refuse_during_safety_stop();
 
 -- Saved report details. Signs and the product are health information: they are

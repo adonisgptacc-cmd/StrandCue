@@ -4,7 +4,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { useSafetyStop as UseSafetyStop } from '../../apps/mobile/src/safety/use-safety-stop';
-import { CURRENT_SAFETY_CONTENT, isSafetyStopAvailable, type SafetyContent } from '../../apps/mobile/src/safety/safety-content';
+import { CURRENT_SAFETY_CONTENT, isSafetyStopAvailable, shownSafetyContent, type SafetyContent } from '../../apps/mobile/src/safety/safety-content';
 import { flush } from '../helpers/native-render';
 
 const mocks = vi.hoisted(() => {
@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => {
   return {
     values,
     session: { userId: '' },
+    getSession: vi.fn(),
     rpc: vi.fn(),
     storage: {
       getItem: vi.fn(async (key: string) => values.get(key) ?? null),
@@ -37,7 +38,7 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
   secureStorage: mocks.storage,
   supabase: {
     rpc: mocks.rpc,
-    auth: { getSession: async () => ({ data: { session: { user: { id: mocks.session.userId } } }, error: null }) },
+    auth: { getSession: mocks.getSession },
   },
 }));
 
@@ -45,10 +46,17 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const REPORT = '33333333-3333-4333-8333-333333333333';
 const KEY_A = `strandcue-safety-stop-${A}`;
+const LIFT_KEY_A = `strandcue-safety-stop-lift-${A}`;
 
 /** A small stand-in for the database functions. */
-const server = { online: true, enabled: true, open: false, calls: [] as string[], operations: new Set<string>() };
-const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null });
+const server = { online: true, enabled: true, open: false, lastLiftedAt: null as string | null, calls: [] as string[], operations: new Set<string>() };
+const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null,
+  lastLiftedAt: server.lastLiftedAt });
+/** Each lift is a minute after the last. */
+const liftOnServer = () => {
+  server.open = false;
+  server.lastLiftedAt = new Date(Date.parse(server.lastLiftedAt ?? '2026-12-27T11:00:00Z') + 60_000).toISOString();
+};
 const answer = async (name: string, args: Record<string, string> = {}) => {
   server.calls.push(name);
   if (!server.online) return { data: null, error: new Error('network down') };
@@ -61,7 +69,7 @@ const answer = async (name: string, args: Record<string, string> = {}) => {
     return { data: { reportId: REPORT, state: state() }, error: null };
   }
   if (name === 'lift_safety_stops') {
-    server.open = false;
+    liftOnServer();
     return { data: { lifted: 1, state: state() }, error: null };
   }
   return { data: state(), error: null };
@@ -120,11 +128,12 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.values.clear();
   seen.length = 0;
-  Object.assign(server, { online: true, enabled: true, open: false, calls: [], operations: new Set<string>() });
+  Object.assign(server, { online: true, enabled: true, open: false, lastLiftedAt: null, calls: [], operations: new Set<string>() });
   mocks.storage.getItem.mockImplementation(async key => mocks.values.get(key) ?? null);
   mocks.storage.setItem.mockImplementation(async (key, value) => { mocks.values.set(key, value); });
   mocks.storage.removeItem.mockImplementation(async key => { mocks.values.delete(key); });
   mocks.rpc.mockImplementation(answer);
+  mocks.getSession.mockImplementation(async () => ({ data: { session: { user: { id: mocks.session.userId } } }, error: null }));
   await launch();
 });
 afterEach(async () => { await unmountAll(); vi.useRealTimers(); });
@@ -137,15 +146,28 @@ describe('safety wording', () => {
     expect(CURRENT_SAFETY_CONTENT.approval).toBeNull();
     expect(isSafetyStopAvailable(CURRENT_SAFETY_CONTENT)).toBe(false);
     expect(isSafetyStopAvailable(content({ ...approval, reviewer: 'A Author' }))).toBe(false);
-    expect(isSafetyStopAvailable(content(approval))).toBe(true);
     expect(isSafetyStopAvailable(content({ ...approval, reviewer: ' a author ' }))).toBe(false);
     expect(isSafetyStopAvailable(content({ ...approval, reviewer: '  ' }))).toBe(false);
     expect(isSafetyStopAvailable(content({ ...approval, author: '' }))).toBe(false);
   });
 
-  it('no PLACEHOLDER: text in approved content', () => {
-    const wording = JSON.stringify(CURRENT_SAFETY_CONTENT);
-    expect(isSafetyStopAvailable(CURRENT_SAFETY_CONTENT) && wording.includes('PLACEHOLDER:')).toBe(false);
+  it('approved content with a placeholder left in it is unavailable', () => {
+    const real: SafetyContent = {
+      version: 'sample-1', approval, urgentCare: 'Sample urgent care', savePrompt: 'Sample prompt',
+      liftConfirmation: 'Sample confirmation',
+      signs: { 'severe-burning': 'Sample a', swelling: 'Sample b', 'breathing-difficulty': 'Sample c',
+        'eye-exposure': 'Sample d', 'open-wound': 'Sample e', 'sudden-patchy-loss': 'Sample f' },
+    };
+    expect(isSafetyStopAvailable(real)).toBe(true);
+    const left = 'PLACEHOLDER: not written yet';
+    for (const sample of [
+      { ...real, urgentCare: left }, { ...real, savePrompt: left }, { ...real, liftConfirmation: left },
+      { ...real, signs: { ...real.signs, swelling: left } },
+    ]) {
+      expect(isSafetyStopAvailable(sample)).toBe(false);
+      expect(JSON.stringify([shownSafetyContent(sample).urgentCare, shownSafetyContent(sample).liftConfirmation]))
+        .not.toContain('PLACEHOLDER:');
+    }
   });
 
   it('no migration sets enabled true while approval is null', () => {
@@ -234,7 +256,7 @@ describe('the owner’s safety stop', () => {
     expect(server.calls.filter(name => name !== 'get_safety_stop_state')).toEqual(['record_safety_stop', 'lift_safety_stops']);
     expect(current.status).toBe('clear');
     expect(current.pendingSync).toBe(false);
-    expect([...mocks.values.keys()]).toEqual([]);
+    expect([...mocks.values.keys()]).toEqual([LIFT_KEY_A]);
   });
 
   it('lift offline rejects and stays stopped', async () => {
@@ -591,6 +613,120 @@ describe('the owner’s safety stop', () => {
     server.open = false;
     await run(() => current.refresh());
     expect(current.status).toBe('clear');
+  });
+
+  describe('a stop and lift this device never saw', () => {
+    it('is noticed once, from the time of the last lift', async () => {
+      await mount();
+      const before = current.lifts;
+      liftOnServer();
+      await run(() => current.refresh());
+      expect(current.status).toBe('clear');
+      expect(current.lifts).toBe(before + 1);
+      await run(() => current.refresh());
+      expect(current.lifts).toBe(before + 1);
+      liftOnServer();
+      await run(() => current.refresh());
+      expect(current.lifts).toBe(before + 2);
+    });
+
+    it('is remembered, so an old lift clears nothing after a restart', async () => {
+      await mount();
+      liftOnServer();
+      await run(() => current.refresh());
+      await unmountAll();
+      await launch();
+      await mount();
+      expect(current.status).toBe('clear');
+      expect(current.lifts).toBe(0);
+      liftOnServer();
+      await run(() => current.refresh());
+      expect(current.lifts).toBe(1);
+    });
+
+    it('is not mistaken for this device’s own lift, which already cleared everything', async () => {
+      await mount();
+      await run(() => current.report('check_in'));
+      await run(() => current.lift());
+      await run(() => current.refresh());
+      expect(current.status).toBe('clear');
+      expect(current.lifts).toBe(0);
+    });
+  });
+
+  describe('a request that never settles', () => {
+    const never = () => new Promise<never>(() => undefined);
+    const pass = async (ms: number) => {
+      await act(async () => { vi.advanceTimersByTime(ms); });
+      await flush();
+    };
+    const operations = (name: string) =>
+      mocks.rpc.mock.calls.filter(call => call[0] === name).map(call => call[1].p_operation_id);
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    });
+
+    it('is given up after 15 seconds and the same stop is sent again', async () => {
+      await mount();
+      mocks.rpc.mockImplementation((name: string, args: Record<string, string>) =>
+        name === 'record_safety_stop' ? never() : answer(name, args));
+      let reported: unknown;
+      await act(async () => { void current.report('plan').then(value => { reported = value; }); });
+      await pass(14_000);
+      expect(reported).toBeUndefined();
+      await pass(1_000);
+      expect(reported).toEqual({ reportId: null });
+      expect(current.status).toBe('stopped');
+      mocks.rpc.mockImplementation(answer);
+      await pass(30_000);
+      const sent = operations('record_safety_stop');
+      expect(sent.length).toBeGreaterThan(1);
+      expect(new Set(sent).size).toBe(1);
+      expect(current.pendingSync).toBe(false);
+    });
+
+    it('does not hold a lift for ever, and the lift can be tried again', async () => {
+      await mount();
+      await run(() => current.report('plan'));
+      mocks.rpc.mockImplementation((name: string, args: Record<string, string>) =>
+        name === 'lift_safety_stops' ? never() : answer(name, args));
+      let failure: unknown;
+      await act(async () => { void current.lift().catch(error => { failure = error; }); });
+      await pass(15_000);
+      expect(failure).toBeInstanceOf(Error);
+      expect(current.status).toBe('stopped');
+      mocks.rpc.mockImplementation(answer);
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
+      expect(new Set(operations('lift_safety_stops')).size).toBe(1);
+    });
+
+    it('covers reading the session, and sends nothing when that answers too late', async () => {
+      await mount();
+      let answerSession!: (value: unknown) => void;
+      mocks.getSession.mockImplementationOnce(() => new Promise(resolve => { answerSession = resolve; }));
+      mocks.rpc.mockClear();
+      let reported: unknown;
+      await act(async () => { void current.report('plan').then(value => { reported = value; }); });
+      await pass(15_000);
+      expect(reported).toEqual({ reportId: null });
+      await act(async () => { answerSession({ data: { session: { user: { id: A } } }, error: null }); });
+      await flush();
+      expect(operations('record_safety_stop')).toEqual([]);
+    });
+
+    it('is aborted where the client can do that', async () => {
+      await mount();
+      let signal: AbortSignal | undefined;
+      mocks.rpc.mockImplementation((name: string, args: Record<string, string>) => name === 'record_safety_stop'
+        ? Object.assign(never(), { abortSignal: (value: AbortSignal) => { signal = value; return never(); } })
+        : answer(name, args));
+      await act(async () => { void current.report('plan'); });
+      await flush();
+      expect(signal?.aborted).toBe(false);
+      await pass(15_000);
+      expect(signal?.aborted).toBe(true);
+    });
   });
 
   it('stays stopped after a restart offline once a stop has been seen', async () => {
