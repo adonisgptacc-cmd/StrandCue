@@ -64,8 +64,9 @@ const command = async (executionId: string, revision: number, value: unknown) =>
 
 const confirm = { kind: 'complete-step', stepId: 'step-1' };
 
-const assessHeat = () => db.query('select public.create_heat_coach_assessment($1,$2,$3,$4::jsonb)',
-  [crypto.randomUUID(), HEAT_RULE_ID, heatDigest, JSON.stringify({
+const assessHeat = (operationId: string = crypto.randomUUID()) => db.query<{ result: any }>(
+  'select public.create_heat_coach_assessment($1,$2,$3,$4::jsonb) result',
+  [operationId, HEAT_RULE_ID, heatDigest, JSON.stringify({
     method: { state: 'unknown' }, temperature: { state: 'unknown' }, setting: { state: 'unknown' },
     passes: { state: 'unknown' }, durationMinutes: { state: 'unknown' }, zones: [],
   })]);
@@ -143,7 +144,17 @@ describe('safety stop: guidance is refused', () => {
 
   it('refuses a Heat Coach assessment', async () => {
     await openReportOnly();
-    expect(await failureOf(assessHeat)).toEqual(REFUSED);
+    expect(await failureOf(() => assessHeat())).toEqual(REFUSED);
+  });
+
+  it('refuses repeating an earlier Heat Coach assessment, but replays a retry', async () => {
+    const operationId = crypto.randomUUID();
+    const first = (await assessHeat(operationId)).rows[0]!.result;
+    // Without a stop, the same request converges on the stored assessment.
+    expect((await assessHeat()).rows[0]!.result.assessmentId).toBe(first.assessmentId);
+    await openReportOnly();
+    expect(await failureOf(() => assessHeat())).toEqual(REFUSED);
+    expect((await assessHeat(operationId)).rows[0]!.result.assessmentId).toBe(first.assessmentId);
   });
 
   it('refuses enrolling in or advancing a programme, but not leaving one', async () => {
@@ -185,6 +196,47 @@ describe('safety stop: guidance is refused', () => {
     expect(others).toEqual([{ status: 'in_progress' }]);
     // The plan is already ended, so the existing terminal check answers first.
     await expect(command(running, 2, confirm)).rejects.toThrow(/execution-terminal/);
+  });
+
+  it.each(['abandon', 'stop'])('a plan at its event limit can still be ended by %s', async (kind) => {
+    const executionId = await startPlan();
+    await privileged(db, `insert into public.protocol_execution_events(user_id,execution_id,sequence,kind,command,revision)
+      select $1,$2,n,'command','{"kind":"pause"}',0 from generate_series(2,500) n`, [USER_A, executionId]);
+    await expect(command(executionId, 0, { kind: 'pause' })).rejects.toThrow(/too-many-events/);
+    if (kind === 'stop') await recordStop();
+    else await command(executionId, 0, { kind: 'abandon', reason: 'stopping' });
+    expect(await executions()).toMatchObject([{ status: 'abandoned', revision: 1 }]);
+    const { rows } = await privileged(db, `select max(sequence) last from public.protocol_execution_events
+      where execution_id=$1`, [executionId]);
+    expect(rows).toEqual([{ last: 501 }]);
+  });
+
+  it.each(['abandon', 'stop'])('a plan at its size limit can still be ended by %s', async (kind) => {
+    const executionId = await startPlan();
+    await privileged(db, `update public.protocol_executions set execution=jsonb_set(execution,
+      '{steps,0,planned,action}', to_jsonb((execution #>> '{steps,0,planned,action}')
+        || repeat('x', 262144 - octet_length(execution::text)))) where execution_id=$1`, [executionId]);
+    await expect(command(executionId, 0, confirm)).rejects.toThrow(/protocol_executions_execution_check/);
+    if (kind === 'stop') await recordStop();
+    // The longest reason a command accepts, in its largest stored form.
+    else await command(executionId, 0, { kind: 'abandon', reason: '\u0001'.repeat(2048) });
+    expect(await executions()).toMatchObject([{ status: 'abandoned' }]);
+  });
+
+  it('an operator can still place a hold on a plan', async () => {
+    const executionId = await startPlan();
+    await openReportOnly();
+    await privileged(db, 'update public.protocol_executions set legal_hold=true where execution_id=$1', [executionId]);
+    expect(await failureOf(() => command(executionId, 0, confirm))).toEqual(REFUSED);
+  });
+
+  it('pins the search path of every privileged function', async () => {
+    const { rows } = await privileged<{ name: string; config: string[] }>(db, `select proname name, proconfig config
+      from pg_proc where pronamespace='strandcue_private'::regnamespace and prosecdef and proname in
+        ('safety_stop_require_owner','get_safety_stop_state','record_safety_stop','lift_safety_stops',
+         'refuse_during_safety_stop')`);
+    expect(rows).toHaveLength(5);
+    for (const row of rows) expect(row).toEqual({ name: row.name, config: ['search_path=pg_catalog, pg_temp'] });
   });
 
   it('cue checks can still be recorded and corrected', async () => {
