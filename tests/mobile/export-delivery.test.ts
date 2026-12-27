@@ -87,12 +87,12 @@ describe('export file delivery', () => {
     ]);
   });
 
-  it('preserves a CSV payload and uses a CSV filename and MIME type', async () => {
+  it('delivers the server CSV bundle as one sectioned text file without losing a table', async () => {
     mocks.downloadExport.mockResolvedValueOnce({
       jobId: 'f0000000-0000-4000-8000-000000000001',
       format: 'csv',
       expiresAt: '2026-10-11T10:00:00.000Z',
-      document: 'kind,date\nwash,2026-10-10\n',
+      document: { files: { 'profile.csv': 'username\nuser_a', 'activity_revisions.csv': 'id,patch\n1,"a,\nb"' } },
     });
     let renderer!: ReactTestRenderer;
     await act(async () => { renderer = create(createElement(ExportScreen, { owner: '20000000-0000-4000-8000-000000000001' })); });
@@ -100,10 +100,30 @@ describe('export file delivery', () => {
     await act(async () => { press(renderer, 'Download export'); });
 
     expect(mocks.fileWrites).toEqual([{
-      uri: 'file:///cache/strandcue-export-f0000000-0000-4000-8000-000000000001.csv',
-      contents: 'kind,date\nwash,2026-10-10\n',
+      uri: 'file:///cache/strandcue-export-f0000000-0000-4000-8000-000000000001.csv.txt',
+      contents: '=== activity_revisions.csv ===\nid,patch\n1,"a,\nb"\n\n=== profile.csv ===\nusername\nuser_a\n',
     }]);
-    expect(mocks.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/\.csv$/), expect.objectContaining({ mimeType: 'text/csv' }));
+    expect(mocks.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/\.csv\.txt$/), expect.objectContaining({ mimeType: 'text/plain' }));
+  });
+
+  it.each([
+    ['no files key', {}],
+    ['an empty bundle', { files: {} }],
+    ['a non-string table', { files: { 'profile.csv': 7 } }],
+  ])('refuses a CSV bundle with %s rather than sharing a partial copy', async (_name, document) => {
+    mocks.downloadExport.mockResolvedValueOnce({
+      jobId: 'f0000000-0000-4000-8000-000000000001', format: 'csv', expiresAt: '2026-10-11T10:00:00.000Z', document,
+    });
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExportScreen, { owner: '20000000-0000-4000-8000-000000000001' })); });
+
+    await act(async () => { press(renderer, 'Download export'); });
+
+    expect(mocks.downloadExport).toHaveBeenCalledTimes(1);
+    const alert = renderer.root.find(node => node.type === 'span' && node.props.accessibilityRole === 'alert');
+    expect(alert.props.children).toContain('could not be prepared or shared');
+    expect(mocks.fileWrites).toEqual([]);
+    expect(mocks.shareAsync).not.toHaveBeenCalled();
   });
 
   it('shows a retryable error when the native share sheet cannot open', async () => {

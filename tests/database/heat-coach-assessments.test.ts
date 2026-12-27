@@ -418,13 +418,15 @@ describe('Heat Coach assessment trust boundary', () => {
 
   it('purges only operation receipts strictly older than thirty days and keeps assessments', async () => {
     const old = await create({ operationId: crypto.randomUUID() });
-    const fresh = await create({ operationId: crypto.randomUUID(), intent: {
+    const freshInput = { operationId: crypto.randomUUID(), intent: {
       method:{state:'unknown'},temperature:{state:'unknown'},setting:{state:'unknown'},passes:{state:'unknown'},durationMinutes:{state:'unknown'},zones:[{region:'whole_head',segment:'entire_strand'}],
-    } });
+    } } as const;
+    const fresh = await create(freshInput);
     await privileged(`update strandcue_private.heat_coach_operations set recorded_at='2026-01-01T00:00:00Z' where result->>'assessmentId'=$1`, [old.assessmentId]);
-    await privileged(`update strandcue_private.heat_coach_operations set recorded_at='2026-02-01T00:00:00Z' where result->>'assessmentId'=$1`, [fresh.assessmentId]);
+    await privileged(`update strandcue_private.heat_coach_operations set recorded_at='2026-01-02T00:00:00Z' where result->>'assessmentId'=$1`, [fresh.assessmentId]);
     const removed=await privileged<{ result:number }>(`select public.heat_coach_operation_retention_cleanup('2026-02-01T00:00:00Z') result`);
     expect(removed.rows[0]!.result).toBe(1);
+    expect(await create(freshInput)).toEqual(fresh);
     const counts=await privileged<{assessments:number;receipts:number}>(`select (select count(*) from public.heat_coach_assessments)::int assessments,(select count(*) from strandcue_private.heat_coach_operations)::int receipts`);
     expect(counts.rows[0]).toEqual({assessments:2,receipts:1});
   });

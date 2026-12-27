@@ -2,23 +2,23 @@
   {
     "id": "expo-compatible-sdk",
     "source": "node_modules/expo/bundledNativeModules.json",
-    "checked_at": "2026-11-21",
-    "review_after": "2026-11-23",
-    "claim": "Installed mobile dependencies agree with the locked versions and installed Expo 58 SDK mapping. Expo install --check and web export passed; no device or native compatibility claim.",
+    "checked_at": "2026-12-20",
+    "review_after": "2027-01-03",
+    "claim": "Installed mobile dependencies agree with the locked versions and the installed Expo 58.1.2 SDK mapping: the installed bundled module map, the live expo install --check, the manifest, the lockfile resolving the scoped @expo/fingerprint > minimatch 11.0.12 override and the dev-only vite 8.3.7 / semver 7.8.6 and 6.3.2 advisory-patch overrides, and the installed tree of this Node 24.22.3 checkout all agree on react-native 0.88.2 and the bundled 58.1.2 module set. Re-verified 2026-12-20 after the advisory-patch install: expo install --check passed and the @expo/fingerprint 0.22.0 smoke check returned a hash-stable result twice (02c376f020508281cf091fa987d2a3f0592202f7, unchanged by the patch); the web export passed in this slice's gate run. Lock hash refreshed 2026-12-22 after the plist 5.2.2 override: expo install --check and the web export passed again. The overridden minimatch 11.0.12 sits outside the affected ranges of GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4, so neither advisory is observed in the root tree and the retired exception has no successor; the remaining minimatch 11.0.9 dev-tooling copy under @typescript-eslint/typescript-estree carries only the low-severity GHSA-3924-r96c-gp9w, which the dependency gate records separately. No device or native compatibility claim.",
     "evidence": {
       "kind": "installed-expo-sdk",
-      "expoVersion": "58.0.26",
-      "manifestSha256": "de06f347e796105fca7b931ba8df4e55fb99237aa919867f291aeb8dbdf5b428",
-      "lockSha256": "235e30476ee3f5444e6549096a986e8047aa2cee32a4e75574180b4e2f077c6a",
-      "bundledSha256": "d59e10fa356b16f3fcc740e8f21b0fba7f6783bc8e6297f490ea40a740c07f86",
-      "installedSha256": "5ac0cc5b7464d8088e2ac7ca34932dd539103057f664ef5d097d884cf5e21fa4"
+      "expoVersion": "58.1.2",
+      "manifestSha256": "c5380b5b965478f6ed7db7cb753746d4d8e4fd62cd00ad69bc9a81c30521fd4f",
+      "lockSha256": "2088da88940ba5e977d056fdbc7025beb1be24c713e5955ec9310187f00d53f1",
+      "bundledSha256": "90a13c662909cc7a2d5ec1cecd4e8dfdff7ff59ebaee4b9bc7473b65e288f263",
+      "installedSha256": "8d2073bc7272604aa9b2f42eecb4095b2ba0239513ddb434003b23de29289a71"
     }
   },
   {
     "id": "supabase-functions",
     "source": "https://supabase.com/docs/guides/database/functions",
-    "checked_at": "2026-11-16",
-    "review_after": "2026-12-16",
-    "claim": "Functions require deliberate privileges and explicit grants; implementation must test ownership."
+    "checked_at": "2026-12-20",
+    "review_after": "2027-01-19",
+    "claim": "Database functions require deliberate execution grants and separate ownership checks. Prefer invoker execution; definers require a pinned search_path and narrowly scoped privileges. Current official documentation and 28 local grant/search-path/owner-isolation and audit tests were reviewed on 2026-12-20. This is documentation and representative local replay evidence, not hosted-function or release certification. Review receipt: docs/verification/supabase-functions-review-2026-12-20.md."
   }
 ]

@@ -1,0 +1,4 @@
+# Stored device Cue Check, read from the disposable database after the run
+observation={"timing": "immediate", "observedAt": "2026-12-22T07:21:20.010Z", "overallResult": "better"} lifecycle=active revision=1 execution_status=completed execution=eb248e08
+# Owner B (device) row counts
+runs=0 executions=0 cue_checks=0

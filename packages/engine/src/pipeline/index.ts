@@ -1,29 +1,29 @@
-import type { EngineInput, EngineStageId, EvaluateDecision } from '../contracts.js';
-import { EngineInputSchema, ENGINE_STAGE_IDS } from '../contracts.js';
-import { applySafetyRestrictions } from './stages/apply-safety-restrictions.js';
-import { assembleDecisionStage, toEngineDecision } from './stages/assemble-decision.js';
-import { buildDependencyGraph } from './stages/build-dependency-graph.js';
-import { deriveTreatmentState } from './stages/derive-treatment-state.js';
-import { evaluateHeat } from './stages/evaluate-heat.js';
-import { filterCandidates } from './stages/filter-candidates.js';
-import { loadVerifiedFacts } from './stages/load-verified-facts.js';
-import { orderAndValidate } from './stages/order-and-validate.js';
-import { selectAndRank } from './stages/select-and-rank.js';
-import { createPipelineState, validateSnapshot } from './stages/validate-snapshot.js';
-import type { StageFunction } from './state.js';
+import type { EngineInput, EngineStageId, EvaluateDecision } from '../contracts.ts';
+import { EngineInputSchema, ENGINE_STAGE_IDS } from '../contracts.ts';
+import { applySafetyRestrictions } from './stages/apply-safety-restrictions.ts';
+import { assembleDecisionStage, toEngineDecision } from './stages/assemble-decision.ts';
+import { buildDependencyGraph } from './stages/build-dependency-graph.ts';
+import { deriveTreatmentState } from './stages/derive-treatment-state.ts';
+import { evaluateHeat } from './stages/evaluate-heat.ts';
+import { filterCandidates } from './stages/filter-candidates.ts';
+import { loadVerifiedFacts } from './stages/load-verified-facts.ts';
+import { orderAndValidate } from './stages/order-and-validate.ts';
+import { selectAndRank } from './stages/select-and-rank.ts';
+import { createPipelineState, validateSnapshot } from './stages/validate-snapshot.ts';
+import type { StageFunction } from './state.ts';
 
-export { ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION } from './state.js';
-export type { PipelineState } from './state.js';
-export { createPipelineState, validateSnapshot } from './stages/validate-snapshot.js';
-export { applySafetyRestrictions } from './stages/apply-safety-restrictions.js';
-export { loadVerifiedFacts } from './stages/load-verified-facts.js';
-export { deriveTreatmentState } from './stages/derive-treatment-state.js';
-export { filterCandidates } from './stages/filter-candidates.js';
-export { evaluateHeat } from './stages/evaluate-heat.js';
-export { selectAndRank } from './stages/select-and-rank.js';
-export { buildDependencyGraph } from './stages/build-dependency-graph.js';
-export { orderAndValidate, topologicalOrder } from './stages/order-and-validate.js';
-export { assembleDecisionStage, toEngineDecision, rankQuestions, DECISION_SCOPE } from './stages/assemble-decision.js';
+export { ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION } from './state.ts';
+export type { PipelineState } from './state.ts';
+export { createPipelineState, validateSnapshot } from './stages/validate-snapshot.ts';
+export { applySafetyRestrictions } from './stages/apply-safety-restrictions.ts';
+export { loadVerifiedFacts } from './stages/load-verified-facts.ts';
+export { deriveTreatmentState } from './stages/derive-treatment-state.ts';
+export { filterCandidates } from './stages/filter-candidates.ts';
+export { evaluateHeat } from './stages/evaluate-heat.ts';
+export { selectAndRank } from './stages/select-and-rank.ts';
+export { buildDependencyGraph } from './stages/build-dependency-graph.ts';
+export { orderAndValidate, topologicalOrder } from './stages/order-and-validate.ts';
+export { assembleDecisionStage, toEngineDecision, rankQuestions, DECISION_SCOPE } from './stages/assemble-decision.ts';
 
 /** One pure function per stage, keyed by the public stage id. */
 export const PIPELINE_STAGES: Readonly<Record<EngineStageId, StageFunction>> = {

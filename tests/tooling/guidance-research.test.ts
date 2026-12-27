@@ -163,7 +163,26 @@ function codes(
   return findings(inventoryArtifact, registryArtifact, catalogue).map(finding => finding.code);
 }
 
+const SIGNED = 'docs/product/research/review-packs/2026-12-26-basic-wash/approved-records.json';
+const SIGNED_RECORD_IDS = [
+  'bw-label-shampoo-c240533',
+  'bw-label-conditioner-c239429',
+  'bw-order-aad-healthy-hair',
+];
+
 describe('guidance research pack checked into the repository', () => {
+  it('refuses a reviewed record that differs from what was signed', () => {
+    const signed = (JSON.parse(read(SIGNED)) as { evidence: { claim: string; versionIds: string[] }[] }).evidence;
+    const edited = { ...signed[2]!, claim: 'A claim nobody signed.' };
+    const codesFor = (record: unknown) =>
+      validateGuidanceResearch(
+        { inventory: inventory([]), registry: registry([record]), researchLog: RESEARCH_LOG, signedRecords: signed },
+        CATALOGUE,
+      ).map(item => item.code);
+    expect(codesFor(edited)).toContain('EVIDENCE_NOT_DRAFT');
+    expect(codesFor(signed[2])).not.toContain('EVIDENCE_NOT_DRAFT');
+  });
+
   it('keeps production Heat Coach research as an empty draft', () => {
     expect(validateHeatResearchDraft(CURRENT_HEAT_RULE_PUBLICATION)).toEqual([]);
     expect(validateHeatResearchDraft({ ...CURRENT_HEAT_RULE_PUBLICATION, state: 'reviewed' })).toContainEqual(
@@ -178,7 +197,9 @@ describe('guidance research pack checked into the repository', () => {
     const parsed = GuidanceEvidenceRegistrySchema.parse(
       JSON.parse(read(`${PACK}/evidence-registry.json`)),
     );
-    expect(parsed.records.every(record => record.status === 'draft')).toBe(true);
+    const reviewed = parsed.records.filter(record => record.status === 'reviewed');
+    expect(reviewed.map(record => record.evidenceId)).toEqual(SIGNED_RECORD_IDS);
+    expect(reviewed.every(record => record.authoredBy !== record.reviewedBy)).toBe(true);
   });
 
   it('passes the research validator as an executed command', () => {
@@ -197,8 +218,12 @@ describe('guidance research pack checked into the repository', () => {
     // version, and every evidence URL is a manufacturer URL the seed
     // migration itself carries. Nothing here is invented.
     const catalogue = await resolveCatalogue();
-    expect(catalogue).toHaveLength(2);
+    expect(catalogue).toHaveLength(3);
     const seedSql = read('supabase/migrations/20261012184009_basic_wash_catalogue_seed.sql');
+    // Signed records cite a label photo by its hash, or the one page both reviewers read.
+    const signedUrls = (JSON.parse(read(SIGNED)) as { evidence: { sourceUrl: string }[] }).evidence.map(
+      record => record.sourceUrl,
+    );
     for (const artifact of ['inventory.json', 'research-log.md']) {
       const content = read(`${PACK}/${artifact}`);
       // Non-catalogue UUIDs the pack itself documents: the registry's
@@ -224,6 +249,7 @@ describe('guidance research pack checked into the repository', () => {
         [...content.matchAll(/https?:\/\/[^\s"')\]]+/gi)].map(match => match[0]),
       );
       for (const url of urls) {
+        if (signedUrls.includes(url)) continue;
         expect(url).toMatch(/^https:\/\//);
         expect(url, `${artifact} URL is backed by the seed migration`).not.toContain('example');
         expect(seedSql, `${artifact} URL ${url} is carried by the seed migration`).toContain(url);
@@ -245,17 +271,18 @@ describe('guidance research pack checked into the repository', () => {
             `evidence-registry.json version scope ${id} resolves to exactly one catalogue version`,
           ).toHaveLength(1);
         }
+        if (signedUrls.includes(record.sourceUrl)) continue;
         expect(record.sourceUrl).toMatch(/^https:\/\//);
         expect(record.sourceUrl).not.toContain('example');
         expect(seedSql, `evidence URL ${record.sourceUrl} is carried by the seed migration`).toContain(record.sourceUrl);
       }
     }
     for (const artifact of ['inventory.json', 'evidence-registry.json']) {
-      expect(read(`${PACK}/${artifact}`).toLowerCase(), `${artifact} must not name a test host`).not.toContain('example');
+      expect(read(`${PACK}/${artifact}`).toLowerCase(), `${artifact} must not name a test host`).not.toMatch(/example\.|\.example/);
     }
     const registry = GuidanceEvidenceRegistrySchema.parse(JSON.parse(read(`${PACK}/evidence-registry.json`)));
-    expect(registry.records).toHaveLength(6);
-    for (const record of registry.records) {
+    expect(registry.records).toHaveLength(9);
+    for (const record of registry.records.filter(entry => !SIGNED_RECORD_IDS.includes(entry.evidenceId))) {
       expect(record.status).toBe('draft');
       expect(record.sourceType).toBe('manufacturer');
       expect(record.trustTier).toBe('T5');
@@ -671,8 +698,8 @@ describe('guidance research command line', () => {
   };
 
   it('resolves the repository pack against its own migrations and export', async () => {
-    // The first real local seed ships exactly two product versions: the
-    // Banana Hair Food shampoo and its matching conditioner, ZA/active.
+    // The seed ships the Banana Hair Food shampoo and conditioner; a later
+    // migration adds the photographed shampoo version.
     expect(await resolveCatalogue()).toEqual([
       {
         kind: 'product',
@@ -689,6 +716,15 @@ describe('guidance research command line', () => {
         brand: 'Garnier Ultimate Blends',
         name: 'Ultimate Blends Hair Food Nourishing Banana Hair Food Shampoo For Dry Hair',
         variantOrModel: 'Hair Food Banana and Coconut for dry hair',
+        market: 'ZA',
+        lifecycle: 'active',
+      },
+      {
+        kind: 'product',
+        versionId: '40a9cc3e-0d0d-4a53-9a53-0c2f0c240533',
+        brand: 'Garnier Ultimate Blends',
+        name: 'Ultimate Blends Hair Food Nourishing Banana Hair Food Shampoo For Dry Hair',
+        variantOrModel: 'Hair Food Banana and Coconut for dry hair (label code C240533/1)',
         market: 'ZA',
         lifecycle: 'active',
       },

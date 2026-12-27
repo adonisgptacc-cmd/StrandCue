@@ -144,7 +144,7 @@ describe('owner switching never paints prior-owner data', () => {
       await tick(10);
     });
     expect(recordsNodes(renderer)).toEqual([]);
-    expect(renderedText(renderer)).toContain('Begin your hair record');
+    expect(renderedText(renderer)).toContain('Start your hair record');
     expect(renderedText(renderer)).not.toContain(ownerA);
     const ownersAfterSignOut = [...switchMocks.renderedOwners];
 

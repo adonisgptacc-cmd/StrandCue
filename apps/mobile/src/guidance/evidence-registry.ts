@@ -4,10 +4,10 @@ import type { GuidanceEvidenceRegistry } from '../../../../packages/domain/src/i
  * The evidence registry this build executes against.
  *
  * It mirrors `docs/product/evidence/basic-wash-v1/evidence-registry.json`
- * exactly and is updated with it. It holds six draft records about the two
- * inventoried Banana Hair Food versions: draft evidence supports nothing, and
- * nothing in the app may act on it — the publication gate refuses any bundle
- * whose citations it cannot resolve here.
+ * exactly and is updated with it. Six records are drafts from web research,
+ * and draft evidence supports nothing. Three were signed by two named people
+ * on 26 December 2026. No bundle is published, so nothing in the app acts on
+ * any of them yet.
  *
  * The artifact is deliberately handed on unvalidated. `GuidanceEvidenceRegistrySchema`
  * is applied once, inside the publication gate, so a malformed registry becomes
@@ -15,7 +15,7 @@ import type { GuidanceEvidenceRegistry } from '../../../../packages/domain/src/i
  */
 export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
   registryId: 'basic-wash-evidence',
-  version: '1',
+  version: '2',
   records: [
     {
       evidenceId: '1304be5a-122f-5032-b84d-b40451174344',
@@ -26,7 +26,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['96759932-6d87-56c2-8165-8f95260447f4'],
+      versionIds: [
+        '96759932-6d87-56c2-8165-8f95260447f4',
+      ],
       claim: 'The official Garnier South Africa en-ZA page names this exact version as Ultimate Blends Hair Food Nourishing Banana Hair Food Shampoo For Dry Hair, 350 ml, for the ZA market.',
       limitations: 'Web-only: front label unseen, no barcode; packaging is authoritative for identity; marketing benefit wording is excluded from support.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -44,7 +46,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['96759932-6d87-56c2-8165-8f95260447f4'],
+      versionIds: [
+        '96759932-6d87-56c2-8165-8f95260447f4',
+      ],
       claim: 'Manufacturer directions for this exact shampoo version: apply the Hair Food shampoo as usual — squeeze, lather, rinse thoroughly — then follow with the Hair Food conditioner.',
       limitations: 'Web-only: front label unseen, no barcode; directions describe use and do not establish comparative efficacy; packaging is authoritative; marketing benefit wording is excluded from support.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -62,7 +66,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['96759932-6d87-56c2-8165-8f95260447f4'],
+      versionIds: [
+        '96759932-6d87-56c2-8165-8f95260447f4',
+      ],
       claim: 'The official en-ZA page shows formulation reference F.I.L C244837/1 for this exact shampoo version.',
       limitations: 'Web-only: the online list is draft formulation evidence only; packaging is authoritative and the package-to-page comparison is outstanding; front label unseen, no barcode.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -80,7 +86,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59'],
+      versionIds: [
+        '6ae2cd7a-2d89-5d16-a07d-36ca44139c59',
+      ],
       claim: 'The official Garnier South Africa en-ZA page names this exact version as Ultimate Blends Hair Food Nourishing Banana Hair Food Conditioner For Dry Hair, 350 ml, for the ZA market.',
       limitations: 'Web-only: front label unseen, no barcode; packaging is authoritative for identity; marketing benefit wording is excluded from support.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -98,7 +106,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59'],
+      versionIds: [
+        '6ae2cd7a-2d89-5d16-a07d-36ca44139c59',
+      ],
       claim: 'Manufacturer directions for this exact conditioner version: after shampoo, squeeze, massage into wet hair, rinse thoroughly.',
       limitations: 'Web-only: front label unseen, no barcode; directions describe use and do not establish comparative efficacy; packaging is authoritative; marketing benefit wording is excluded from support.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -116,7 +126,9 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       archivedUrl: null,
       publisher: 'Garnier South Africa',
       market: 'ZA',
-      versionIds: ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59'],
+      versionIds: [
+        '6ae2cd7a-2d89-5d16-a07d-36ca44139c59',
+      ],
       claim: 'The official en-ZA page shows formulation reference F.I.L C239429/2 for this exact conditioner version.',
       limitations: 'Web-only: the online list is draft formulation evidence only; packaging is authoritative and the package-to-page comparison is outstanding; front label unseen, no barcode.',
       checkedAt: '2026-10-12T12:00:00+02:00',
@@ -124,6 +136,64 @@ export const CHECKED_IN_EVIDENCE_REGISTRY: GuidanceEvidenceRegistry = {
       reviewedAt: null,
       reviewedBy: null,
       status: 'draft',
+    },
+    {
+      evidenceId: 'bw-label-shampoo-c240533',
+      sourceType: 'manufacturer',
+      trustTier: 'T5',
+      title: 'Back label, Banana shampoo 350 ml, code C240533/1 (photo D20-02)',
+      sourceUrl: 'urn:sha256:f6cad2c06a223ed9f38715e1b63af6d9e8542243bf557a3a8a452aa12af6e319',
+      archivedUrl: null,
+      publisher: 'Garnier (printed label)',
+      market: 'ZA',
+      versionIds: [
+        '40a9cc3e-0d0d-4a53-9a53-0c2f0c240533',
+      ],
+      claim: 'The back label of this exact 350 ml shampoo shows F.I.L. C240533/1 and "How to use: Squeeze, lather, rinse thoroughly."',
+      limitations: 'One shelf bottle photographed, not owned or used. Transcribed from a photo. Directions describe use and prove no benefit.',
+      checkedAt: '2026-12-26T12:00:00+02:00',
+      authoredBy: 'Lynnette Adonis',
+      reviewedAt: '2026-12-26T12:12:00+02:00',
+      reviewedBy: 'Marion Adonis',
+      status: 'reviewed',
+    },
+    {
+      evidenceId: 'bw-label-conditioner-c239429',
+      sourceType: 'manufacturer',
+      trustTier: 'T5',
+      title: 'Back label, Banana conditioner 350 ml, code C239429/2 (photo D20-07)',
+      sourceUrl: 'urn:sha256:879216cd069499a16fbb8363781296cee522cc6bd93966c4c3ae3e909f7edeb4',
+      archivedUrl: null,
+      publisher: 'Garnier (printed label)',
+      market: 'ZA',
+      versionIds: [
+        '6ae2cd7a-2d89-5d16-a07d-36ca44139c59',
+      ],
+      claim: 'The back label of this exact 350 ml conditioner shows F.I.L. C239429/2 and "How to use: Squeeze, lather, rinse thoroughly."',
+      limitations: 'One shelf bottle photographed, not owned or used. The lather wording is unusual for a conditioner; both reviewers adopted it on 24 December 2026.',
+      checkedAt: '2026-12-26T12:00:00+02:00',
+      authoredBy: 'Lynnette Adonis',
+      reviewedAt: '2026-12-26T12:12:00+02:00',
+      reviewedBy: 'Marion Adonis',
+      status: 'reviewed',
+    },
+    {
+      evidenceId: 'bw-order-aad-healthy-hair',
+      sourceType: 'professional_body',
+      trustTier: 'T3',
+      title: 'American Academy of Dermatology, "Tips for healthy hair" (updated 12 August 2024)',
+      sourceUrl: 'https://www.aad.org/public/everyday-care/hair-scalp-care/hair/healthy-hair-tips',
+      archivedUrl: null,
+      publisher: 'American Academy of Dermatology',
+      market: 'ZA',
+      versionIds: [],
+      claim: 'The page says: "Use conditioner after washing your hair."',
+      limitations: 'General United States advice, not South African. It does not discuss every routine, for example conditioning before washing very dry hair.',
+      checkedAt: '2026-12-26T12:00:00+02:00',
+      authoredBy: 'Lynnette Adonis',
+      reviewedAt: '2026-12-26T12:12:00+02:00',
+      reviewedBy: 'Marion Adonis',
+      status: 'reviewed',
     },
   ],
 };

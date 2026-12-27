@@ -1,0 +1,95 @@
+{
+  "evidence": [
+    {
+      "evidenceId": "bw-label-shampoo-c240533",
+      "sourceType": "manufacturer",
+      "trustTier": "T5",
+      "title": "Back label, Banana shampoo 350 ml, code C240533/1 (photo D20-02)",
+      "sourceUrl": "urn:sha256:f6cad2c06a223ed9f38715e1b63af6d9e8542243bf557a3a8a452aa12af6e319",
+      "archivedUrl": null,
+      "publisher": "Garnier (printed label)",
+      "market": "ZA",
+      "versionIds": [
+        "40a9cc3e-0d0d-4a53-9a53-0c2f0c240533"
+      ],
+      "claim": "The back label of this exact 350 ml shampoo shows F.I.L. C240533/1 and \"How to use: Squeeze, lather, rinse thoroughly.\"",
+      "limitations": "One shelf bottle photographed, not owned or used. Transcribed from a photo. Directions describe use and prove no benefit.",
+      "checkedAt": "2026-12-26T12:00:00+02:00",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00",
+      "reviewedBy": "Marion Adonis",
+      "status": "reviewed"
+    },
+    {
+      "evidenceId": "bw-label-conditioner-c239429",
+      "sourceType": "manufacturer",
+      "trustTier": "T5",
+      "title": "Back label, Banana conditioner 350 ml, code C239429/2 (photo D20-07)",
+      "sourceUrl": "urn:sha256:879216cd069499a16fbb8363781296cee522cc6bd93966c4c3ae3e909f7edeb4",
+      "archivedUrl": null,
+      "publisher": "Garnier (printed label)",
+      "market": "ZA",
+      "versionIds": [
+        "6ae2cd7a-2d89-5d16-a07d-36ca44139c59"
+      ],
+      "claim": "The back label of this exact 350 ml conditioner shows F.I.L. C239429/2 and \"How to use: Squeeze, lather, rinse thoroughly.\"",
+      "limitations": "One shelf bottle photographed, not owned or used. The lather wording is unusual for a conditioner; both reviewers adopted it on 24 December 2026.",
+      "checkedAt": "2026-12-26T12:00:00+02:00",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00",
+      "reviewedBy": "Marion Adonis",
+      "status": "reviewed"
+    },
+    {
+      "evidenceId": "bw-order-aad-healthy-hair",
+      "sourceType": "professional_body",
+      "trustTier": "T3",
+      "title": "American Academy of Dermatology, \"Tips for healthy hair\" (updated 12 August 2024)",
+      "sourceUrl": "https://www.aad.org/public/everyday-care/hair-scalp-care/hair/healthy-hair-tips",
+      "archivedUrl": null,
+      "publisher": "American Academy of Dermatology",
+      "market": "ZA",
+      "versionIds": [],
+      "claim": "The page says: \"Use conditioner after washing your hair.\"",
+      "limitations": "General United States advice, not South African. It does not discuss every routine, for example conditioning before washing very dry hair.",
+      "checkedAt": "2026-12-26T12:00:00+02:00",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00",
+      "reviewedBy": "Marion Adonis",
+      "status": "reviewed"
+    }
+  ],
+  "capabilityRows": [
+    {
+      "kind": "product",
+      "versionId": "40a9cc3e-0d0d-4a53-9a53-0c2f0c240533",
+      "capability": "cleanse",
+      "supportingEvidenceIds": [
+        "bw-label-shampoo-c240533"
+      ],
+      "contradictedByEvidenceIds": [],
+      "decision": "approved",
+      "rationale": "the label says to lather and rinse, and the product is sold as a shampoo.",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedBy": "Marion Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00"
+    },
+    {
+      "kind": "product",
+      "versionId": "6ae2cd7a-2d89-5d16-a07d-36ca44139c59",
+      "capability": "condition",
+      "supportingEvidenceIds": [
+        "bw-label-conditioner-c239429"
+      ],
+      "contradictedByEvidenceIds": [],
+      "decision": "approved",
+      "rationale": "the product is sold as a conditioner and the label says to rinse it out.",
+      "authoredBy": "Lynnette Adonis",
+      "reviewedBy": "Marion Adonis",
+      "reviewedAt": "2026-12-26T12:12:00+02:00"
+    }
+  ],
+  "ruleEvidenceIds": [
+    "bw-order-aad-healthy-hair"
+  ]
+}

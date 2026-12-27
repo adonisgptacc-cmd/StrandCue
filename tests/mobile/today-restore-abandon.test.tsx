@@ -13,7 +13,7 @@ import {
   EXECUTION_REASON_ABANDON_LABEL,
   EXECUTION_RESUME_LABEL,
   EXECUTION_RETRY_LABEL,
-  EXECUTION_SAVE_FAILED,
+  EXECUTION_SAVE_UNCONFIRMED,
   EXECUTION_START_LABEL,
   START_OVER_LABEL,
 } from '../../apps/mobile/src/guidance/guidance-copy';
@@ -446,7 +446,7 @@ describe('fix G: no unaudited local-dismiss path over a live restored execution'
       await flush(10);
     });
     await settle(renderer);
-    expect(text(renderer)).toContain(EXECUTION_SAVE_FAILED.toLowerCase().slice(0, 24));
+    expect(text(renderer)).toContain(EXECUTION_SAVE_UNCONFIRMED.toLowerCase().slice(0, 24));
     expect(hasButton(renderer, EXECUTION_RETRY_LABEL)).toBe(true);
     expect(text(renderer)).toContain('step 1');
     expect(hasButton(renderer, CHECK_IN_START_LABEL)).toBe(false);
@@ -719,5 +719,70 @@ describe('fix H carried hardening: the seeded receipt is scoped to its context',
     expect(text(renderer)).toContain('step 1');
     expect(hasButton(renderer, EXECUTION_ABANDON_LABEL)).toBe(true);
     await act(async () => { renderer.unmount(); });
+  });
+});
+
+function headers(renderer: ReactTestRenderer): string[] {
+  return renderer.root
+    .findAll(node => node.type === 'span' && node.props.accessibilityRole === 'header')
+    .map(node => String(node.props.accessibilityLabel ?? node.props.children));
+}
+
+describe('Today headline follows the routine state', () => {
+  it('says a restored routine is paused, then in progress once resumed', async () => {
+    installFakeTransitionServer();
+    const renderer = await mountRestored();
+    expect(headers(renderer)).toContain('Your routine is paused');
+    expect(text(renderer)).not.toContain('your plan is ready');
+
+    await act(async () => {
+      button(renderer, EXECUTION_RESUME_LABEL).props.onPress();
+      await flush();
+    });
+    await settle(renderer);
+
+    expect(headers(renderer)).toContain('Your routine is in progress');
+    expect(text(renderer)).not.toContain('your plan is ready');
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the confirmed headline when a transition is unconfirmed, and says so once', async () => {
+    mocks.executionTransition.mockRejectedValue(new Error('connection reset'));
+    const renderer = await mountRestored();
+
+    await act(async () => {
+      button(renderer, EXECUTION_RESUME_LABEL).props.onPress();
+      await flush();
+    });
+    await settle(renderer);
+
+    expect(headers(renderer)).toContain('Your routine is paused');
+    const alerts = renderer.root.findAll(
+      node => node.type === 'span' && node.props.accessibilityRole === 'alert',
+    );
+    expect(alerts.map(node => node.props.children)).toEqual([EXECUTION_SAVE_UNCONFIRMED]);
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
+describe('a restored routine names what each step uses', () => {
+  it('takes the name from the stored plan context', async () => {
+    const context = {
+      ...recommendationContext(),
+      products: [{ productId: 'product-1', versionId: 'version-1', name: 'Owned shampoo', unknownCapabilities: [],
+        available: true, owned: true, verifiedCapabilities: ['cleanse'] }],
+    };
+    const execution = executionSnapshot();
+    const steps = execution.steps as { planned: Record<string, unknown> }[];
+    steps[0].planned = { ...steps[0].planned, productId: 'product-1', productVersionId: 'version-1' };
+    const stored = receipt({ execution });
+    const decision = storedDecision();
+    decision.steps[0] = { ...decision.steps[0], productId: 'product-1' as never, productVersionId: 'version-1' as never };
+    mocks.restoreAggregate.mockResolvedValue(bundle({
+      execution: stored, storedDecision: decision, run: runRow({ input: context, decision }),
+    }));
+    mocks.executionGetActive.mockResolvedValue(stored);
+    const renderer = await mountToday();
+    expect(text(renderer)).toContain('use owned shampoo.');
   });
 });

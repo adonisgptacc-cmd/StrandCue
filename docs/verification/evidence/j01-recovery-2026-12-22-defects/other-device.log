@@ -1,0 +1,4 @@
+start_protocol_execution ok status=in_progress revision=0
+apply_protocol_execution_command ok status=in_progress revision=1
+apply_protocol_execution_command ok status=in_progress revision=2
+apply_protocol_execution_command ok status=completed revision=3

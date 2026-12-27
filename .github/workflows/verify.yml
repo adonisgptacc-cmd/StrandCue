@@ -95,6 +95,8 @@ jobs:
           export STRANDCUE_SUPABASE_PUBLISHABLE_KEY="$(jq -r '.ANON_KEY' <<< "$status")"
           export STRANDCUE_SUPABASE_SECRET_KEY="$(jq -r '.SERVICE_ROLE_KEY' <<< "$status")"
           echo "::add-mask::$STRANDCUE_SUPABASE_SECRET_KEY"
+          export STRANDCUE_PG_DSN="$(jq -er '.DB_URL | select(type == "string" and length > 0)' <<< "$status")"
+          echo "::add-mask::$STRANDCUE_PG_DSN"
           npm test -- --run tests/database/supabase-api.test.ts
       - name: Prove real PostgreSQL concurrency on the disposable stack
         run: |

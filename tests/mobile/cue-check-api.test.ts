@@ -486,7 +486,7 @@ describe('stable error mapping', () => {
   it('uses the exact product wording for the headline cases', () => {
     expect(CUE_CHECK_ERROR_COPY['execution-not-terminal']).toBe('Finish or stop this routine before recording how it went.');
     expect(CUE_CHECK_ERROR_COPY['duplicate-active']).toBe('You already recorded this check-in. Open it to review or correct it.');
-    expect(CUE_CHECK_ERROR_COPY['revision-conflict']).toBe('This check-in changed on another session. Reload it before trying again.');
+    expect(CUE_CHECK_ERROR_COPY['revision-conflict']).toBe('This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.');
     expect(CUE_CHECK_ERROR_COPY['record-voided']).toBe('This check-in was removed from your active history.');
     expect(CUE_CHECK_ERROR_COPY['run-not-consistent']).toBe('This routine record cannot be used for a check-in.');
     expect(CUE_CHECK_ERROR_COPY['execution-not-usable']).toBe('This routine record cannot be used for a check-in.');
@@ -538,8 +538,18 @@ describe('stable error mapping', () => {
         expect(failure.message.length).toBeGreaterThan(10);
       }
     }
-    expect(toCueCheckFailure(new CueCheckError('offline'), 'create').message).toBe(CUE_CHECK_ERROR_COPY.offline);
-    expect(toCueCheckFailure(new CueCheckError('unknown'), 'correct').message).toBe(CUE_CHECK_ERROR_COPY.unknown);
+  });
+
+  it('says a failed save is unconfirmed, never that the answers are unsent', () => {
+    for (const source of ['create', 'correct'] as const) {
+      for (const code of ['offline', 'unknown'] as const) {
+        const { message, retryable } = toCueCheckFailure(new CueCheckError(code), source);
+        expect(message).toContain('We could not confirm this check-in was saved.');
+        expect(message).toContain('trying again will not save it twice');
+        expect(message).not.toMatch(/unsent/i);
+        expect(retryable).toBe(true);
+      }
+    }
   });
 
   it('does not promise unsent answers when a removal fails and says what did not happen', () => {
@@ -583,12 +593,12 @@ describe('stable error mapping', () => {
       code: 'offline',
       retryable: true,
       source: 'create',
-      message: CUE_CHECK_ERROR_COPY.offline,
+      message: 'You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
     });
     expect(toCueCheckFailure(new CueCheckError('revision-conflict'), 'correct').retryable).toBe(false);
     expect(toCueCheckFailure(new Error('SQLSTATE 23505 public.x'), 'create')).toMatchObject({
       code: 'unknown',
-      message: CUE_CHECK_ERROR_COPY.unknown,
+      message: 'We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
     });
     expect(JSON.stringify(toCueCheckFailure('boom', 'detail'))).not.toContain('boom');
   });

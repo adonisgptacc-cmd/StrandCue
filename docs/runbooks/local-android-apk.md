@@ -51,6 +51,33 @@ Never store a keystore, passwords, Expo token, Supabase secret, or service-accou
 JSON in Git, build logs, shell history, or tester messages. Do not print an
 environment dump.
 
+## Sprint integration candidate checks
+
+The sprint source is `005a7a3cdc26da0abc4a1cb7f59d8750c50f856d`. Run the
+preflight from a clean checkout containing that commit. The tool reports both
+the pinned application source and the checkout's current evidence HEAD. Archive
+the reported source commit explicitly when preparing the build directory.
+
+```powershell
+npm run check:android-local -- --scratch C:\scb\sprint-005a7a3 --sprint
+```
+
+Once a signed APK is separately authorized and available, verify it with an
+independently prepared candidate identity record and the normal APK source receipt.
+The identity record requires the existing package, source, signer, version,
+ABI, native library and artifact fields, plus `bundleSha256` from the reviewed
+bundle. Review the target backend and content configuration before recording that
+hash. Never derive the expected hash from the APK under verification.
+
+```powershell
+node scripts/verify-android-candidate.ts <apk> <identity.json> --sprint
+```
+
+Sprint verification rejects a different source, enabled debug or cleartext flags,
+custom network security configurations, target SDKs below 28, and missing or
+changed bundles. The legacy
+preflight and historical artifact checks retain their original pins.
+
 ## Local alpha signing and artifact verification
 
 Keep the local alpha PKCS12 keystore and its DPAPI-protected password record in a

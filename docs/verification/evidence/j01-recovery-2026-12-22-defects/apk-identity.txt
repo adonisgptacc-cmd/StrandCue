@@ -1,0 +1,7 @@
+sha256 a93e8dffe0d1ab028e2e516f5c5c8542174ba7c3a4d328c5a418f746fb9178ab
+bytes 92598931
+package: name='za.co.strandcue.app' versionCode='1' versionName='0.1.0' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+targetSdkVersion:'36'
+native-code: 'x86_64'
+V2 Signer: certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+Installed copy, read on emulator-5554 with sha256sum at about 14:10 UTC (transcribed from console): a93e8dffe0d1ab028e2e516f5c5c8542174ba7c3a4d328c5a418f746fb9178ab

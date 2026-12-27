@@ -15,7 +15,7 @@
 import { z } from 'zod';
 
 import { CareEventSchema, type CareEvent, CareEventDateSchema, compareCareEvents } from './care-events.ts';
-import { DateOnlySchema } from './dates.ts';
+import { currentDateOnly, DateOnlySchema } from './dates.ts';
 import { frozen, nonEmptyString } from './guidance/schemas.ts';
 
 // ---------------------------------------------------------------------------
@@ -215,6 +215,27 @@ function isActiveWash(event: CareEvent): event is Extract<CareEvent, { kind: 'wa
   return event.kind === 'wash' && event.lifecycle === 'active';
 }
 
+/**
+ * A wash recorded only to a calendar day cannot be placed before or after an
+ * exact application on that same day. Treating the day as midnight would
+ * silently assign a definitive order and could produce a false due status, so
+ * the ordering is reported as unknown instead.
+ *
+ * Activity days live in the domain calendar (Africa/Johannesburg), not in the
+ * application's source offset or in UTC. `currentDateOnly` is that canonical
+ * instant-to-domain-day formatter; passing the application instant explicitly
+ * avoids comparing the wash against a day the domain does not use. Near a UTC
+ * midnight the source-offset day, the UTC day and the domain day can all
+ * differ, so only the domain day is authoritative here.
+ */
+function washDayAmbiguousWithApplication(wash: CareEvent, application: CareEvent): boolean {
+  if (wash.date.precision !== 'day' || application.date.precision !== 'exact') return false;
+  const applicationInstant = Date.parse(application.date.value);
+  if (Number.isNaN(applicationInstant)) return false;
+  const applicationDomainDay = currentDateOnly(new Date(applicationInstant));
+  return wash.date.value === applicationDomainDay;
+}
+
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -326,6 +347,19 @@ export function countWashes(events: readonly CareEvent[], rule: unknown, asOf: u
   const elapsedWashes: Extract<CareEvent, { kind: 'wash' }>[] = [];
   for (const wash of candidateWashes) {
     if (isApplicationWash(application, wash)) continue; // handled by the application-wash policy below
+    // An application after asOf has no elapsed wash to count, so a same-day
+    // ordering question cannot change the result and stays definitive.
+    if (applicationInstant <= asOfInstant && washDayAmbiguousWithApplication(wash, application)) {
+      needsInput = true;
+      missing.push(
+        missingFact(
+          'date-precision-too-coarse',
+          wash.eventId,
+          'This wash is recorded only to a calendar day that contains the exact application time, so it cannot be placed reliably before or after the application.',
+        )
+      );
+      continue;
+    }
     const instant = instantOf(wash.date);
     if (instant === null) {
       needsInput = true;

@@ -451,6 +451,44 @@ describe('countWashes: needs_input and unknown facts', () => {
     expect(after.count).toBe(0);
   });
 
+  it('a day-precision wash on the exact application day cannot be ordered and needs input', () => {
+    const events = [
+      appEvent('app-1', exact('2026-10-13T12:00:00+02:00')),
+      activityWashEvent('w-same-day', day('2026-10-13'), 'yes'),
+    ];
+    const result = countWashes(events, countingRule({ unit: 'wash' }), AS_OF);
+
+    expect(result.status).toBe('needs_input');
+    expect(result.count).toBeUndefined();
+    expect(missingCode(result)).toContain('date-precision-too-coarse');
+  });
+
+  it('a day-precision wash on the domain-calendar application day needs input at the UTC boundary', () => {
+    // 22:00Z on 13 October is 00:00 SAST on 14 October. Neither the source
+    // offset day (13) nor the UTC day (13) is the domain-calendar day (14).
+    const events = [
+      appEvent('app-1', exact('2026-10-13T22:00:00+00:00')),
+      activityWashEvent('w-domain-day', day('2026-10-14'), 'yes'),
+    ];
+    const result = countWashes(events, countingRule({ unit: 'wash' }), '2026-10-15T20:00:00+02:00');
+
+    expect(result.status).toBe('needs_input');
+    expect(result.count).toBeUndefined();
+    expect(missingCode(result)).toContain('date-precision-too-coarse');
+  });
+
+  it('an application after asOf has no elapsed wash to count even on its domain calendar day', () => {
+    const events = [
+      appEvent('app-1', exact('2026-10-13T12:00:00+02:00')),
+      activityWashEvent('w-domain-day', day('2026-10-13'), 'yes'),
+    ];
+    const result = countWashes(events, countingRule({ unit: 'wash' }), '2026-10-13T08:00:00+02:00');
+
+    expect(result.status).toBe('counted');
+    expect(result.count).toBe(0);
+    expect(result.missing).toEqual([]);
+  });
+
   it('19. exact timestamps with different offsets represent their real chronological order', () => {
     // 12:00+02:00 == 10:00Z == 10:00+00:00: same instant, not after the application.
     const same = countWashes(

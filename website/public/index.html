@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>StrandCue — Your next best hair-care step</title>
-  <meta name="description" content="A private, evidence-aware hair-care companion built around your hair, the products and tools you own, what is true today, and what you want to do next.">
+  <title>StrandCue — Your hair. Your products. Your next best step.</title>
+  <meta name="description" content="Your hair. Your products. Your next best step. A private record of colour, salon visits, heat and the products you own — so you can decide what to do next.">
   <link rel="canonical" href="https://strandcue.co.za/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="StrandCue">
-  <meta property="og:title" content="StrandCue — Your next best hair-care step">
-  <meta property="og:description" content="A private, evidence-aware hair-care companion built around your hair, the products and tools you own, what is true today, and what you want to do next.">
+  <meta property="og:title" content="StrandCue — Your hair. Your products. Your next best step.">
+  <meta property="og:description" content="Your hair. Your products. Your next best step. A private record of colour, salon visits, heat and the products you own — so you can decide what to do next.">
   <meta property="og:url" content="https://strandcue.co.za/">
   <meta property="og:image" content="https://strandcue.co.za/brand/strandcue-social.png">
   <meta property="og:image:width" content="1200">
@@ -18,6 +18,48 @@
   <link rel="icon" href="/brand/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://strandcue.co.za/#organization",
+        "name": "Common Sense Inc.",
+        "url": "https://strandcue.co.za/",
+        "logo": "https://strandcue.co.za/brand/strandcue-mark.png"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://strandcue.co.za/#website",
+        "url": "https://strandcue.co.za/",
+        "name": "StrandCue",
+        "publisher": { "@id": "https://strandcue.co.za/#organization" },
+        "inLanguage": "en"
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://strandcue.co.za/#webpage",
+        "url": "https://strandcue.co.za/",
+        "name": "StrandCue — Your hair. Your products. Your next best step.",
+        "isPartOf": { "@id": "https://strandcue.co.za/#website" },
+        "about": { "@id": "https://strandcue.co.za/#organization" },
+        "inLanguage": "en"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://strandcue.co.za/#app",
+        "name": "StrandCue",
+        "url": "https://strandcue.co.za/",
+        "applicationCategory": "LifestyleApplication",
+        "operatingSystem": "Android",
+        "description": "Your hair. Your products. Your next best step. A private record of colour, salon visits, heat and the products you own — so you can decide what to do next.",
+        "publisher": { "@id": "https://strandcue.co.za/#organization" },
+        "inLanguage": "en"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -42,11 +84,12 @@
         <p class="status-badge status-alpha">Technical alpha</p>
         <p class="eyebrow">Hair care built around you</p>
         <h1 id="home-title">Your hair. Your products. Your next best step.</h1>
-        <p class="lead">StrandCue is becoming a private, evidence-aware hair-care companion that brings together your hair facts, treatment history, products, tools, current needs and desired result.</p>
+        <p class="lead">Your hair has a story — the colour, the salon visits, the heat, the products, the changes. StrandCue remembers all of it, so you can decide what to do next — and why.</p>
         <p>See what information a routine uses, what remains unknown, and why each step was selected — before you begin.</p>
         <div class="actions">
           <a class="button" href="#how-it-works">See how StrandCue works</a>
           <a class="text-link" href="#status">View development status</a>
+          <a class="text-link" href="#waitlist">Join the waitlist</a>
         </div>
         <p class="availability"><strong>Google Play — not yet available.</strong><br>An authorised testing or store link will appear here when it is ready.</p>
       </div>
@@ -63,6 +106,45 @@
       </aside>
     </section>
 
+    <section id="waitlist" class="section" aria-labelledby="waitlist-title">
+      <div class="section-heading section-heading-wide">
+        <p class="eyebrow">Technical alpha</p>
+        <h2 id="waitlist-title">Join the waitlist.</h2>
+        <p>StrandCue is in technical alpha and is not on Google Play yet. Leave your email and we will tell you when it is ready to test.</p>
+      </div>
+      <form class="waitlist-form" method="post" action="/waitlist">
+        <div class="field">
+          <label for="waitlist-email">Email address</label>
+          <input id="waitlist-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        </div>
+        <div class="field">
+          <label for="waitlist-source">Where did you hear about us? <span class="field-hint">Optional</span></label>
+          <select id="waitlist-source" name="source">
+            <option value="">I would rather not say</option>
+            <option value="instagram">Instagram</option>
+            <option value="tiktok">TikTok</option>
+            <option value="facebook">Facebook</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="google">Google search</option>
+            <option value="friend">A friend or family member</option>
+            <option value="other">Another source</option>
+          </select>
+        </div>
+        <div class="consent-row">
+          <input id="waitlist-consent" name="consent_email" type="checkbox" value="yes" required>
+          <label for="waitlist-consent">Email me when StrandCue is ready to test. You can ask us to delete your address at any time.</label>
+        </div>
+        <div class="honeypot" aria-hidden="true">
+          <label for="waitlist-company">Company</label>
+          <input id="waitlist-company" name="company" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="actions">
+          <button class="button" type="submit">Join the waitlist</button>
+        </div>
+      </form>
+      <p class="waitlist-note">We email you about StrandCue only. <a href="/privacy#waitlist">Read the privacy notice</a>.</p>
+    </section>
+
     <section id="how-it-works" class="section" aria-labelledby="how-title">
       <div class="section-heading section-heading-wide">
         <p class="eyebrow">The StrandCue loop</p>
@@ -77,6 +159,21 @@
         <li><span class="step-number" aria-hidden="true">05</span><div><h3>Record what happened</h3><p>Mark completed, skipped, changed or substituted steps. A plan never becomes a completed activity until you confirm it.</p></div></li>
         <li><span class="step-number" aria-hidden="true">06</span><div><h3>Notice what works for you</h3><p>Use immediate or later Cue Checks to describe how your hair felt and build an honest history with context and sample counts.</p></div></li>
       </ol>
+    </section>
+
+    <section id="hair-life" class="section" aria-labelledby="hair-life-title">
+      <div class="section-heading section-heading-wide">
+        <p class="eyebrow">Real hair, real situations</p>
+        <h2 id="hair-life-title">For hair that has been through it.</h2>
+        <p>Colour changes, relaxers, braids, salon visits, heat every week. StrandCue works from what actually happened to your hair — not from a hair-type quiz.</p>
+      </div>
+      <div class="hair-life-grid">
+        <article class="hair-life-card"><h3>Colour and growing out</h3><p>Every colour change, with the date. So you can see what you’ve done.</p></article>
+        <article class="hair-life-card"><h3>Relaxers, braids and salon visits</h3><p>Every service, with the date and where on your head it was. “Not sure” counts.</p></article>
+        <article class="hair-life-card"><h3>Heat and styling</h3><p>What you used, when, and at what temperature.</p></article>
+        <article class="hair-life-card"><h3>What you already own</h3><p>Your products and tools, down to the exact version. No need to buy more.</p></article>
+        <article class="hair-life-card"><h3>Your hair, over time</h3><p>Every change keeps its date. Correct a mistake without losing what was true before.</p></article>
+      </div>
     </section>
 
     <section class="section principles-section" aria-labelledby="principles-title">
@@ -98,7 +195,7 @@
       <div class="section-heading section-heading-wide">
         <p class="eyebrow">Development status</p>
         <h2 id="status-title">The foundation is visible. The complete loop is still being built.</h2>
-        <p>StrandCue is a technical alpha. These labels distinguish what can be exercised now from work that is still under development or planned for later.</p>
+        <p>StrandCue is a technical alpha. The first list shows what alpha testers can use today. The other lists show features we are developing and testing internally, and features planned for later.</p>
       </div>
       <div class="status-grid">
         <article class="status-card status-card-alpha">
@@ -121,6 +218,8 @@
             <li>Explainable routine preview and execution</li>
             <li>Cue Checks and honest personal outcome summaries</li>
             <li>Expanded reviewed product and tool catalogue</li>
+            <li>Weather context</li>
+            <li>Routine Audit for advisory feedback</li>
           </ul>
         </article>
         <article class="status-card status-card-planned">
@@ -129,8 +228,8 @@
           <ul>
             <li>Private progress photos and comparisons</li>
             <li>Barcode and label-assisted product discovery</li>
-            <li>Weather and travel context</li>
-            <li>Routine Audit and product comparison</li>
+            <li>Travel context</li>
+            <li>Product comparison</li>
             <li>Optional reminders</li>
           </ul>
         </article>
@@ -147,7 +246,7 @@
         <p>Planned photos support a private progress record and comparison, not diagnosis, automatic growth measurement or proof of product effectiveness.</p>
         <p>Cue Checks are your observations and can show counts and context, but they do not prove that a product caused an outcome.</p>
         <p>Privacy controls, export, and account deletion are part of StrandCue. Request an export in the app; if you cannot retrieve it, <a href="/support#export">contact support</a>.</p>
-        <p>This website has no analytics, advertising, cookies, or contact forms. It does not collect your hair record.</p>
+        <p>This website has no analytics, advertising, or cookies. The waitlist form collects your email address, your consent, and an optional answer about where you heard about us. It does not collect your hair record.</p>
         <div class="actions"><a class="text-link" href="/privacy">Read the privacy notice</a><a class="text-link" href="/delete-account">How to delete your account</a><a class="button button-secondary" href="/support">Visit Support</a></div>
       </div>
     </section>

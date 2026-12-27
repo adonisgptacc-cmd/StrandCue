@@ -1,0 +1,74 @@
+[
+  {
+    "id": "M1",
+    "title": "Banana shampoo ZA",
+    "url": "https://africa.garnier.com/en-za/about-our-brands/ultimate-blends-hub/ultimate-blends/hair-food/ultimate-blends-hair-food-banana-shampoo",
+    "assessment": "ZA web formula remains C244837/1. Physical C240533/1 is a separate candidate. Compare full lists, including Carbomer and Glycol Distearate present in web list.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M2",
+    "title": "Banana shampoo France",
+    "url": "https://www.garnier.fr/nos-marques/cheveux/fructis/hair-food/shampooing-a-la-banane",
+    "assessment": "French manufacturer lists C240533/1. This supports a formulation lead. Market and Fructis branding differ from the photographed Ultimate Blends bottle.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M3",
+    "title": "Banana conditioner ZA",
+    "url": "https://africa.garnier.com/en-za/about-our-brands/ultimate-blends-hub/ultimate-blends/hair-food/ultimate-blends-hair-food-banana-conditioner",
+    "assessment": "Web lists C239429/2 and describes application to wet hair after shampoo followed by rinsing. Physical label uses a lather instruction. Manufacturer clarification remains required.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M4",
+    "title": "Banana mask ZA",
+    "url": "https://africa.garnier.com/en-za/about-our-brands/ultimate-blends-hub/ultimate-blends/hair-food/ultimate-blends-hair-food-banana-mask",
+    "assessment": "Page describes three application modes, but its ingredient list and 98 percent wording differ from the photographed 97 percent vitamin formula. Exact formula match remains unresolved.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M5",
+    "title": "Elvive shampoo ZA",
+    "url": "https://www.loreal-paris.co.za/elvive/bond-repair/bond-repair-shampoo",
+    "assessment": "Web supports massage followed by rinse and a sequence with pre-shampoo and conditioner. Page describes the earlier Citric Acid range. Photographed Plus amino-acid formula requires separate matching.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M6",
+    "title": "Elvive conditioner ZA",
+    "url": "https://www.loreal-paris.co.za/elvive/bond-repair/bond-repair-conditioner",
+    "assessment": "Web supports application to lengths and tips and a three-minute interval followed by rinsing. Web ingredients differ from the photographed Plus formula. Exact version remains unresolved.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M7",
+    "title": "Elvive serum ZA",
+    "url": "https://www.loreal-paris.co.za/elvive/bond-repair/bond-repair-leave--in-serum",
+    "assessment": "Web lists 150 ml and Z70019647/1, consistent with the photographed candidate. Application quantity and areas are consistent. Full ingredient comparison and human approval remain pending.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  },
+  {
+    "id": "M8",
+    "title": "Elvive pre-shampoo ZA",
+    "url": "https://www.loreal-paris.co.za/elvive/bond-repair/bond-repair-pre-shampoo",
+    "assessment": "Page concerns an earlier 200 ml product. Shelf photo shows Keratin Tightening Plus with amino acids. Do not transfer web timing or quantity to the shelf candidate.",
+    "checkedDate": "2026-12-20",
+    "method": "Manufacturer page retrieved through web search/open; some direct opens failed and indexed manufacturer text was used",
+    "status": "pending_human_review"
+  }
+]

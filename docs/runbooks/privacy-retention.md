@@ -9,8 +9,13 @@ purge + legal-hold flag), `supabase/migrations/20261016155100_consent_retention_
 routine; the schedule lives in `workers/account-deletion`, which runs the
 account-deletion claim first and the retention pass second on the same
 once-per-minute Cron Trigger. Inside the retention pass the order is
-exports, then executions, then consent. This runbook is the operator summary; the
-migration headers document every number with rationale.
+expired export documents, then expired terminal executions (events, then
+operations ledger rows, then the execution row), then expired consent history,
+then expired Cue Check operation receipts, then expired Heat Coach operation
+receipts, then expired treatment programme operation receipts. Deletion records
+are retained by the legal rule (no deletion RPC is called here). This runbook
+is the operator summary; the migration headers document every number with
+rationale.
 
 ## Per-category rule, window, and order
 
@@ -73,6 +78,10 @@ Clear it the same way when the hold lifts; the next retention pass then
 applies the normal windows. The flag is visible to owners through the
 existing SELECT policy and carries no PII.
 
+Recorded deviations and extra uses live in the execution document, so they are
+purged with it. A Cue Check keeps its confirmed steps but can no longer show what
+differed from the plan once its routine has been purged.
+
 ## Task-9 lifecycle constraint compliance
 
 - Only `cancelled` events are appended by any code path here (none — this
@@ -110,7 +119,7 @@ external steps; none is done in this change:
    failures. The metric carries counts only:
 
 ```json
-{"event":"retention_cleanup_run","outcome":"completed","exportsPurged":0,"executionsPurged":0,"eventsPurged":0,"operationsPurged":0,"consentsPurged":0,"cueCheckOperationsPurged":0,"durationMs":0}
+{"event":"retention_cleanup_run","outcome":"completed","exportsPurged":0,"executionsPurged":0,"eventsPurged":0,"operationsPurged":0,"consentsPurged":0,"cueCheckOperationsPurged":0,"heatCoachOperationsPurged":0,"treatmentProgrammeOperationsPurged":0,"durationMs":0}
 ```
 
 Alert on `outcome=failed`, on repeated failures, and on a growing backlog
@@ -209,9 +218,11 @@ stale when a bound source revision or exact published rule no longer matches; it
 silently recomputed or rewritten.
 
 `strandcue_private.heat_coach_operations` contains private idempotency payloads and receipts. It is never
-owner-readable or exported. I6.3 does not introduce a new scheduled deletion pass: operation-receipt cleanup
-must be added to the existing reviewed retention worker before public launch. Until then this is an explicit
-retention HOLD, while account deletion still removes every receipt by cascade.
+owner-readable or exported. The local retention worker calls `heat_coach_operation_retention_cleanup(as-of)`
+after Cue Check cleanup and before treatment programme cleanup. Both receipt calls use the same cutoff
+and delete only receipts strictly older than 30 days. The worker reports separate counts in its success log.
+A later pass can safely rerun the cleanups because each call deletes only rows still present. The hosted
+retention gate remains open pending worker deployment and verification of a scheduled run.
 
 `strandcue_private.heat_rule_publications` is shared reviewed content, starts empty, is not owner data and is
 not removed with an owner. A migration must never populate it. Publication remains a separate two-person

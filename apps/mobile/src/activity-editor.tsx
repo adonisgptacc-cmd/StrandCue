@@ -158,7 +158,7 @@ export function ActivityEditor({ owner, mode, activityId, detail, resume, onSave
       ? 'Replace the recorded facts to correct a mistake. The earlier entry remains in the audit.'
       : mode === 'void'
         ? 'Voiding hides this activity from the default history. The audit trail is preserved.'
-        : 'Record a factual wash, styling or other session. Approximate and unknown dates are welcome. No recommendations are generated.'}</Text>
+        : 'Record a wash, styling session or other activity. Approximate and unknown dates are welcome.'}</Text>
     {pending && <Text style={styles.body}>A save is awaiting confirmation. The fields are locked so retrying sends the same command.</Text>}
     {mode === 'add' && <>
       <Choice label="Activity kind" value={kind} options={['wash', 'styling', 'other']} disabled={locked}

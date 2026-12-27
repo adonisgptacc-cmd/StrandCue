@@ -47,6 +47,7 @@ const criticalModules = [
   'scripts/android-native-manifest.ts',
   'scripts/supabase-owner-isolation.ts',
   'scripts/owner-isolation-scenarios.ts', 'scripts/owner-isolation-live.ts',
+  'website/src/**/*.ts',
 ];
 const floor = { lines: 80, statements: 80, functions: 80, branches: 80 };
 const engineSource = 'packages/engine/src/**/*.ts';
@@ -58,7 +59,7 @@ export default defineConfig({
     testTimeout: 30_000,
     coverage: {
       provider: 'v8',
-      include: ['packages/domain/src/**/*.ts', engineSource, 'apps/mobile/src/**/*.{ts,tsx}', 'scripts/validate-guidance-research.ts', 'scripts/catalogue-compiler.ts', 'scripts/compile-catalogue-intake.ts', ...criticalModules],
+      include: ['packages/domain/src/**/*.ts', engineSource, 'apps/mobile/src/**/*.{ts,tsx}', 'scripts/validate-guidance-research.ts', 'scripts/catalogue-compiler.ts', 'website/src/**/*.ts', 'scripts/compile-catalogue-intake.ts', ...criticalModules],
       thresholds: {
         ...floor,
         ...Object.fromEntries(criticalModules.map(path => [path, { ...floor, perFile: true }])),

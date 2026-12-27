@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAllCheckInDrafts } from '../../apps/mobile/src/guidance/current-condition-state';
 
+import { ProtocolPreview } from '../../apps/mobile/src/ProtocolPreview';
 import { TodayGuidance } from '../../apps/mobile/src/TodayGuidance';
 import {
   CHECK_IN_START_LABEL,
@@ -10,6 +11,7 @@ import {
   EXECUTION_LOADING_LABEL,
   EXECUTION_LOAD_OFFLINE,
   EXECUTION_RELOAD_LABEL,
+  EXECUTION_RESUME_LABEL,
   EXECUTION_RESUME_UNVERIFIED,
   EXECUTION_START_LABEL,
   START_OVER_LABEL,
@@ -22,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   executionTransition: vi.fn(),
   executionGetActive: vi.fn(),
   restoreAggregate: vi.fn(),
+  withdrawn: vi.fn(async () => false),
   uuidCounter: { value: 0 },
 }));
 
@@ -66,6 +69,7 @@ vi.mock('../../apps/mobile/src/guidance/protocol-execution-api', () => ({
   transitionProtocolExecution: mocks.executionTransition,
   getActiveProtocolExecution: mocks.executionGetActive,
   getActiveExecutionWithDecision: mocks.restoreAggregate,
+  isGuidanceRunWithdrawn: mocks.withdrawn,
 }));
 
 vi.mock('../../apps/mobile/src/shelf-api', () => ({
@@ -281,6 +285,45 @@ beforeEach(() => {
   mocks.recordRun.mockResolvedValue({ requestId: RUN_ID });
   mocks.restoreAggregate.mockResolvedValue(null);
   mocks.executionGetActive.mockResolvedValue(null);
+  mocks.withdrawn.mockResolvedValue(false);
+});
+
+describe('a restored plan whose content was withdrawn (J01-10)', () => {
+  it('shows the notice and the recorded routine, without the plan preview', async () => {
+    mocks.restoreAggregate.mockResolvedValue(bundle());
+    mocks.executionGetActive.mockResolvedValue(receipt());
+    mocks.withdrawn.mockResolvedValue(true);
+    const renderer = await mountFresh();
+    await settle(renderer);
+    const rendered = text(renderer);
+    expect(rendered).toContain('this plan is out of date');
+    expect(renderer.root.findAllByType(ProtocolPreview)).toHaveLength(0);
+    expect(hasButton(renderer, EXECUTION_ABANDON_LABEL)).toBe(true);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('drops the preview when the open routine learns of a withdrawal', async () => {
+    mocks.restoreAggregate.mockResolvedValue(bundle());
+    mocks.executionGetActive.mockResolvedValue(receipt());
+    mocks.executionTransition.mockRejectedValue(new Error('content-withdrawn'));
+    const renderer = await mountFresh();
+    await settle(renderer);
+    expect(renderer.root.findAllByType(ProtocolPreview)).toHaveLength(1);
+    mocks.withdrawn.mockResolvedValue(true);
+    await act(async () => { button(renderer, EXECUTION_RESUME_LABEL).props.onPress(); await flush(10); });
+    await settle(renderer);
+    expect(renderer.root.findAllByType(ProtocolPreview)).toHaveLength(0);
+    await act(async () => { renderer.unmount(); });
+  });
+
+  it('keeps the preview for a plan that is still current', async () => {
+    mocks.restoreAggregate.mockResolvedValue(bundle());
+    mocks.executionGetActive.mockResolvedValue(receipt());
+    const renderer = await mountFresh();
+    await settle(renderer);
+    expect(renderer.root.findAllByType(ProtocolPreview)).toHaveLength(1);
+    await act(async () => { renderer.unmount(); });
+  });
 });
 
 describe('fix E: active-execution recovery after process death', () => {

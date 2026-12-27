@@ -1,0 +1,14 @@
+Body text / card|#2C172A on #FFFFFF|16.63|PASS|4.5
+Body text / page|#2C172A on #FDF2E6|15.06|PASS|4.5
+Secondary text / page|#6C5268 on #FDF2E6|6.25|PASS|4.5
+Secondary text / card|#6C5268 on #FFFFFF|6.90|PASS|4.5
+Primary button text|#FFFFFF on #2C172A|16.63|PASS|4.5
+Secondary button text / sage|#2C172A on #E8EDDF|13.94|PASS|4.5
+Error text / card|#8C2F39 on #FFFFFF|8.14|PASS|4.5
+Error text / page|#8C2F39 on #FDF2E6|7.37|PASS|4.5
+Error text / notice|#8C2F39 on #E8EDDF|6.82|PASS|4.5
+Input text / input|#2C172A on #FDF2E6|15.06|PASS|4.5
+Placeholder / input|#6C5268 on #FDF2E6|6.25|PASS|4.5
+Input border / card (non-text)|#80627B on #FFFFFF|5.32|PASS|3.0
+Disabled primary text (exempt)|#FFFFFF on #968b94|3.27|exempt|0
+Disabled secondary text (exempt)|#968b94 on #f4f6ef|3.00|exempt|0

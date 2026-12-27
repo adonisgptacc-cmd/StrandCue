@@ -1,9 +1,9 @@
 {
   "tree": "tools/mutation-runner/package.json",
-  "lockSha256": "3e5bef68bb7770dd5da9ce6d2bf7b015d34d230959e4b9659f1745afcb684799",
-  "reviewedOn": "2026-11-21",
-  "recheckOn": "2026-11-23",
-  "expiresOn": "2026-11-27",
+  "lockSha256": "2a34aa82150b41c3173f792525f79b47e7996cd3fb739104f70a2da6f172cefd",
+  "reviewedOn": "2026-12-20",
+  "recheckOn": "2026-12-27",
+  "expiresOn": "2027-01-03",
   "owner": "StrandCue maintainer",
   "audit": {
     "auditReportVersion": 2,
@@ -18,12 +18,12 @@
         "total": 0
       },
       "dependencies": {
-        "prod": 193,
+        "prod": 189,
         "dev": 0,
-        "optional": 27,
-        "peer": 5,
+        "optional": 33,
+        "peer": 42,
         "peerOptional": 0,
-        "total": 224
+        "total": 230
       }
     }
   },

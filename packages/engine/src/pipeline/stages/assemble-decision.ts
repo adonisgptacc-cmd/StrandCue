@@ -1,9 +1,9 @@
-import type { DecisionConfidence, DecisionQuestion, EngineDecision, HeatAssessmentState } from '../../contracts.js';
-import { EngineDecisionSchema } from '../../contracts.js';
-import { defineStage, ruleApplicability } from '../stage-runner.js';
-import type { PipelineState, PendingQuestion } from '../state.js';
-import { ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION, compareStrings, uniqueSorted } from '../state.js';
-import { collectFactIds } from '../evaluate-expression.js';
+import type { DecisionConfidence, DecisionQuestion, EngineDecision, HeatAssessmentState } from '../../contracts.ts';
+import { EngineDecisionSchema } from '../../contracts.ts';
+import { defineStage, ruleApplicability } from '../stage-runner.ts';
+import type { PipelineState, PendingQuestion } from '../state.ts';
+import { ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION, compareStrings, uniqueSorted } from '../state.ts';
+import { collectFactIds } from '../evaluate-expression.ts';
 
 /** The contract has no decision-level reason field, so blockers are audited as omissions of this scope. */
 export const DECISION_SCOPE = 'decision';

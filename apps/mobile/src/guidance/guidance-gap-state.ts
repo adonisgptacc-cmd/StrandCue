@@ -97,6 +97,7 @@ const ROUTE_GROUP: Readonly<Record<GuidanceRoute, number>> = {
   retry_sources: 0,
   today_check_in: 1,
   my_hair: 2,
+  journey_history: 2,
   my_hair_services: 3,
   my_shelf: 4,
   my_tools: 5,
@@ -176,6 +177,8 @@ function action(
 
 /** The destination a gap's own destination points at, or the kind's own. */
 function routeFor(gap: GuidanceGap): GuidanceRoute {
+  // Already answered, so it is corrected where the entries are, not added again.
+  if (gap.reason === 'passport_fact_ambiguous') return 'journey_history';
   switch (gap.destination) {
     case 'my_hair':
       return 'my_hair';
@@ -256,6 +259,10 @@ function primaryFor(gap: GuidanceGap, route: GuidanceRoute): GuidanceResolverAct
         label: withSubject(RESOLVER_ACTIONS.addInMyHair.label, subject),
         accessibilityLabel: withSubject(RESOLVER_ACTIONS.addInMyHair.accessibilityLabel, subject),
       };
+    case 'journey_history': {
+      const label = `Fix ${subject ?? 'this entry'} in History`;
+      return { id: 'fix_in_history', label, accessibilityLabel: label, route };
+    }
     case 'my_hair_services':
       return action(RESOLVER_ACTIONS.reviewServices, route);
     case 'my_shelf':

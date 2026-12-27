@@ -1,0 +1,44 @@
+Final APK checks, app-c6 (SHA-256 f600c1ba...), emulator API 34, disposable local backend, synthetic data.
+Times are UTC on 2026-12-23. Counts are the owner's rows in the disposable database.
+
+One-tap start and existing-routine detection
+  14:43:28  preview shown                               runs=1 executions=0 events=0
+  14:43:49  second client had started a routine         runs=1 executions=1 events=1  (a37aca22, in_progress rev 0)
+  14:44:20  one press on Start this plan                unchanged: the running routine was shown, none created
+  14:56:21  stopped from the app, with a reason         events=2  (a37aca22 abandoned rev 1)
+  14:58:50  new preview                                 runs=2 executions=1
+  14:59:16  one press on Start this plan                executions=2 events=3  (377c8352, in_progress)
+
+Lost response and duplicate prevention (operation id 72eb2c23-a26f-4be9-b2fe-1a17d1a49e52)
+  14:59:53  step 1 committed, response dropped          events=4, app says it could not confirm the save
+  15:00:21  Retry save, same operation id               events=4: recorded once
+
+Offline recovery and cold restart
+  15:01:16  step 2 while offline                        events=4, unconfirmed
+  15:02:16  app killed and started offline (new pid)    records hidden, Waiting for a connection
+  15:03:14  network back                                recovered without relaunch (same pid), events=4
+  15:04:32  step 2 confirmed                            events=5
+  15:04:56  finished                                    events=6  (377c8352 completed rev 3)
+
+Cue Check save, restart and reopen
+  15:10:24  saved (Better than usual, Satisfied)        cue_checks=1
+  15:10:50  app force-stopped and started again         cue_checks=1
+  15:12:31  reopened from Journey, Check-ins            same two answers shown
+
+Owner isolation (second owner on the same installation and backend)
+  15:14-15:16  Today, Shelf and Check-ins showed none of the first owner's data
+  15:16:22  second owner reads of the first owner's runs, executions, events, cue checks, passports: 200 with 0 rows
+  15:16:22  get_execution_changes and a transition on the first owner's execution: 403 execution-not-found
+  15:16:22  anonymous get_execution_changes: 401
+  15:16:23  first owner's counts unchanged; second owner runs=0 executions=0 events=0 cue_checks=0
+
+Recovery links
+  15:17:37  warm link: New password form, same process, code absent from the device log
+  15:18:03  saving the account's current password was refused (test error: it was not a new password)
+  15:19:21  cold link (no process): New password form
+  15:20:22  reused link: signed out, expired or could not be verified, no new session
+  15:21:23  expired link: same, no new session
+  15:22:24  the old expired link while a newer request waited: same message
+  15:22:38  the newer link then opened the New password form
+  15:23:53  missing verifier: signed out, no message, no new session
+  15:25:02  warm link again, then a new password saved: signed in

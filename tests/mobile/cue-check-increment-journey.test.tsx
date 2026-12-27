@@ -200,7 +200,8 @@ describe('Increment 4: private Cue Check journey, end to end at component level'
     const immediate = fresh('record')[0]!.args as { observation: Record<string, unknown> };
     expect(immediate.observation).toMatchObject({ timing: 'immediate', dryness: 'unknown', notes: '  soft after rinsing  ' });
     expect('frizz' in immediate.observation).toBe(false);
-    expect(text()).toContain('1. apply');
+    expect(text()).toContain('1. Apply');
+    expect(text()).not.toContain('1. apply');
     expect(text()).not.toContain('prod-internal-1');
 
     // 5. Later check-in for the same routine, which may coexist with the immediate one.

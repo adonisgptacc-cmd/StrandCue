@@ -22,6 +22,15 @@ const sourceCommit = 'd8c2818a7fac0e996910a5a33d6784875800993b';
 const inputApkSha256 = 'd582bdf4110ce73cba386cfe16ad6cb16de97560862b35a26a9ea8b96b635b16';
 const nativeManifestSha256 = 'c459015a3b52af685ebadf3e529f5fa952d1c89c923493d903eef545c519b6cd';
 
+const nativeNames = [
+  'libandroidx.graphics.path.so', 'libappmodules.so', 'libc++_shared.so', 'libexpo-modules-core.so',
+  'libfbjni.so', 'libgesturehandler.so', 'libgifimage.so', 'libhermestooling.so', 'libhermesvm.so',
+  'libimagepipeline.so', 'libjsi.so', 'libnative-filters.so', 'libnative-imagetranscoder.so',
+  'libreact_codegen_rngesturehandler_codegen.so', 'libreact_codegen_rnscreens.so',
+  'libreact_codegen_safeareacontext.so', 'libreactnative.so', 'libreanimated.so', 'librnscreens.so',
+  'libstatic-webp.so', 'libworklets.so', 'libzstd-kmp.so',
+];
+
 const expected: AndroidArtifactExpectation = {
   packageName: 'za.co.strandcue.app',
   sourceCommit,
@@ -32,6 +41,7 @@ const expected: AndroidArtifactExpectation = {
   expectedVersionCode: '1',
   signerCount: 1,
   signerSha256: fingerprint,
+  nativeLibraryNames: nativeNames,
 };
 
 const valid: AndroidArtifactMetadata = {
@@ -51,14 +61,6 @@ const valid: AndroidArtifactMetadata = {
   nativeZipEntries: Array.from({ length: 44 }, (_, i) => ({ name: `lib/${i < 22 ? 'arm64-v8a' : 'x86_64'}/lib${i % 22}.so`, compressionMethod: 0, dataOffset: 16384 * (i + 1) })),
 };
 
-const nativeNames = [
-  'libandroidx.graphics.path.so', 'libappmodules.so', 'libc++_shared.so', 'libexpo-modules-core.so',
-  'libfbjni.so', 'libgesturehandler.so', 'libgifimage.so', 'libhermestooling.so', 'libhermesvm.so',
-  'libimagepipeline.so', 'libjsi.so', 'libnative-filters.so', 'libnative-imagetranscoder.so',
-  'libreact_codegen_rngesturehandler_codegen.so', 'libreact_codegen_rnscreens.so',
-  'libreact_codegen_safeareacontext.so', 'libreactnative.so', 'libreanimated.so', 'librnscreens.so',
-  'libstatic-webp.so', 'libworklets.so', 'libzstd-kmp.so',
-];
 const nativeManifest = (): AndroidNativeManifest => ({
   'arm64-v8a': nativeNames.map((name) => ({ name, machine: 'AArch64', needed: ['libc.so'] })),
   x86_64: nativeNames.map((name) => ({ name, machine: 'Advanced Micro Devices X86-64', needed: ['libc.so'] })),
@@ -82,11 +84,11 @@ const nativeReadelf = (machineOverride?: string, dependencyOverride?: string) =>
 describe('verifyAndroidArtifact', () => {
   it('passes metadata matching the expected local alpha identity', () => {
     expect(verifyAndroidArtifact(valid, expected)).toEqual({ status: 'PASS', errors: [] });
-    expect(validateAndroidNativeManifest(nativeManifest())).toBe(true);
+    expect(validateAndroidNativeManifest(nativeManifest(), expected.abis, expected.nativeLibraryNames)).toBe(true);
   });
 
   it('requires STORED native entries and 16 KiB aligned data offsets when extraction is disabled', () => {
-    expect(validateAndroidNativeZipEntries(valid.nativeZipEntries!)).toBe(true);
+    expect(validateAndroidNativeZipEntries(valid.nativeZipEntries!, 44)).toBe(true);
     expect(verifyAndroidArtifact({ ...valid, nativeZipEntries: valid.nativeZipEntries!.map((entry) => ({ ...entry, compressionMethod: 8 })) }, expected).errors)
       .toContain('NATIVE_ZIP_METHOD_MISMATCH');
     expect(verifyAndroidArtifact({ ...valid, nativeZipEntries: valid.nativeZipEntries!.map((entry, index) => index ? entry : ({ ...entry, dataOffset: entry.dataOffset + 4 })) }, expected).errors)
@@ -126,56 +128,62 @@ describe('verifyAndroidArtifact', () => {
   it('rejects a missing x86_64 manifest', () => {
     const manifest = nativeManifest();
     delete manifest.x86_64;
-    expect(validateAndroidNativeManifest(manifest)).toBe(false);
+    expect(validateAndroidNativeManifest(manifest, expected.abis, expected.nativeLibraryNames)).toBe(false);
   });
 
   it('rejects a missing arm64 manifest', () => {
     const manifest = nativeManifest();
     delete manifest['arm64-v8a'];
-    expect(validateAndroidNativeManifest(manifest)).toBe(false);
+    expect(validateAndroidNativeManifest(manifest, expected.abis, expected.nativeLibraryNames)).toBe(false);
   });
 
   it('rejects an extra ABI', () => {
-    expect(validateAndroidNativeManifest({ ...nativeManifest(), 'armeabi-v7a': [] })).toBe(false);
+    expect(validateAndroidNativeManifest({ ...nativeManifest(), 'armeabi-v7a': [] }, expected.abis, expected.nativeLibraryNames)).toBe(false);
   });
 
   it('rejects missing per-ABI libreactnative.so and unequal DSO sets', () => {
     const missingReactNative = nativeManifest();
     missingReactNative.x86_64 = missingReactNative.x86_64.filter(({ name }) => name !== 'libreactnative.so');
-    expect(validateAndroidNativeManifest(missingReactNative)).toBe(false);
+    expect(validateAndroidNativeManifest(missingReactNative, expected.abis, expected.nativeLibraryNames)).toBe(false);
 
     const unequalSets = nativeManifest();
     unequalSets.x86_64[0] = { ...unequalSets.x86_64[0], name: 'libdifferent.so' };
-    expect(validateAndroidNativeManifest(unequalSets)).toBe(false);
+    expect(validateAndroidNativeManifest(unequalSets, expected.abis, expected.nativeLibraryNames)).toBe(false);
   });
 
   it('rejects the wrong ELF machine and unresolved DT_NEEDED dependencies', () => {
     const wrongMachine = nativeManifest();
     wrongMachine['arm64-v8a'][0] = { ...wrongMachine['arm64-v8a'][0], machine: 'Advanced Micro Devices X86-64' };
-    expect(validateAndroidNativeManifest(wrongMachine)).toBe(false);
+    expect(validateAndroidNativeManifest(wrongMachine, expected.abis, expected.nativeLibraryNames)).toBe(false);
 
     const dependencyGap = nativeManifest();
     dependencyGap['arm64-v8a'][0] = { ...dependencyGap['arm64-v8a'][0], needed: ['libmissing.so'] };
-    expect(validateAndroidNativeManifest(dependencyGap)).toBe(false);
+    expect(validateAndroidNativeManifest(dependencyGap, expected.abis, expected.nativeLibraryNames)).toBe(false);
   });
 
   it('inspects all 44 libraries and hashes the canonical native manifest', () => {
-    const hash = inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf());
+    const hash = inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf(), expected.abis, 44, expected.nativeLibraryNames);
+    expect(hash).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it('inspects a nonempty native manifest when no library-name filter is supplied', () => {
+    // The internal artifact path omits the filter: a nonempty valid set must not be compared against an empty list.
+    const hash = inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf(), expected.abis, 44);
     expect(hash).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it('holds when archive inspection finds missing ABI or library entries', () => {
-    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(nativeNames, []), nativeToolEnv, nativeReadelf()))
+    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(nativeNames, []), nativeToolEnv, nativeReadelf(), expected.abis, 44, expected.nativeLibraryNames))
       .toThrow('ABI_SET_MISMATCH');
     const missingReactNative = nativeNames.filter((name) => name !== 'libreactnative.so');
-    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(nativeNames, missingReactNative), nativeToolEnv, nativeReadelf()))
+    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(nativeNames, missingReactNative), nativeToolEnv, nativeReadelf(), expected.abis, 44, expected.nativeLibraryNames))
       .toThrow('NATIVE_MANIFEST_MISMATCH');
   });
 
   it('holds when readelf reports the wrong machine or an unresolved dependency', () => {
-    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf('AArch64')))
+    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf('AArch64'), expected.abis, 44, expected.nativeLibraryNames))
       .toThrow('NATIVE_MANIFEST_MISMATCH');
-    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf(undefined, 'libmissing.so')))
+    expect(() => inspectAndroidNativeManifest('artifact.apk', nativeArchiveListing(), nativeToolEnv, nativeReadelf(undefined, 'libmissing.so'), expected.abis, 44, expected.nativeLibraryNames))
       .toThrow('NATIVE_MANIFEST_MISMATCH');
   });
 
@@ -355,7 +363,34 @@ describe('verifyAndroidArtifact', () => {
       inspectNativeZipEntries: () => valid.nativeZipEntries!,
     });
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain(`certSha256=${fingerprint}`);
+    expect(result.stdout).toContain(`signerObserved=${fingerprint}`);
+    expect(result.stdout).toContain(`signerExpected=${fingerprint}`);
+  });
+
+  it('reports the apksigner certificate as observed and keeps the expected pin distinct', () => {
+    const observed = 'd'.repeat(64);
+    const result = verifyAndroidArtifactCli('artifact.apk', {
+      STRANDCUE_AAPT: 'aapt', STRANDCUE_APKSIGNER: 'apksigner.jar', STRANDCUE_ZIPALIGN: 'zipalign',
+      STRANDCUE_JAR: 'jar', STRANDCUE_JAVA: 'java',
+    }, {
+      runCommand: (command, args) => args[0] === '-c'
+        ? 'Verification successful.'
+        : args.includes('xmltree') ? 'android:extractNativeLibs=(type 0x12)0x0'
+        : command.includes('aapt')
+        ? "package: name='za.co.strandcue.app' versionCode='1' versionName='0.1.0'"
+        : args.join(' ').includes('apksigner')
+          ? `Number of signers: 1\nSigner #1 certificate SHA-256 digest: ${observed}`
+          : 'lib/arm64-v8a/libreactnative.so\nlib/x86_64/libreactnative.so',
+      readText: () => JSON.stringify({ sourceCommit, inputApkSha256, signedApkSha256: 'b'.repeat(64) }),
+      hashFile: () => 'b'.repeat(64),
+      inspectNativeManifest: () => nativeManifestSha256,
+      inspectNativeZipEntries: () => valid.nativeZipEntries!,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('SIGNER_FINGERPRINT_MISMATCH');
+    expect(result.stderr).toContain(`signerObserved=${observed}`);
+    expect(result.stderr).toContain(`signerExpected=${fingerprint}`);
+    expect(result.stderr).not.toContain(`signerObserved=${fingerprint}`);
   });
 
   it('prints a pass receipt from the CLI when all inspected facts match', () => {

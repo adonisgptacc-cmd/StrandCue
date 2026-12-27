@@ -50,6 +50,9 @@ const ExecutionCommandSchema = z.discriminatedUnion('kind', [
       detail: deviationText,
     })
     .strict(),
+  z
+    .object({ kind: z.literal('add-extra'), item: ShelfItemReferenceSchema, reason: deviationText })
+    .strict(),
   z.object({ kind: z.literal('pause') }).strict(),
   z.object({ kind: z.literal('resume') }).strict(),
   z.object({ kind: z.literal('abandon'), reason: deviationText }).strict(),
@@ -179,6 +182,8 @@ const STABLE_ERRORS: Readonly<Record<string, string>> = {
   'too-many-active-executions': 'too-many-active-executions',
   'too-many-events': 'too-many-events',
   'too-many-steps': 'too-many-steps',
+  'too-many-extras': 'too-many-extras',
+  'content-withdrawn': 'content-withdrawn',
   'text-too-large': 'text-too-large',
   'unowned-substitution': 'unowned-substitution',
   'unknown-shelf-item': 'unknown-shelf-item',
@@ -253,6 +258,20 @@ export async function getActiveExecutionWithDecision(): Promise<ActiveExecutionW
   if (error) throw stableError(error.message);
   if (data === null) return null;
   return ActiveExecutionWithDecisionSchema.parse(data);
+}
+
+/**
+ * Whether the guidance behind one of the caller's own plans was withdrawn or
+ * changed. Display only: the server refuses to start or continue such a plan
+ * whether or not this read succeeds.
+ */
+export async function isGuidanceRunWithdrawn(recommendationRunId: string): Promise<boolean> {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc('is_guidance_run_withdrawn', {
+    p_recommendation_run_id: recommendationRunId,
+  });
+  if (error) throw stableError(error.message);
+  return z.boolean().parse(data);
 }
 
 export async function listProtocolExecutions(

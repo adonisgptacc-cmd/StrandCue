@@ -110,6 +110,34 @@ decision runs reference the exact versions that produced them.
 A withdrawal triggers a regression run over affected owners' open plans and
 flags them stale with an explanation. Completed plans are never rewritten.
 
+Changing the bundle does not reach a plan that was already prepared. A database
+operator also records the withdrawal (this is a hosted change and needs its own
+approval):
+
+```sql
+-- Material change: plans prepared up to now are stale.
+insert into strandcue_private.guidance_withdrawals (bundle_id, bundle_version)
+values ('today-core-guidance', '2');
+-- Full withdrawal: no plan from this bundle can start or continue.
+insert into strandcue_private.guidance_withdrawals (bundle_id, bundle_version, effective_at)
+values ('today-core-guidance', '2', 'infinity');
+```
+
+The server then refuses to start, resume or confirm those plans
+(`content-withdrawn`) and the app says the plan is out of date. Pause, skip and
+stop still work, and confirmed steps are kept. To lift a full withdrawal, delete
+its `infinity` row. The withdrawal names a bundle, not a single rule.
+
+Operator notes:
+
+- Run the insert as a role with `rolbypassrls`. The table has forced row-level
+  security and no insert policy.
+- The `today-guidance` function does not read this table. Redeploy it with the
+  bundle marked `withdrawn` as well, or a published bundle keeps producing plans
+  that the server then refuses to start.
+- Keep a record outside the database. A restore from an earlier backup loses the
+  row, and it must be entered again before reopening.
+
 ## Definition of done for a publication
 
 - Exact identity recorded for every product and tool version.

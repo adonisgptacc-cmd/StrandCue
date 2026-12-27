@@ -120,7 +120,7 @@ suite('real-Postgres assessed heat start and withdrawal', () => {
     if (!role?.superuser) throw new Error('Local synthetic fixture requires a superuser DSN');
     await admin.query('insert into auth.users(id,email_confirmed_at) values($1,now())', [owner]);
     await asOwner(admin);
-    await admin.query('select public.complete_account($1,true)', [`assessedpg_${owner.slice(0, 8)}`]);
+    await admin.query('select public.complete_account($1,true,true)', [`assessedpg_${owner.slice(0, 8)}`]);
     await admin.query('reset role');
     await admin.query('insert into public.brands(id,name) values($1,$2)',
       [productBrand, `Synthetic assessed brand ${productBrand.slice(0, 8)}`]);

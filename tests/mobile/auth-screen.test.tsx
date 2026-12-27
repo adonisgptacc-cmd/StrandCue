@@ -2,12 +2,13 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AuthScreen } from '../../apps/mobile/src/auth';
+import { AuthScreen, ReconnectScreen } from '../../apps/mobile/src/auth';
 
 const screenMocks = vi.hoisted(() => ({
   signUp: vi.fn(),
   signIn: vi.fn(),
   resetPassword: vi.fn(),
+  openURL: vi.fn(),
   storageSet: vi.fn(),
 }));
 
@@ -35,6 +36,7 @@ vi.mock('react-native', () => {
 vi.mock('expo-linking', () => ({
   addEventListener: () => ({ remove: () => undefined }),
   getInitialURL: async () => null,
+  openURL: screenMocks.openURL,
 }));
 
 vi.mock('../../apps/mobile/src/client.ts', () => ({
@@ -103,9 +105,30 @@ beforeEach(() => {
   screenMocks.signIn.mockResolvedValue({ error: null });
   screenMocks.resetPassword.mockResolvedValue({ error: null });
   screenMocks.storageSet.mockResolvedValue(undefined);
+  screenMocks.openURL.mockResolvedValue(undefined);
 });
 
 describe('AuthScreen', () => {
+  it('links the policies and requires an unchecked agreement before sign-up', async () => {
+    const renderer = await renderScreen();
+    const createButton = renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Create account');
+    expect(createButton.props.disabled).toBe(true);
+    const agreement = renderer.root.find(node => node.type === 'button' && node.props.accessibilityRole === 'checkbox');
+    expect(agreement.props.accessibilityState.checked).toBe(false);
+    await pressButton(renderer, 'Read privacy notice');
+    await pressButton(renderer, 'Read terms of use');
+    expect(screenMocks.openURL).toHaveBeenNthCalledWith(1, 'https://strandcue.co.za/privacy');
+    expect(screenMocks.openURL).toHaveBeenNthCalledWith(2, 'https://strandcue.co.za/terms');
+    typeField(renderer, 'Email', 'user@example.test');
+    typeField(renderer, 'Password', 'a-long-enough-password-1');
+    await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'Create account');
+    expect(screenMocks.signUp).not.toHaveBeenCalled();
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
+    expect(renderer.root.find(node => node.type === 'button' && node.props.accessibilityLabel === 'Create account').props.disabled).toBe(false);
+    await act(async () => { renderer.unmount(); });
+  });
+
   it('rejects an invalid email before contacting the provider', async () => {
     const renderer = await renderScreen();
     typeField(renderer, 'Email', 'not-an-email');
@@ -134,6 +157,7 @@ describe('AuthScreen', () => {
     typeField(renderer, 'Email', 'user@example.test');
     typeField(renderer, 'Password', 'a-long-enough-password-1');
     await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
     await pressButton(renderer, 'Create account');
     expect(screenMocks.signUp).toHaveBeenCalledWith({
       email: 'user@example.test',
@@ -152,6 +176,7 @@ describe('AuthScreen', () => {
     typeField(renderer, 'Email', 'user@example.test');
     typeField(renderer, 'Password', 'a-long-enough-password-1');
     await pressButton(renderer, 'Confirm: I am 18 or older');
+    await pressButton(renderer, 'I agree to the Privacy Notice and Terms of Use');
     await pressButton(renderer, 'Create account');
     const text = renderedText(renderer);
     expect(text).toContain('could not complete');
@@ -213,7 +238,22 @@ describe('AuthScreen', () => {
     const renderer = await renderScreen();
     await pressButton(renderer, 'Already have an account? Sign in');
     await pressButton(renderer, 'Create an account');
-    expect(renderedText(renderer)).toContain('Begin your hair record');
+    expect(renderedText(renderer)).toContain('Start your hair record');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('states the benefit before the boundary on the sign-in screen', async () => {
+    const renderer = await renderScreen();
+    const text = renderedText(renderer);
+    expect(text).toContain('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.');
+    expect(text).toContain('Your hair’s story,');
+    expect(text).toContain('and what to do next.');
+    expect(text).toContain('Colour, salon visits, heat, the products you own');
+    expect(text).toContain('For adults in South Africa. A private cosmetic hair-care record, without diagnosis or medical advice.');
+    expect(text.indexOf('YOUR HAIR. YOUR PRODUCTS. YOUR NEXT BEST STEP.'))
+      .toBeLessThan(text.indexOf('For adults in South Africa'));
     await act(async () => {
       renderer.unmount();
     });
@@ -229,6 +269,29 @@ describe('AuthScreen', () => {
       renderer.update(createElement(AuthScreen, { notice: 'Your session is no longer valid.' }));
     });
     expect(renderedText(renderer)).toContain('Your session is no longer valid.');
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+});
+
+describe('ReconnectScreen', () => {
+  it('offers a retry and a way to sign in, and never the sign-up form', async () => {
+    const onRetry = vi.fn();
+    const onSignIn = vi.fn();
+    let renderer!: ReactTestRenderer;
+    await act(async () => {
+      renderer = create(createElement(ReconnectScreen, { notice: 'Synthetic notice.', onRetry, onSignIn }));
+    });
+    expect(renderedText(renderer)).toContain('Synthetic notice.');
+    expect(renderedText(renderer)).not.toContain('Create account');
+
+    await pressButton(renderer, 'Try again');
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    await pressButton(renderer, 'Sign in instead');
+    expect(onSignIn).toHaveBeenCalledTimes(1);
+    expect(renderedText(renderer)).toContain('Welcome back');
     await act(async () => {
       renderer.unmount();
     });

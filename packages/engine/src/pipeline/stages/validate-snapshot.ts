@@ -1,8 +1,8 @@
-import type { EngineInput, SnapshotFact } from '../../contracts.js';
-import { canonicalRulesetContentHash } from '../../canonical-json.js';
-import { addBlocker, defineStage } from '../stage-runner.js';
-import type { PipelineState, ResolvedFact } from '../state.js';
-import { EMPTY_PROVENANCE, ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION, compareStrings } from '../state.js';
+import type { EngineInput, SnapshotFact } from '../../contracts.ts';
+import { canonicalRulesetContentHash } from '../../canonical-json.ts';
+import { addBlocker, defineStage } from '../stage-runner.ts';
+import type { PipelineState, ResolvedFact } from '../state.ts';
+import { EMPTY_PROVENANCE, ENGINE_EVALUATOR_VERSION, ENGINE_SCHEMA_VERSION, compareStrings } from '../state.ts';
 
 /** Explicit unknown resolution: a fact counts as verified only while it is current. */
 export const resolveFact = (fact: SnapshotFact, nowMs: number): ResolvedFact => {

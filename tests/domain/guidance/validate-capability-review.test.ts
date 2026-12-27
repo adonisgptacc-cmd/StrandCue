@@ -165,31 +165,29 @@ describe('capability review matrix checked into the repository', () => {
       JSON.parse(read(`${PACK}/capability-review.json`)),
       JSON.parse(read(`${PACK}/evidence-registry.json`)),
       JSON.parse(read(`${PACK}/inventory.json`)),
-      NOW,
+      // After the reviewers signed on 26 December 2026.
+      '2026-12-27T00:00:00.000Z',
     );
-    expect(parsed.rows.length).toBe(2);
+    expect(parsed.rows.length).toBe(3);
     expect(result.ok).toBe(true);
   });
 
-  it('approves no mapping, so no capability can be assembled from it', () => {
-    const parsed = CapabilityReviewMatrixSchema.parse(JSON.parse(read(`${PACK}/capability-review.json`)));
-    expect(parsed.rows.filter(entry => entry.decision === 'approved')).toEqual([]);
-  });
-
-  it('records two draft decisions scoped to the exact inventoried versions', () => {
+  it('approves only what two named people signed, scoped to exact versions', () => {
     const parsed = CapabilityReviewMatrixSchema.parse(JSON.parse(read(`${PACK}/capability-review.json`)));
     expect(parsed.rows.map(entry => [entry.versionId, entry.capability, entry.decision])).toEqual([
       ['96759932-6d87-56c2-8165-8f95260447f4', 'cleanse', 'draft'],
-      ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59', 'condition', 'draft'],
+      ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59', 'condition', 'approved'],
+      ['40a9cc3e-0d0d-4a53-9a53-0c2f0c240533', 'cleanse', 'approved'],
     ]);
     const registry = JSON.parse(read(`${PACK}/evidence-registry.json`)) as {
-      records: { evidenceId: string; versionIds: string[] }[];
+      records: { evidenceId: string; versionIds: string[]; status: string }[];
     };
     for (const entry of parsed.rows) {
       expect(entry.kind).toBe('product');
-      expect(entry.authoredBy).toBe('task-07-draft-research');
-      expect(entry.reviewedBy).toBeNull();
-      expect(entry.reviewedAt).toBeNull();
+      const approved = entry.decision === 'approved';
+      expect(entry.authoredBy).toBe(approved ? 'Lynnette Adonis' : 'task-07-draft-research');
+      expect(entry.reviewedBy).toBe(approved ? 'Marion Adonis' : null);
+      expect(entry.reviewedAt === null).toBe(!approved);
       expect(entry.contradictedByEvidenceIds).toEqual([]);
       expect(entry.supportingEvidenceIds.length).toBeGreaterThan(0);
       // Every cited record exists and its claim scope covers this version.
@@ -197,8 +195,8 @@ describe('capability review matrix checked into the repository', () => {
         const record = registry.records.find(candidate => candidate.evidenceId === evidenceId);
         expect(record, `cited record ${evidenceId} is held by the registry`).toBeDefined();
         expect(record!.versionIds).toContain(entry.versionId);
+        expect(record!.status).toBe(approved ? 'reviewed' : 'draft');
       }
-      // Rationale cites the manufacturer directions, never the category name.
       expect(entry.rationale.toLowerCase()).toMatch(/direction|rinse|lather|massage/);
     }
   });

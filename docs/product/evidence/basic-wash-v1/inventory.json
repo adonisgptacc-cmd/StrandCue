@@ -1,6 +1,6 @@
 {
   "inventoryId": "basic-wash-v1",
-  "version": "1",
+  "version": "2",
   "rows": [
     {
       "kind": "product",
@@ -36,6 +36,24 @@
         "market": "ZA",
         "firstSeen": "2026-10-12",
         "lastChecked": "2026-10-12"
+      }
+    },
+    {
+      "kind": "product",
+      "versionId": "40a9cc3e-0d0d-4a53-9a53-0c2f0c240533",
+      "brand": "Garnier Ultimate Blends",
+      "name": "Ultimate Blends Hair Food Nourishing Banana Hair Food Shampoo For Dry Hair",
+      "variantOrModel": "Hair Food Banana and Coconut for dry hair (label code C240533/1)",
+      "market": "ZA",
+      "lifecycle": "active",
+      "source": {
+        "sourceUrl": "urn:sha256:f6cad2c06a223ed9f38715e1b63af6d9e8542243bf557a3a8a452aa12af6e319",
+        "archivedUrl": null,
+        "sourceType": "manufacturer",
+        "trustTier": "T5",
+        "market": "ZA",
+        "firstSeen": "2026-12-20",
+        "lastChecked": "2026-12-26"
       }
     }
   ]

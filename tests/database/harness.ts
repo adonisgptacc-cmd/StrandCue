@@ -47,7 +47,7 @@ export async function asUser(db: PGlite, id: string | null) {
 
 export async function complete(db: PGlite, username = 'user_a', eligible = true) {
   return (await db.query<{ result: Record<string, unknown> }>(
-    'select public.complete_account($1,$2) result', [username, eligible],
+    'select public.complete_account($1,$2,true) result', [username, eligible],
   )).rows[0].result;
 }
 

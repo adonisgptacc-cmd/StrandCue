@@ -1,6 +1,6 @@
-import type { HeatAssessmentState } from '../../contracts.js';
-import { addBlocker, addQuestion, defineStage, rulesForStage, ruleApplicability, ruleProvenance } from '../stage-runner.js';
-import { mergeProvenance, stageIndexOf } from '../state.js';
+import type { HeatAssessmentState } from '../../contracts.ts';
+import { addBlocker, addQuestion, defineStage, rulesForStage, ruleApplicability, ruleProvenance } from '../stage-runner.ts';
+import { mergeProvenance, stageIndexOf } from '../state.ts';
 
 /** Most restrictive first; the first state present among fired rules wins. */
 const RESTRICTIVENESS: readonly HeatAssessmentState[] = [

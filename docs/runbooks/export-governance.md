@@ -10,10 +10,11 @@
 
 ## Size Limits
 
-- **Default maximum:** 50 MB JSON payload
+- **Default maximum:** 50 MB, also applied when the config row is missing
+- **Measured as:** the serialized size of the stored document
 - **Configurable via:** `strandcue_config` key `max_export_size_mb`
 - **Error code:** `payload-too-large` (P0001)
-- **CSV exports:** Not size-limited (streamed per-table)
+- **CSV exports:** Same limit as JSON
 
 ## Explicitly Excluded Tables
 

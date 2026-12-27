@@ -18,6 +18,37 @@
   <link rel="icon" href="/brand/favicon.png" type="image/png">
   <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
   <link rel="stylesheet" href="/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://strandcue.co.za/#organization",
+        "name": "Common Sense Inc.",
+        "url": "https://strandcue.co.za/",
+        "logo": "https://strandcue.co.za/brand/strandcue-mark.png"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://strandcue.co.za/#website",
+        "url": "https://strandcue.co.za/",
+        "name": "StrandCue",
+        "publisher": { "@id": "https://strandcue.co.za/#organization" },
+        "inLanguage": "en"
+      },
+      {
+        "@type": "WebPage",
+        "@id": "https://strandcue.co.za/delete-account#webpage",
+        "url": "https://strandcue.co.za/delete-account",
+        "name": "Delete your account | StrandCue",
+        "isPartOf": { "@id": "https://strandcue.co.za/#website" },
+        "about": { "@id": "https://strandcue.co.za/#organization" },
+        "inLanguage": "en"
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to content</a>
@@ -30,7 +61,7 @@
       <p class="eyebrow">StrandCue · Common Sense Inc.</p>
       <h1>Delete your account</h1>
       <p>You can request deletion from StrandCue. If you cannot access the app, start a request by email.</p>
-      <p>Effective date: <time datetime="2026-10-08">8 October 2026</time></p>
+      <p>Effective date: <time datetime="2026-12-26">26 December 2026</time></p>
     </div>
     <div class="policy-layout">
       <nav class="section-nav" aria-label="On this page">
@@ -47,9 +78,9 @@
             <li>Open <strong>Settings → Account → Delete account</strong>. In the Account area, the button is labelled <strong>Delete my account</strong>.</li>
             <li>Read the deletion information. If prompted, sign out and sign in again for recent authentication.</li>
             <li>Type <strong>DELETE MY ACCOUNT</strong> and choose <strong>Delete my account</strong>. A reason is optional.</li>
-            <li>Use <strong>Refresh status</strong> to check the request. Cancellation is available while deletion is pending, before records are purged.</li>
+            <li>Use <strong>Refresh status</strong> to check the request. You can cancel the request for 30 days. After that your records are permanently deleted.</li>
           </ol>
-          <p>Once the request is accepted, normal access to your records is blocked. Deletion cannot be undone after purging runs. If you need an export, request it before deletion; <a href="/support#export">contact support if you cannot retrieve it</a>.</p>
+          <p>Once the request is accepted, normal access to your records is blocked. Drafts and reminders saved on that device are removed when you ask. Deletion cannot be undone after your records are purged. If you need an export, request it before deletion; <a href="/support#export">contact support if you cannot retrieve it</a>.</p>
         </section>
         <section id="removed" aria-labelledby="removed-title">
           <h2 id="removed-title">What deletion removes</h2>
@@ -62,7 +93,7 @@
           <p>Email us from the <strong>email address associated with your account</strong> and say that you want your StrandCue account deleted. If you no longer have access to that address, explain this without sending sensitive documents.</p>
           <div class="card"><p><strong>Never send your password, recovery code, access token, or exported record.</strong></p>
           <p>We must verify that the account belongs to you before initiating deletion. Sending an email starts a request; it does not immediately delete the account.</p>
-          <a class="button" href="mailto:support@strandcue.co.za?subject=StrandCue%20account%20deletion%20request">Email an account deletion request</a></div><p>If your device has no email application configured, copy this address into your email service: <strong>support@strandcue.co.za</strong>. Use the subject “StrandCue account deletion request”.</p>
+          <a class="button" href="mailto:privacy@strandcue.co.za?subject=StrandCue%20account%20deletion%20request">Email an account deletion request</a></div><p>If your device has no email application configured, copy this address into your email service: <strong>privacy@strandcue.co.za</strong>. Use the subject “StrandCue account deletion request”.</p>
           <p>This website does not delete accounts or accept account credentials. Deletion requests are handled by <strong>Common Sense Inc.</strong>, the operator of StrandCue.</p>
         </section>
       </div>

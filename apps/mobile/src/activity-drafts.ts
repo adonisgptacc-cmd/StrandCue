@@ -69,7 +69,16 @@ export async function removeActivityDraft(storage: ActivityDraftStorage, owner: 
 }
 
 export async function clearActivityDrafts(storage: ActivityDraftStorage, owner: string): Promise<void> {
-  const keys = await draftIndex(storage, owner);
+  // A read that fails deletes nothing. An index that was read but cannot be
+  // followed is damaged for good: it is removed so a retry can succeed, and
+  // the failure is still reported because its drafts were never enumerated.
+  const raw = await storage.getItem(activityDraftIndexKey(owner));
+  let keys: string[];
+  try { keys = await draftIndex({ ...storage, getItem: async () => raw }, owner); }
+  catch (error) {
+    await storage.removeItem(activityDraftIndexKey(owner));
+    throw error;
+  }
   for (const key of keys) await storage.removeItem(key);
   await storage.removeItem(activityDraftIndexKey(owner));
 }

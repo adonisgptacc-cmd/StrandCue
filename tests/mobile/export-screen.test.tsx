@@ -221,4 +221,49 @@ describe('export screen promise copy', () => {
     mocks.failRestore = false;
     await act(async () => revived.unmount());
   });
+
+  it('retries a lost request with the same operation id and rotates it only after a receipt', async () => {
+    let n = 0;
+    mocks.uuid.mockImplementation(() => `operation-${++n}`);
+    mocks.status.mockResolvedValue({ status: 'completed', recordCount: 7 });
+    mocks.request.mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValue({ jobId: JOB, status: 'completed', recordCount: 7, expiresAt: '2024-03-02T10:00:00Z' });
+    const renderer = await renderScreen();
+    await act(async () => press(renderer, 'Create export'));
+    await act(async () => press(renderer, 'Create export'));
+    const lost = mocks.request.mock.calls[0]?.[0];
+    expect(mocks.request.mock.calls[1]?.[0]).toBe(lost);
+    await act(async () => press(renderer, 'Request a new export'));
+    expect(mocks.request.mock.calls[2]?.[0]).not.toBe(lost);
+    await act(async () => renderer.unmount());
+  });
+
+  it('keeps the operation id when the selected format is tapped again', async () => {
+    let n = 0;
+    mocks.uuid.mockImplementation(() => `operation-${++n}`);
+    mocks.request.mockRejectedValue(new Error('connection lost'));
+    const renderer = await renderScreen();
+    await act(async () => press(renderer, 'Create export'));
+    await act(async () => press(renderer, 'Export format: json'));
+    await act(async () => press(renderer, 'Create export'));
+    expect(mocks.request.mock.calls[1]?.[0]).toBe(mocks.request.mock.calls[0]?.[0]);
+    await act(async () => press(renderer, 'Export format: csv'));
+    await act(async () => press(renderer, 'Create export'));
+    expect(mocks.request.mock.calls[2]?.[0]).not.toBe(mocks.request.mock.calls[0]?.[0]);
+    await act(async () => renderer.unmount());
+  });
+
+  it('does not pair the previous status with a new job whose status fails to load', async () => {
+    mocks.request.mockResolvedValue({ jobId: JOB, status: 'completed', recordCount: 7, expiresAt: '2024-03-02T10:00:00Z' });
+    mocks.status.mockResolvedValueOnce({ status: 'completed', recordCount: 7 })
+      .mockRejectedValueOnce(new Error('status unavailable'));
+    const renderer = await renderScreen();
+    await act(async () => press(renderer, 'Create export'));
+    expect(spans(renderer)).toContain('status:completed:7');
+    await act(async () => press(renderer, 'Request a new export'));
+    expect(spans(renderer)).toMatch(/status unavailable/i);
+    expect(spans(renderer)).not.toContain('status:completed:7');
+    expect(spans(renderer)).toContain('Status not loaded yet.');
+    await act(async () => renderer.unmount());
+  });
 });

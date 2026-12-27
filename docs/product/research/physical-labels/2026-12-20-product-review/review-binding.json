@@ -1,0 +1,5 @@
+{
+  "algorithm": "SHA-256",
+  "scope": "UTF-8 review-packet.md text plus manufacturer-evidence.md text plus sorted-key JSON serialization of manufacturer-evidence.json",
+  "digest": "c0ce0185ddc63e07b7beca89349ea0f81f0262385269b253c853ce5a98b47e2d"
+}

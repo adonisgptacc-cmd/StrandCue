@@ -13,6 +13,10 @@ alter table public.consent_records
 grant strandcue_mutator to current_user with set true;
 grant create on schema strandcue_private to strandcue_mutator;
 grant usage on schema public to strandcue_mutator;
+-- Hosted installations can retain postgres ownership from an earlier deployment.
+-- The replacement below runs as strandcue_mutator, so normalize the existing
+-- security-definer owner before switching roles.
+alter function strandcue_private.set_consent(uuid, text, boolean) owner to strandcue_mutator;
 set role strandcue_mutator;
 create or replace function strandcue_private.set_consent(p_operation_id uuid, p_purpose text, p_granted boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$

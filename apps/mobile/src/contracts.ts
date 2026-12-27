@@ -88,13 +88,29 @@ export function toggleSelection(selected: readonly string[], value: string): str
 // person before the branch is removed.
 export const approvedAuthCallbackHost = 'strandcue.adonisgptacc.workers.dev';
 export const approvedAuthCallbackPath = '/auth/callback';
+// Auth reports a refused link by repeating the error in the fragment. Only error
+// fields are tolerated there: a fragment carrying anything else, tokens
+// included, is still refused.
+const errorFragmentKeys = new Set(['error', 'error_code', 'error_description', 'sb', 'sb_flow_id']);
+function isErrorFragment(hash: string): boolean {
+  const fields = new URLSearchParams(hash.slice(1));
+  return fields.has('error') && [...fields.keys()].every(key => errorFragmentKeys.has(key));
+}
+
 export function isApprovedAuthCallback(raw: string): boolean {
   try {
     const url = new URL(raw);
-    if (url.username || url.password || url.hash) return false;
+    if (url.username || url.password || (url.hash && !isErrorFragment(url.hash))) return false;
     if (url.protocol === 'strandcue:') return url.host === 'auth' && url.pathname === '/callback';
     return url.protocol === 'https:' && url.host === approvedAuthCallbackHost && url.pathname === approvedAuthCallbackPath;
   } catch { return false; }
+}
+
+// A link Auth has already refused: it carries an error and no code to spend.
+export function isRefusedRecoveryCallback(raw: string): boolean {
+  if (!isApprovedAuthCallback(raw)) return false;
+  const url = new URL(raw);
+  return url.searchParams.has('error') || url.hash !== '';
 }
 
 export function parseRecoveryCallback(raw: string, pending: boolean): {code: string; flowId: string} | null {

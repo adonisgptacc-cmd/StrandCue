@@ -239,3 +239,14 @@ describe('recovery callback transition', () => {
   });
 });
 
+
+it('a refused link says it expired and leaves a newer reset request usable', async () => {
+  const url = 'https://strandcue.adonisgptacc.workers.dev/auth/callback?error=access_denied&error_code=otp_expired&sb_flow_id=12345678#error=access_denied&sb=';
+  const auth = { exchangeCodeForSession: vi.fn(), signOut: vi.fn() };
+  const removeRecoveryMarker = vi.fn();
+  await expect(completeRecoveryCallback({ url, pending: true, auth, removeRecoveryMarker }))
+    .resolves.toEqual({ status: 'failed', reason: 'expired' });
+  expect(removeRecoveryMarker).not.toHaveBeenCalled();
+  expect(auth.signOut).not.toHaveBeenCalled();
+  expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
+});

@@ -1,0 +1,4 @@
+Transcribed from the offline.ps1 console output, 2026-12-22, final APK.
+pid while offline: 7134
+airplane mode disabled: 2026-12-22T14:31:44Z
+pid after recovery: 7134

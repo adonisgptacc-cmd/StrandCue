@@ -235,7 +235,7 @@ describe('product destinations', () => {
     expect(renderedText(renderer)).toContain('Your Hair Passport');
 
     await act(async () => { press(renderer, 'Services'); });
-    expect(renderedText(renderer)).toContain('Your chemical services');
+    expect(renderedText(renderer)).toContain('Your colour & treatments');
 
     await act(async () => { press(renderer, 'Journey: activities and history'); });
     await act(async () => { press(renderer, 'History'); });
@@ -243,6 +243,7 @@ describe('product destinations', () => {
 
     await act(async () => { press(renderer, 'Settings: account and privacy'); });
     expect(renderedText(renderer)).toContain('Your account, your say.');
+    expect(renderedText(renderer)).toContain('Your hair record, not a diagnosis.');
 
     await act(async () => { renderer.unmount(); });
   });
@@ -272,7 +273,7 @@ describe('product destinations', () => {
 
     await act(async () => { press(renderer, 'Programmes'); });
     text = renderedText(renderer);
-    expect(text).toContain('Your treatment programmes');
+    expect(text).toContain('Your treatment plans');
     expect(text).toContain('PROGRAMMES SCREEN');
     await act(async () => { renderer.unmount(); });
   });

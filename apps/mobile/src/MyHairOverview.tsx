@@ -40,7 +40,7 @@ export function MyHairOverview({record, onRecordChange}: {
       {length.legacyNote !== null && <Text accessibilityLabel="Earlier length entry" style={styles.body}>{length.legacyNote}</Text>}
       {length.current === null && legacyNotice !== null && <Text accessibilityLabel="Earlier length entry" style={styles.body}>{legacyNotice}</Text>}
       {Object.entries(values).filter(([key]) => key !== 'lengthCm' && key !== 'lengthMeasurement').map(([key, value]) => <View key={key} accessibilityLabel={fieldLabel(key)}><Text style={styles.label}>{fieldLabel(key)}</Text><Text style={styles.body}>{display(value)}</Text></View>)}
-      {Object.keys(record.projection.ambiguousFields).map(key => <View key={key} style={styles.notice}><Text style={styles.label}>{key === 'lengthCm' ? 'Length' : fieldLabel(key)}</Text><Text style={styles.body}>Dates overlap or are unknown. Review these entries in History to clarify which is current.</Text></View>)}
+      {Object.keys(record.projection.ambiguousFields).map(key => <View key={key} style={styles.notice}><Text style={styles.label}>{key === 'lengthCm' ? 'Length' : fieldLabel(key)}</Text><Text style={styles.body}>Dates overlap or are unknown. Review these entries in Journey, under History, to clarify which is current.</Text></View>)}
       <Button title="Record a change" onPress={onRecordChange}/>
     </View>
     <View style={styles.card}>
@@ -63,6 +63,6 @@ export function MyHairOverview({record, onRecordChange}: {
         {'correctionReason' in entry && <Text style={styles.body}>Reason: {entry.correctionReason}</Text>}
       </View>)}
     </View>
-    <Text style={styles.subtitle}>A real change creates a new entry. To fix an earlier mistake, use History → Correct this entry.</Text>
+    <Text style={styles.subtitle}>A real change creates a new entry. To fix an earlier mistake, open Journey, then History, and choose Correct this entry.</Text>
   </>;
 }

@@ -73,7 +73,7 @@ describe('Supabase migration compatibility', () => {
         // no INSERT policy for any role, so the seed cannot be applied by the
         // migration administrator — it is applied by the owner context, while
         // every DDL migration still runs as migration_admin.
-        if (migration === '20261012184009_basic_wash_catalogue_seed.sql') {
+        if (['20261012184009_basic_wash_catalogue_seed.sql', '20261226120000_banana_shampoo_label_version.sql'].includes(migration)) {
           await db.exec('set session authorization postgres');
           await db.exec(await readFile(join('supabase/migrations', migration), 'utf8'));
           await db.exec('set session authorization migration_admin');

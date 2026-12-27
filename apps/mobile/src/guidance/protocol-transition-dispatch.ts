@@ -8,6 +8,15 @@ import {
   transitionProtocolExecution,
   type ProtocolExecutionReceipt,
 } from './protocol-execution-api.ts';
+import {
+  EXECUTION_SAVE_STILL_UNCONFIRMED,
+  EXECUTION_SAVE_UNCONFIRMED,
+  EXECUTION_START_STILL_UNCONFIRMED,
+  EXECUTION_START_UNCONFIRMED,
+  EXECUTION_UNCONFIRMED_ACCOUNT,
+  EXECUTION_UNCONFIRMED_NEXT_STEP,
+  EXECUTION_UNCONFIRMED_SIGN_IN,
+} from './guidance-copy.ts';
 
 /**
  * One dispatcher for every protocol transition (TD-07–TD-08).
@@ -53,7 +62,7 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'unknown-command': 'This confirmation was not understood. Nothing was recorded.',
   'invalid-command': 'This confirmation was not complete. Nothing was recorded.',
   'timestamp-out-of-range':
-    'This confirmation could not be sent because the device time looks wrong. Check your clock and try again.',
+    'This was not saved. It is too old to send now, or the device time is wrong. Try the action again, and check your clock if it still fails.',
   'too-many-active-executions':
     'You already have many plans in progress. Finish or stop one before starting another.',
   'too-many-events':
@@ -64,6 +73,8 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   // rejected it, instead of echoing `text-too-large`.
   'text-too-large':
     'Your note was kept on this screen, but the server rejected it as too long. Shorten it and try again.',
+  'too-many-extras': 'This routine already has the most extra uses it can record. Nothing was recorded.',
+  'content-withdrawn': 'The guidance behind this plan was withdrawn or changed. Nothing was recorded. You can stop this routine; what you confirmed is kept.',
   'unowned-substitution': 'Only a product you own can be substituted. Nothing was recorded.',
   'unknown-shelf-item': 'This shelf product could not be found. Nothing was recorded.',
   'archived-shelf-item': 'This product is no longer on your shelf. Nothing was recorded.',
@@ -79,33 +90,95 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'payload-too-large': 'This confirmation is too large to save. Shorten your note and try again.',
   'account-not-active': 'Your account is not active. Nothing was recorded.',
   'authentication-required': 'Sign in again to save confirmations. Nothing was recorded.',
+  'source-changed': 'Your records changed after this plan was prepared. Nothing was recorded. Check in again for a new plan.',
+  'invalid-heat-binding': 'The heat check for this plan could not be verified. Nothing was recorded. Check in again for a new plan.',
+  'run-already-executed': 'This plan has already been used, so it was not started again. Check in again for a new plan.',
+  'stale-heat-binding': 'The heat check for this plan is out of date. Nothing was recorded. Check in again for a new plan.',
 };
-
-export const TRANSITION_SAVE_FAILED_COPY =
-  'Your confirmation could not be saved. Nothing was recorded yet.';
-
-export const TRANSITION_START_FAILED_COPY =
-  'The plan could not be started. Check your connection and try again.';
 
 export interface TransitionErrorMapping {
   readonly code: string;
   readonly copy: string;
+  /** True while the server may hold a committed write we have not seen. */
+  readonly unconfirmed: boolean;
 }
 
-/** Map any persistence failure to a stable code plus user copy. Unknown failures fall back to honest generic copy. */
-export function transitionErrorCopy(error: unknown): TransitionErrorMapping {
-  const message = error instanceof Error ? error.message : '';
-  const copy = TRANSITION_USER_COPY[message];
-  if (copy !== undefined) return { code: message, copy };
-  return { code: 'unmapped', copy: TRANSITION_SAVE_FAILED_COPY };
+/**
+ * Refusals the server raises before it looks up the operation id. On a retry
+ * after a lost response they say nothing about the earlier attempt, which may
+ * have committed. Keep in step with the order of checks in the migrations.
+ */
+const TRANSITION_PRE_REPLAY_CODES: ReadonlySet<string> = new Set([
+  'authentication-required',
+  'invalid-operation',
+  'payload-too-large',
+  'account-not-active',
+  'execution-not-found',
+  'run-not-owned',
+]);
+
+// Each is raised only after the server finds no earlier operation, so nothing
+// was saved and resending the same request can never pass.
+const DISCARDED_REQUEST_CODES: ReadonlySet<string> = new Set([
+  'timestamp-out-of-range',
+  'content-withdrawn',
+  'too-many-extras',
+  'unknown-shelf-item',
+  'archived-shelf-item',
+]);
+
+/**
+ * True when the refused request can never pass if resent. Keeping it pending
+ * would block every other action, including stopping the routine.
+ */
+export function mustDiscardRequest(code: string): boolean {
+  return DISCARDED_REQUEST_CODES.has(code);
 }
 
-/** Map a start failure to user copy: stable codes share the transition table, anything else gets honest generic copy. */
-export function startErrorCopy(error: unknown): TransitionErrorMapping {
+// The heat checks precede the replay for runs without a source revision.
+const START_PRE_REPLAY_CODES: ReadonlySet<string> = new Set([
+  'authentication-required',
+  'invalid-operation',
+  'account-not-active',
+  'run-not-owned',
+  'invalid-heat-binding',
+  'stale-heat-binding',
+]);
+
+// A refused start has no routine to stop, so it needs its own words.
+const START_WITHDRAWN_COPY =
+  'The guidance behind this plan was withdrawn or changed, so the routine was not started. Check in again for a new plan.';
+
+function stillUnconfirmed(lead: string, code: string): string {
+  if (code === 'authentication-required') return `${lead} ${EXECUTION_UNCONFIRMED_SIGN_IN}`;
+  if (code === 'account-not-active') return `${lead} ${EXECUTION_UNCONFIRMED_ACCOUNT}`;
+  return `${lead} ${EXECUTION_UNCONFIRMED_NEXT_STEP}`;
+}
+
+/**
+ * Map any persistence failure to a stable code plus user copy. A stable code is
+ * a server refusal; anything else leaves the outcome unconfirmed. Pass
+ * `earlierUnconfirmed` when retrying an attempt whose outcome is unknown.
+ */
+export function transitionErrorCopy(error: unknown, earlierUnconfirmed = false): TransitionErrorMapping {
   const message = error instanceof Error ? error.message : '';
   const copy = TRANSITION_USER_COPY[message];
-  if (copy !== undefined) return { code: message, copy };
-  return { code: 'unmapped', copy: TRANSITION_START_FAILED_COPY };
+  if (copy === undefined) return { code: 'unmapped', copy: EXECUTION_SAVE_UNCONFIRMED, unconfirmed: true };
+  if (earlierUnconfirmed && TRANSITION_PRE_REPLAY_CODES.has(message)) {
+    return { code: message, copy: stillUnconfirmed(EXECUTION_SAVE_STILL_UNCONFIRMED, message), unconfirmed: true };
+  }
+  return { code: message, copy, unconfirmed: false };
+}
+
+/** Map a start failure to user copy, with the same rules as `transitionErrorCopy`. */
+export function startErrorCopy(error: unknown, earlierUnconfirmed = false): TransitionErrorMapping {
+  const message = error instanceof Error ? error.message : '';
+  const copy = TRANSITION_USER_COPY[message];
+  if (copy === undefined) return { code: 'unmapped', copy: EXECUTION_START_UNCONFIRMED, unconfirmed: true };
+  if (earlierUnconfirmed && START_PRE_REPLAY_CODES.has(message)) {
+    return { code: message, copy: stillUnconfirmed(EXECUTION_START_STILL_UNCONFIRMED, message), unconfirmed: true };
+  }
+  return { code: message, copy: message === 'content-withdrawn' ? START_WITHDRAWN_COPY : copy, unconfirmed: false };
 }
 
 export interface TransitionWireRequest {
@@ -152,6 +225,7 @@ export function createProtocolTransitionDispatcher(
   const previewWith = deps.preview ?? applyExecutionCommand;
   const persistWith = deps.persist ?? transitionProtocolExecution;
   let pendingOperationId: string | null = null;
+  let unconfirmedOperationId: string | null = null;
 
   return {
     isPending(): boolean {
@@ -159,6 +233,7 @@ export function createProtocolTransitionDispatcher(
     },
     reset(): void {
       pendingOperationId = null;
+      unconfirmedOperationId = null;
     },
     begin(input): BeginTransitionOutcome {
       if (pendingOperationId !== null) return { status: 'busy' };
@@ -168,7 +243,7 @@ export function createProtocolTransitionDispatcher(
         preview = previewWith(input.execution, input.command, { at: eventAt });
       } catch (error) {
         const code = error instanceof ProtocolExecutionError ? error.code : 'invalid-command';
-        return { status: 'invalid', code, copy: TRANSITION_USER_COPY[code] ?? TRANSITION_SAVE_FAILED_COPY };
+        return { status: 'invalid', code, copy: TRANSITION_USER_COPY[code] ?? TRANSITION_USER_COPY['invalid-command'] };
       }
       const operationId = deps.newOperationId();
       pendingOperationId = operationId;
@@ -198,10 +273,15 @@ export function createProtocolTransitionDispatcher(
           at: request.at,
         });
         if (pendingOperationId === request.operationId) pendingOperationId = null;
+        unconfirmedOperationId = null;
         return { status: 'succeeded', receipt };
       } catch (error) {
         if (pendingOperationId === request.operationId) pendingOperationId = null;
-        const { code, copy } = transitionErrorCopy(error);
+        const { code, copy, unconfirmed } = transitionErrorCopy(
+          error,
+          unconfirmedOperationId === request.operationId,
+        );
+        unconfirmedOperationId = unconfirmed ? request.operationId : null;
         return { status: 'failed', code, copy };
       }
     },

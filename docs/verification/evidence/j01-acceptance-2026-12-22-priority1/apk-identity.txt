@@ -1,0 +1,17 @@
+candidate b01cb8e4662e07cc0b38ba918348b318763a5dd8
+apps tree e13baf13ec4301d64379301ac4871569dfd5753a
+packages tree 4bd5547148d9c7b7212ea041d75086b8c969310c
+sha256 e3f6664a8469693f8fdc5d9441f96201bf832938cd113e607179aecfcecb859b
+bytes 80201697
+bundle b739588d49110f63b2ab4a46bd8ba5b969379be7158cf6cf1d9644788deb5396
+package: name='za.co.strandcue.app' versionCode='1' versionName='0.1.0' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+targetSdkVersion:'36'
+native-code: 'x86_64'
+V2 Signer: certificate SHA-256 digest: fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c
+
+--- second build (running-routine wording fix) ---
+candidate f57611a3844d02bce38e1e909dc0917bb297346d
+apps tree 4ff2366391ed5119d6f2db4d48c450ea916dd681
+packages tree 4bd5547148d9c7b7212ea041d75086b8c969310c
+APK SHA-256 7f4f34aa1c7398a924d251a973fd5d988284c4eccb9b20d3663aeed9e856cf33 (equals installed copy)
+bundle SHA-256 dd8fb3b1f4ca979edb5c990557e81fe05557547e89ec95a7748a79dd5ca535a0

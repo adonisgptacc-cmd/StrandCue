@@ -46,9 +46,11 @@ export interface ProtocolPreviewProps {
   readonly onStart?: () => void;
   /** Opens Heat Coach's new assessment form; listed alternatives never authorize a plan. */
   readonly onReassessHeat?: () => void;
+  /** The plan already has a routine: drop the "ready to start" heading. */
+  readonly started?: boolean;
 }
 
-export function ProtocolPreview({ model, onStart, onReassessHeat }: ProtocolPreviewProps) {
+export function ProtocolPreview({ model, onStart, onReassessHeat, started = false }: ProtocolPreviewProps) {
   const startRef = useRef<ComponentRef<typeof Pressable> | null>(null);
 
   // After a ready preview is generated, move focus to the Start button once so
@@ -61,13 +63,15 @@ export function ProtocolPreview({ model, onStart, onReassessHeat }: ProtocolPrev
   const ready = model.status === 'ready';
 
   return <View style={{ gap: 16 }}>
-    <Text
-      style={styles.heading}
-      accessibilityRole="header"
-      accessibilityLabel={ready ? PREVIEW_READY_HEADING : PREVIEW_HEADING}
-    >
-      {ready ? PREVIEW_READY_HEADING : PREVIEW_HEADING}
-    </Text>
+    {!(ready && started) && (
+      <Text
+        style={styles.heading}
+        accessibilityRole="header"
+        accessibilityLabel={ready ? PREVIEW_READY_HEADING : PREVIEW_HEADING}
+      >
+        {ready ? PREVIEW_READY_HEADING : PREVIEW_HEADING}
+      </Text>
+    )}
 
     {!ready && (
       <View style={styles.card}>

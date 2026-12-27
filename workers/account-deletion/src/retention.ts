@@ -10,6 +10,8 @@ export type RetentionCounts = {
   operationsPurged: number;
   consentsPurged: number;
   cueCheckOperationsPurged: number;
+  heatCoachOperationsPurged: number;
+  treatmentProgrammeOperationsPurged: number;
 };
 
 function parseCount(value: unknown): number {
@@ -40,7 +42,9 @@ function parseExecutionReceipt(data: unknown): {
  * purge — the order is fixed (exports, executions, consent) and documented
  * here so receipts stay comparable run over run. Deletion records are
  * retained by the legal rule (restore detection + append-only audit
- * trail), so no deletion RPC is called here. Throws fixed messages only;
+ * trail), so no deletion RPC is called here. Finally, expire Cue Check,
+ * Heat Coach and treatment programme receipts using the same cutoff clock.
+ * Throws fixed messages only;
  * provider detail never leaves.
  */
 export async function processRetentionCleanup(
@@ -51,7 +55,7 @@ export async function processRetentionCleanup(
   if (exported.error) throw new Error('Retention cleanup failed.');
   const executions: Result = await client.rpc('protocol_execution_retention_cleanup', {});
   if (executions.error) throw new Error('Retention cleanup failed.');
-  let partial: Omit<RetentionCounts, 'consentsPurged' | 'cueCheckOperationsPurged'>;
+  let partial: { exportsPurged: number } & ReturnType<typeof parseExecutionReceipt>;
   try {
     partial = {
       exportsPurged: parseCount(exported.data),
@@ -70,10 +74,23 @@ export async function processRetentionCleanup(
     throw new Error('Retention cleanup failed.');
   }
   try {
+    const consentsPurged = parseCount(consents.data);
+    const cueCheckOperationsPurged = parseCount(cueCheckOperations.data);
+    const heatCoachOperations = await client.rpc(
+      'heat_coach_operation_retention_cleanup', { p_as_of: asOfIso },
+    );
+    if (heatCoachOperations.error) throw new Error('Retention cleanup failed.');
+    const heatCoachOperationsPurged = parseCount(heatCoachOperations.data);
+    const treatmentProgrammeOperations = await client.rpc(
+      'treatment_programme_operation_retention_cleanup', { p_as_of: asOfIso },
+    );
+    if (treatmentProgrammeOperations.error) throw new Error('Retention cleanup failed.');
     return {
       ...partial,
-      consentsPurged: parseCount(consents.data),
-      cueCheckOperationsPurged: parseCount(cueCheckOperations.data),
+      consentsPurged,
+      cueCheckOperationsPurged,
+      heatCoachOperationsPurged,
+      treatmentProgrammeOperationsPurged: parseCount(treatmentProgrammeOperations.data),
     };
   } catch {
     throw new Error('Retention cleanup failed.');

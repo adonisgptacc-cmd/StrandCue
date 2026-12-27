@@ -52,7 +52,7 @@ export function HeatCoachDecision({ receipt, reviewedCopy, onUsePlan, onOpenDest
     : state === 'appropriate' ? 'Use this heat option' : 'Use this plan';
   const title = receipt.stale ? 'Assessment needs refreshing' : TITLES[state];
   useEffect(() => {
-    const target = findNodeHandle(heading.current ?? undefined);
+    const target = heading.current === null ? null : findNodeHandle(heading.current);
     if (target != null) AccessibilityInfo.setAccessibilityFocus(target);
     AccessibilityInfo.announceForAccessibility(title);
   }, [title, receipt.assessmentId]);

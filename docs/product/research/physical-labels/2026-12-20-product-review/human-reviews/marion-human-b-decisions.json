@@ -1,0 +1,119 @@
+{
+  "reviewer": "Marion",
+  "reviewDateAsEntered": "2026.12.21",
+  "sourceFile": "StrandCue December Human B mariion Review.1.docx - 2026.012.21.docx",
+  "sourceSha256": "9ca8460400180234ad27492bb2f08ffae13f62f48726d37913c428843d175d31",
+  "reviewedPacketDigest": "770EDFCCAEA5B3DB22ED046B23F910C9D2640E4DF7BB095E5D914AAB3F757FCC",
+  "selectionMethod": "Yellow run highlighting",
+  "decisions": [
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana conditioner review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Garnier Banana multi-use mask review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair leave-in serum review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus conditioner review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Bond Repair Plus shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm exact identity, barcode, size and formula. Cite evidence IDs and resolve differences from older records.",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm full ingredient transcription, directions and warnings. What remains unclear or requires manufacturer clarification?",
+      "selectedText": "\u2610 Accept/adopt"
+    },
+    {
+      "product": "Elvive Keratin Tightening pre-shampoo review",
+      "question": "Confirm actual ownership and proposed capability and sequence. Which guidance can be supported by this exact version?",
+      "selectedText": "\u2610 Accept/adopt"
+    }
+  ],
+  "overallDecision": "No highlighted overall selection",
+  "signature": "Blank",
+  "reasoningFields": "Blank",
+  "scope": "Earlier packet; refreshed manufacturer evidence requires review. Acceptance selections do not resolve missing physical evidence or establish a named owner possession record."
+}

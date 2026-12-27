@@ -9,6 +9,21 @@ const config = readLocalSupabaseTestConfig(process.env);
 const enabled = config !== null;
 const describeLocal = enabled ? describe : describe.skip;
 
+async function closeCancellationWindow(userId: string) {
+  const dsn = process.env.STRANDCUE_PG_DSN;
+  if (!dsn || !['127.0.0.1', 'localhost'].includes(new URL(dsn).hostname)) {
+    throw new Error('STRANDCUE_PG_DSN must name the local disposable database');
+  }
+  const { Client } = await import('pg');
+  const database = new Client({ connectionString: dsn });
+  await database.connect();
+  try {
+    const aged = await database.query(
+      "update public.deletion_tombstones set deleted_at = now() - interval '31 days' where user_id = $1 returning user_id", [userId]);
+    expect(aged.rows).toHaveLength(1);
+  } finally { await database.end(); }
+}
+
 describeLocal('local Supabase Auth and PostgREST permissions', () => {
   const url = config?.url ?? '';
   const publishableKey = config?.publishableKey ?? '';
@@ -57,7 +72,7 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     // Every focused API test requires active owner profiles. Repeating the
     // same completion in the onboarding test also checks its retry behavior.
     for (const [client, username] of [[userA, `api_a_${suffix}`], [userB, `api_b_${suffix}`]] as const) {
-      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true });
+      const completion = await client.rpc('complete_account', { p_username: username, p_eligible: true, p_agreed: true });
       if (completion.error) throw completion.error;
     }
   }, 30_000);
@@ -70,14 +85,14 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
   it('enforces verified onboarding and owner-scoped reads through PostgREST', async () => {
     const accountA = await userA.rpc('complete_account', {
       p_username: `api_a_${suffix}`,
-      p_eligible: true,
+      p_eligible: true, p_agreed: true,
     });
     expect(accountA.error).toBeNull();
     expect(accountA.data).toMatchObject({ userId: userAId, username: `api_a_${suffix}` });
 
     const accountB = await userB.rpc('complete_account', {
       p_username: `api_b_${suffix}`,
-      p_eligible: true,
+      p_eligible: true, p_agreed: true,
     });
     expect(accountB.error).toBeNull();
 
@@ -103,12 +118,12 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     const denied = await owner.auth.signInWithPassword({ email, password });
     expect(denied.error?.code).toBe('email_not_confirmed');
     expect(denied.data.session).toBeNull();
-    expect((await owner.rpc('complete_account', { p_username: `api_verified_${suffix}`, p_eligible: true })).error?.code).toBe('42501');
+    expect((await owner.rpc('complete_account', { p_username: `api_verified_${suffix}`, p_eligible: true, p_agreed: true })).error?.code).toBe('42501');
     expect((await admin.auth.admin.updateUserById(id, { email_confirm: true })).error).toBeNull();
     const accepted = await owner.auth.signInWithPassword({ email, password });
     expect(accepted.error).toBeNull();
     expect(accepted.data.session?.user.id).toBe(id);
-    expect((await owner.rpc('complete_account', { p_username: `api_verified_${suffix}`, p_eligible: true })).error).toBeNull();
+    expect((await owner.rpc('complete_account', { p_username: `api_verified_${suffix}`, p_eligible: true, p_agreed: true })).error).toBeNull();
   });
 
   it('enforces recommendation trust, owner isolation and retry conflicts through PostgREST', async () => {
@@ -176,13 +191,19 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     const session=login.data.session!;
     const safeAmr=(JSON.parse(Buffer.from(session.access_token.split('.')[1],'base64url').toString()) as {amr:unknown}).amr;
     expect(safeAmr).toEqual(expect.arrayContaining([expect.objectContaining({method:'password',timestamp:expect.any(Number)})]));
-    expect((await owner.rpc('complete_account',{p_username:`api_del_${suffix}`,p_eligible:true})).error).toBeNull();
+    expect((await owner.rpc('complete_account',{p_username:`api_del_${suffix}`,p_eligible:true, p_agreed:true})).error).toBeNull();
     for(const name of ['deletion_worker_claim','deletion_purge','deletion_reapply','export_retention_cleanup','protocol_execution_retention_cleanup']) {
       const args=name==='deletion_worker_claim'?{p_lease:crypto.randomUUID()}:{};
       expect((await owner.rpc(name,args)).error?.code).toBe('42501');
     }
     expect((await owner.rpc('deletion_request',{p_operation_id:crypto.randomUUID(),p_reason:null})).error).toBeNull();
     expect((await owner.rpc('get_passport',{p_as_of:'2026-09-01'})).error?.code).toBe('42501');
+    // Nothing is claimable until the 30-day cancellation window has passed.
+    expect(await processAccountDeletion(admin)).toBe('idle');
+    // The service key may not rewrite a request time, so ageing it needs the database owner.
+    const refused=await admin.from('deletion_tombstones').update({deleted_at:new Date(0).toISOString()}).eq('user_id',id);
+    expect(refused.error?.code).toBe('42501');
+    await closeCancellationWindow(id);
     const workers=await Promise.all([processAccountDeletion(admin),processAccountDeletion(admin)]);
     expect([...workers].sort()).toEqual(['deleted','idle']);
     expect((await admin.auth.admin.getUserById(id)).error).not.toBeNull();
@@ -190,7 +211,7 @@ describeLocal('local Supabase Auth and PostgREST permissions', () => {
     // Use captured access JWT directly; no refresh or local auth-state change
     // may disguise the database tombstone guard's actual behavior.
     const old=createClient(url,publishableKey,{...options(),global:{...options().global,headers:{Authorization:`Bearer ${session.access_token}`}}});
-    const recreated=await old.rpc('complete_account',{p_username:`api_del_${suffix}`,p_eligible:true});
+    const recreated=await old.rpc('complete_account',{p_username:`api_del_${suffix}`,p_eligible:true, p_agreed:true});
     expect(recreated.error?.code).toBe('42501');
     expect(recreated.error?.message).toMatch(/account-deleted/);
     expect((await old.from('profiles').select('user_id')).data).toEqual([]);

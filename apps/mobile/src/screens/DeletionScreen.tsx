@@ -10,16 +10,22 @@ import {
   statusDeletion,
   type DeletionStatus,
 } from '../deletion-api';
+import { deletionGraceDays } from '../deletion-grace';
 import { clearCheckInDraft } from '../guidance/current-condition-state';
+import { clearOwnerDeviceData } from '../owner-device-data';
 import { Button, styles } from '../ui';
 
 const CONFIRM_TEXT = 'DELETE MY ACCOUNT';
 
-export function DeletionScreen({ owner }: { owner: string }) {
-  return <OwnerDeletionScreen key={owner} owner={owner} />;
+// onCancelled is passed by the start-up gate, where the account is already
+// deleting: there is no delete form there, and the app reloads after a cancel.
+type Props = { owner: string; onCancelled?: () => void };
+
+export function DeletionScreen({ owner, onCancelled }: Props) {
+  return <OwnerDeletionScreen key={owner} owner={owner} onCancelled={onCancelled} />;
 }
 
-function OwnerDeletionScreen({ owner }: { owner: string }) {
+function OwnerDeletionScreen({ owner, onCancelled }: Props) {
   const [status, setStatus] = useState<DeletionStatus | null>(null);
   const [reason, setReason] = useState('');
   const [confirmText, setConfirmText] = useState('');
@@ -35,7 +41,8 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     return statusDeletion().then(next => {
       if (alive.current && request === generation.current) setStatus(next);
     }, (caught: unknown) => {
-      if (alive.current && request === generation.current) setError(recentAuthMessage((caught as { message?: string })?.message ?? 'Account status could not be loaded.'));
+      // A reload after a failed cancel keeps the cancel message; refresh() clears it first.
+      if (alive.current && request === generation.current) setError(previous => previous || recentAuthMessage((caught as { message?: string })?.message ?? 'Account status could not be loaded.'));
     }).finally(() => { if (alive.current && request === generation.current) setBusy(false); });
   }, []);
   const refresh = () => {
@@ -51,6 +58,11 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     void loadStatus();
     return invalidate;
   }, [loadStatus, invalidate]);
+  // At the start-up gate an active account has nothing to do here: a cancel
+  // whose response was lost, or one made on another device, lands on this.
+  useEffect(() => {
+    if (status?.accountStatus === 'active') onCancelled?.();
+  }, [status, onCancelled]);
 
   const request = async () => {
     if (confirmText !== CONFIRM_TEXT) {
@@ -69,6 +81,7 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
       // resolver state that belonged to it go with it, whether or not this
       // screen is still on the way out.
       clearCheckInDraft(owner);
+      const deviceCleared = await clearOwnerDeviceData(owner).then(() => true, () => false);
       if (!alive.current) return;
       pendingRequest.current = null;
       setRetryPending(false);
@@ -76,6 +89,7 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
       setReason('');
       setConfirmText('');
       await refresh();
+      if (!deviceCleared && alive.current) setError('Your deletion request was accepted, but saved drafts could not be cleared from this device. Sign out before sharing it.');
     } catch (caught) {
       if (!alive.current) return;
       setError(recentAuthMessage((caught as { message?: string })?.message ?? 'Deletion could not be requested.'));
@@ -87,6 +101,7 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
     try {
       await cancelDeletion();
       if (!alive.current) return;
+      if (onCancelled) { onCancelled(); return; }
       pendingRequest.current = null;
       setRetryPending(false);
       setOperationId(Crypto.randomUUID());
@@ -94,20 +109,23 @@ function OwnerDeletionScreen({ owner }: { owner: string }) {
       setConfirmText('');
       await refresh();
     } catch (caught) {
-      if (alive.current) setError(deletionCancelMessage((caught as { message?: string })?.message ?? ''));
+      if (!alive.current) return;
+      setError(deletionCancelMessage((caught as { message?: string })?.message ?? ''));
+      // The server may have cancelled or purged regardless, so ask again.
+      if (onCancelled) await loadStatus();
     } finally { if (alive.current) setBusy(false); }
   };
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
     <View style={styles.card}>
       <Text style={styles.heading}>Delete account</Text>
-      <Text style={styles.body}>Deleting removes your Hair Passport, services, activities, shelf, tools and history. Catalogue facts stay. This cannot be undone after purging runs.</Text>
+      <Text style={styles.body}>Deleting removes your Hair Passport, services, activities, shelf, tools and history. Catalogue facts stay. You can cancel for {deletionGraceDays} days; after that your records are permanently deleted and this cannot be undone. Drafts and reminders on this device are removed as soon as you ask.</Text>
       {status && <Text style={styles.body}>{deletionStatusMessage(status)}</Text>}
     </View>
     {status?.accountStatus === 'deleting' && <>
       <Button title={busy ? 'Working…' : 'Cancel deletion'} disabled={busy} onPress={() => void cancel()} />
     </>}
-    {(!status || status.accountStatus === 'active') && <>
+    {!onCancelled && (!status || status.accountStatus === 'active') && <>
       <View style={styles.card}>
         <Text style={styles.label}>Reason (optional, at most 500 characters)</Text>
         <TextInput accessibilityLabel="Reason for deletion" value={reason} onChangeText={setReason} editable={!retryPending} maxLength={500} multiline style={styles.input} />

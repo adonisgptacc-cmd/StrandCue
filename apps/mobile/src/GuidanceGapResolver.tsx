@@ -133,7 +133,7 @@ export function GuidanceGapResolver({
       const primary = item.primaryAction;
       const secondary = item.secondaryAction;
       return <View key={item.key} style={styles.notice}>
-        <Text style={styles.label}>{GAP_STATE_LEAD[item.state]}</Text>
+        <Text style={styles.label}>{item.reason === 'passport_fact_ambiguous' ? 'Dates are unclear' : GAP_STATE_LEAD[item.state]}</Text>
         <Text style={styles.body}>{item.title}</Text>
         {primary !== null && (
           <Pressable

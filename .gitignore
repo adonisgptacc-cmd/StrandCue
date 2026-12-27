@@ -8,6 +8,8 @@ coverage/
 !.env.example
 .superpowers/
 .worktrees/
+# Local Cloudflare runtime state, including the local D1 database copy.
+.wrangler/
 supabase/.temp/
 supabase/.branches/
 test-results/
@@ -33,3 +35,4 @@ backups/
 *.keystore
 .stryker-tmp/
 /reports/mutation/
+proxy-control/

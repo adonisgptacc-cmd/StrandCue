@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { supabase } from './client';
 
 const JobIdSchema = z.string().uuid();
-const utcTimestamp = z.iso.datetime({ offset: true, precision: 6 })
-  .refine(value => value.endsWith('Z'), 'Expected a UTC timestamp');
+// The export RPCs put raw timestamptz values into jsonb, which Postgres renders
+// with a +00:00 offset and without trailing fraction zeros.
+const utcTimestamp = z.iso.datetime({ offset: true })
+  .refine(value => value.endsWith('Z') || value.endsWith('+00:00'), 'Expected a UTC timestamp');
 
 const ExportReceiptSchema = z.object({
   jobId: JobIdSchema,
@@ -72,7 +74,9 @@ export function exportStatusMessage(status: ExportStatus): string {
 }
 
 export function recentAuthMessage(message: string): string {
-  return message.includes('recent-auth-required')
-    ? 'For your security, sign out and sign in again, then request the export.'
-    : message;
+  if (message.includes('recent-auth-required')) return 'For your security, sign out and sign in again, then request the export.';
+  if (message.includes('payload-too-large')) return 'This record is too large to export as one file. Contact support for help.';
+  if (message.includes('download-link-expired')) return 'That download has expired. Request a new export.';
+  if (message.includes('export-not-ready')) return 'That export is not available. Request a new export.';
+  return message;
 }

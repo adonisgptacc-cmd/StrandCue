@@ -124,6 +124,18 @@ const FrequencyEffectSchema = z
     unit: z.enum(['application', 'shampoo_session', 'wash_session', 'calendar_time']),
     min: z.number().int().nonnegative().optional(),
     max: z.number().int().nonnegative().optional(),
+    /**
+     * Explicit closed measurement window for this bound. Additive and ignored
+     * by effect application/engine decisions; it exists so a separate advisory
+     * comparison can match an observation's unit and [start, end] instants.
+     */
+    window: z.object({
+      start: z.iso.datetime({ offset: true }),
+      end: z.iso.datetime({ offset: true }),
+    }).strict().refine(
+      value => Date.parse(value.start) < Date.parse(value.end),
+      { message: 'Frequency window start must precede end' },
+    ).optional(),
   })
   .strict()
   .refine(effect => effect.min !== undefined || effect.max !== undefined, {
@@ -186,6 +198,23 @@ export const RecommendationRuleSchema = z
     effects: z.array(RecommendationEffectSchema).min(1),
     reason: nonEmptyString,
     evidenceIds: z.array(nonEmptyString),
+    /**
+     * Declared product dependencies for this rule. Each entry identifies a
+     * reviewed dependent product version and the companion capability it
+     * requires. Version-scoped only — no standalone capability identity, no
+     * ownerItemId (ownership is established at the trusted preparation step).
+     * Optional for backwards compatibility with version `1` bundles and rules
+     * that declare no dependencies.
+     */
+    dependencies: z
+      .array(
+        z.object({
+          dependentProductVersionId: nonEmptyString,
+          companionCapability: z.string().trim().min(1),
+        })
+        .strict(),
+      )
+      .optional(),
   })
   .strict();
 

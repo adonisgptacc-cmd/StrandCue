@@ -4,16 +4,19 @@ import { Text, View } from 'react-native';
 import type { ProtocolDecision, ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
 import {
   EXECUTION_BOUNDARY,
+  EXECUTION_CONTENT_WITHDRAWN,
+  EXECUTION_CONTENT_WITHDRAWN_BEFORE_START,
   EXECUTION_LOADING_LABEL,
   EXECUTION_LOAD_FAILED,
   EXECUTION_RELOAD_LABEL,
   EXECUTION_START_BODY,
-  EXECUTION_START_FAILED,
+  EXECUTION_START_UNCONFIRMED,
   EXECUTION_START_LABEL,
   EXECUTION_STARTING_LABEL,
 } from './guidance/guidance-copy';
 import { Button, styles } from './ui';
 import { useProtocolExecutionController } from './useProtocolExecutionController';
+import { useContentWithdrawn } from './guidance/use-content-withdrawn';
 import { ExecutionProgress } from './ProtocolExecutionProgress';
 import { ExecutionActions } from './ProtocolExecutionActions';
 import { ExecutionDeviationForm } from './ProtocolExecutionDeviationForm';
@@ -58,6 +61,20 @@ export interface ProtocolExecutionProps {
    * opening it, and it never appears for a running or paused routine.
    */
   readonly onOpenCueCheck?: (execution: TerminalExecutionContext) => void;
+  /**
+   * Reports the server-confirmed routine state, so the screen's headline can
+   * match it. `null` while no routine exists for this owner and run.
+   */
+  readonly onStatusChange?: (status: ProtocolExecutionRecord['status'] | null) => void;
+  /**
+   * The owner already pressed Start to open this surface: start once, as soon
+   * as the running-routine check finds nothing. Read on mount only.
+   */
+  readonly startOnOpen?: boolean;
+  /** Reports, once known, that this plan's content was withdrawn. */
+  readonly onContentWithdrawn?: (recommendationRunId: string) => void;
+  /** Names for the items the plan's steps use. */
+  readonly itemNames?: ReadonlyMap<string, string>;
 }
 
 /**
@@ -80,9 +97,28 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck }: ProtocolExecutionProps) {
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen, onContentWithdrawn }: ProtocolExecutionProps) {
   const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
   const { ui, armed, execution } = controller;
+  // Asked again after every saved action and every refusal, so a withdrawal
+  // that lands while the plan is open is explained at the next tap.
+  const withdrawn = useContentWithdrawn(ownerId, decision.requestId, `${ui.revision}:${ui.error}`);
+  // The plan preview above this surface has to stop showing the same steps.
+  useEffect(() => {
+    if (withdrawn) onContentWithdrawn?.(decision.requestId);
+  }, [withdrawn, decision.requestId, onContentWithdrawn]);
+  const withdrawnNotice = withdrawn
+    ? <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN}</Text>
+    : null;
+  // The press that opened this surface is honoured by the first answer of the
+  // running-routine check and no later one: a failed check, a routine already
+  // running or a refused start all wait for another press.
+  const startPending = useRef(startOnOpen === true);
+  useEffect(() => {
+    if (!startPending.current || ui.phase === 'loading' || !controller.ownerMatches || !controller.runAgrees) return;
+    startPending.current = false;
+    if (ui.phase === 'idle' && ui.error === null) void controller.handleStart();
+  });
   // Fix G terminal-abandon gate: notify the parent at most once per
   // abandoned execution, and only from authoritative server state. While a
   // transition is in flight (`saving` with a pending operation) `ui.execution`
@@ -120,6 +156,13 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
     ui.phase,
     ui.revision,
   ]);
+
+  const confirmedStatus = controller.ownerMatches && controller.runAgrees
+    ? ui.lastConfirmed?.status ?? null
+    : null;
+  useEffect(() => {
+    onStatusChange?.(confirmedStatus);
+  }, [onStatusChange, confirmedStatus]);
 
   // Paint-window guard: the reset to `idle` for a new owner lands in an
   // effect, i.e. AFTER the first commit with the new `ownerId`. Rendering
@@ -175,12 +218,21 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
     </View>;
   }
 
+  // An unconfirmed start keeps its retry: it replays if it already committed.
+  if (withdrawn && ui.phase === 'idle') {
+    return <View style={styles.card}>
+      <Text style={styles.heading}>Follow this plan</Text>
+      <Text accessibilityRole="alert" style={styles.error}>{EXECUTION_CONTENT_WITHDRAWN_BEFORE_START}</Text>
+      <Text style={styles.subtitle}>{EXECUTION_BOUNDARY}</Text>
+    </View>;
+  }
+
   if (ui.phase === 'idle' || (ui.phase === 'save_failed' && ui.execution === null && ui.startRequest !== null && ui.pending === null)) {
     return <View style={styles.card}>
       <Text style={styles.heading}>Follow this plan</Text>
       <Text style={styles.body}>{EXECUTION_START_BODY}</Text>
-      {ui.phase === 'save_failed' && (
-        <Text accessibilityRole="alert" style={styles.error}>{`${EXECUTION_START_FAILED} (${ui.error ?? 'save failed'})`}</Text>
+      {(ui.phase === 'save_failed' || ui.error !== null) && (
+        <Text accessibilityRole="alert" style={styles.error}>{ui.error ?? EXECUTION_START_UNCONFIRMED}</Text>
       )}
       <Button
         title={EXECUTION_START_LABEL}
@@ -203,14 +255,17 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
   }
 
   return <View style={styles.card}>
+    {!controller.terminal && withdrawnNotice}
     <ExecutionProgress
+      withdrawn={withdrawn}
+      itemNames={itemNames}
       execution={execution}
       busy={controller.busy}
       terminal={controller.terminal}
       actionsHidden={ui.phase === 'save_failed'}
       stepsHeadingRef={controller.stepsHeadingRef}
       onArmStep={controller.arm}
-      stepFormSlot={armed !== null && armed.flow !== 'abandon' && ui.phase !== 'save_failed' && (
+      stepFormSlot={armed !== null && armed.flow !== 'abandon' && armed.flow !== 'extra' && ui.phase !== 'save_failed' && (
         <ExecutionDeviationForm
           armed={armed}
           execution={execution}
@@ -252,6 +307,8 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
         controller.beginTransition({ kind: 'complete' });
       }}
       onArmAbandon={() => controller.arm({ flow: 'abandon' })}
+      onArmExtra={() => controller.arm({ flow: 'extra' })}
+      withdrawn={withdrawn}
       onRetry={() => void controller.handleRetry()}
     />
 
@@ -259,6 +316,29 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       <CueCheckEntryPoint
         execution={{ executionId: execution.executionId, status: execution.status }}
         onOpen={onOpenCueCheck}
+      />
+    )}
+
+    {armed !== null && armed.flow === 'extra' && !controller.terminal && ui.phase !== 'save_failed' && (
+      <ExecutionDeviationForm
+        armed={armed}
+        execution={execution}
+        reason={controller.reason}
+        detail={controller.detail}
+        formError={controller.formError}
+        busy={controller.busy}
+        onReason={controller.setReason}
+        onDetail={controller.setDetail}
+        onConfirm={controller.confirmArmed}
+        onCancel={controller.cancelArmed}
+        substitutionSlot={<ExecutionSubstitutionPicker
+          shelfItems={controller.shelfItems}
+          shelfError={controller.shelfError}
+          shelfItemId={controller.shelfItemId}
+          shelfDetail={controller.shelfDetail}
+          busy={controller.busy}
+          onSelect={controller.selectShelfItem}
+        />}
       />
     )}
 

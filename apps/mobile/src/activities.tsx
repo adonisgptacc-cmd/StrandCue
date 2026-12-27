@@ -125,7 +125,7 @@ function OwnerActivities({ owner }: { owner: string }) {
   return <View style={{ gap: 20 }}>
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {mode.kind === 'detail' ? <ActivityDetailView key={mode.detail.id} detail={mode.detail} onEdit={editorMode => startEditor(editorMode, mode.detail.id)} onBack={back} /> : <>
-      <Text style={styles.subtitle}>Factual wash, styling and other activities you have recorded. No recommendations are generated.</Text>
+      <Text style={styles.subtitle}>Every wash, styling session and other activity you have recorded.</Text>
       <Button title="Record an activity" disabled={loading} onPress={() => startEditor('add')} />
       {drafts.map((draft, index) => <View key={draft.command.activityId} style={styles.notice}>
         <Text style={styles.body}>Pending save {index + 1}: {activityEditorCopy(draft.mode).title}. Review or retry the same command.</Text>

@@ -2,6 +2,32 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const cleanReport = JSON.stringify({ auditReportVersion: 2, vulnerabilities: {} });
 
+// The gate reads the production exception registry from disk. These boundary
+// tests pin HOLD behaviour with a self-contained stale fixture instead of live
+// registry content, so retiring or renewing a real exception cannot flip them:
+// the fixture is permanently expired relative to the runtime clock
+// (EXCEPTION-DATE) and never observed in the mocked clean reports
+// (EXCEPTION-STALE).
+const dayMs = 24 * 60 * 60 * 1000;
+const isoDaysAgo = (days: number) => new Date(Date.now() - days * dayMs).toISOString().slice(0, 10);
+const STALE_ROOT_EXCEPTION = [{
+  advisoryId: 'GHSA-g3hv-75wg-m249',
+  packages: [
+    { path: ['@expo/fingerprint', 'minimatch'], surfaces: ['android', 'production', 'web'] },
+    { path: ['expo', '@expo/fingerprint', 'minimatch'], surfaces: ['android', 'production', 'web'] },
+    { path: ['minimatch'], surfaces: ['android', 'production', 'web'] },
+  ],
+  severity: 'moderate',
+  reachable: 'uncertain',
+  assessment: 'Fixture entry: expired relative to the runtime clock.',
+  mitigation: 'Fixture entry: the mocked audit reports are clean, so the advisory is unobserved.',
+  owner: 'Fixture owner',
+  approvedOn: isoDaysAgo(44),
+  reviewOn: isoDaysAgo(16),
+  expiresOn: isoDaysAgo(2),
+  upgradePath: 'Fixture entry: none.',
+}];
+
 type Scenario = {
   config?: unknown;
   metadata?: 'directory' | 'symlink' | 'missing' | 'denied';
@@ -45,6 +71,9 @@ async function runGate(scenario: Scenario = {}) {
       return fs.lstat(path);
     },
     readFile: async (path: URL, encoding: 'utf8') => {
+      if (path.pathname.endsWith('/docs/verification/dependency-advisory-exceptions.json')) {
+        return JSON.stringify(STALE_ROOT_EXCEPTION);
+      }
       if ('config' in scenario && path.pathname.endsWith('/apps/mobile/app.json')) {
         return JSON.stringify(scenario.config);
       }

@@ -9,11 +9,13 @@ import {
 import {
   createProtocolTransitionDispatcher,
   startErrorCopy,
-  TRANSITION_SAVE_FAILED_COPY,
-  TRANSITION_START_FAILED_COPY,
   TRANSITION_USER_COPY,
   transitionErrorCopy,
 } from '../../apps/mobile/src/guidance/protocol-transition-dispatch.ts';
+import {
+  EXECUTION_SAVE_UNCONFIRMED,
+  EXECUTION_START_UNCONFIRMED,
+} from '../../apps/mobile/src/guidance/guidance-copy.ts';
 
 vi.mock('../../apps/mobile/src/client', () => ({
   supabase: null,
@@ -36,6 +38,10 @@ const PROTOCOL_RPC_MIGRATIONS = [
   'supabase/migrations/20261014194531_protocol_transition_server_constructed.sql',
   'supabase/migrations/20261014203908_protocol_substitute_shelf_verified.sql',
   'supabase/migrations/20261014211011_protocol_execution_bounds_integrity.sql',
+  'supabase/migrations/20261029161302_revalidate_heat_binding_on_start.sql',
+  'supabase/migrations/20261222130000_execution_replay_before_skew_check.sql',
+  'supabase/migrations/20261223090000_protocol_extra_use.sql',
+  'supabase/migrations/20261223100000_guidance_content_withdrawal.sql',
 ];
 
 // Codes those migrations raise that are deliberately outside the client
@@ -238,6 +244,69 @@ describe('protocol transition dispatch', () => {
     expect(nowIso).toHaveBeenCalledTimes(1);
   });
 
+  // J01-12: these checks run before the server looks up the earlier operation,
+  // so a refused retry says nothing about whether the first attempt committed.
+  it.each([
+    'authentication-required',
+    'account-not-active',
+    'execution-not-found',
+    'run-not-owned',
+  ])('keeps the outcome unconfirmed when a retry after a lost response is refused with %s', async (code) => {
+    const { dispatcher, persist } = setup();
+    const begun = dispatcher.begin({
+      command: { kind: 'pause' },
+      execution: startedExecution(),
+      executionId: 'exec-1',
+      expectedRevision: 0,
+    });
+    if (begun.status !== 'ready') throw new Error('expected a ready transition');
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    // Stays unconfirmed however many refused retries follow.
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      persist.mockRejectedValueOnce(new Error(code));
+      const retried = await dispatcher.deliver(begun.request);
+      if (retried.status !== 'failed') throw new Error('expected failure');
+      expect(retried.copy).toMatch(/could not confirm/i);
+      expect(retried.copy).not.toMatch(/nothing was recorded/i);
+      expect(retried.copy).not.toContain(code);
+    }
+  });
+
+  it('keeps definite refusal copy on a first attempt, and on a retry the server could check', async () => {
+    const { dispatcher, persist } = setup();
+    const begun = dispatcher.begin({
+      command: { kind: 'pause' },
+      execution: startedExecution(),
+      executionId: 'exec-1',
+      expectedRevision: 0,
+    });
+    if (begun.status !== 'ready') throw new Error('expected a ready transition');
+    persist.mockRejectedValueOnce(new Error('account-not-active'));
+    const first = await dispatcher.deliver(begun.request);
+    expect(first).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    // `revision-conflict` is raised after the replay lookup: the earlier
+    // attempt did not commit, and later refusals are definite again.
+    persist.mockRejectedValueOnce(new Error('revision-conflict'));
+    const checked = await dispatcher.deliver(begun.request);
+    expect(checked).toMatchObject({ copy: TRANSITION_USER_COPY['revision-conflict'] });
+    // The skew check also runs after the replay lookup (20261222130000).
+    persist.mockRejectedValueOnce(new Error('connection reset'));
+    await dispatcher.deliver(begun.request);
+    persist.mockRejectedValueOnce(new Error('timestamp-out-of-range'));
+    const aged = await dispatcher.deliver(begun.request);
+    expect(aged).toMatchObject({ copy: TRANSITION_USER_COPY['timestamp-out-of-range'] });
+    // A request that waited too long is as likely a cause as a wrong clock, so the copy names both.
+    expect(TRANSITION_USER_COPY['timestamp-out-of-range']).toBe(
+      'This was not saved. It is too old to send now, or the device time is wrong. Try the action again, and check your clock if it still fails.',
+    );
+    persist.mockRejectedValueOnce(new Error('account-not-active'));
+    const after = await dispatcher.deliver(begun.request);
+    expect(after).toMatchObject({ copy: TRANSITION_USER_COPY['account-not-active'] });
+  });
+
   it('maps every stable code to user copy that never leaks the raw code', () => {
     const codes = Object.keys(TRANSITION_USER_COPY);
     expect(codes).toContain('text-too-large');
@@ -280,14 +349,18 @@ describe('protocol transition dispatch', () => {
       expect(transitionErrorCopy(new Error(code))).toEqual({
         code,
         copy: TRANSITION_USER_COPY[code],
+        unconfirmed: false,
       });
     }
   });
 
   it('falls back to honest generic copy for unmapped failures', () => {
     const { copy } = transitionErrorCopy(new Error('connection reset'));
-    expect(copy).toBe(TRANSITION_SAVE_FAILED_COPY);
-    expect(transitionErrorCopy('boom').copy).toBe(TRANSITION_SAVE_FAILED_COPY);
+    expect(copy).toBe(EXECUTION_SAVE_UNCONFIRMED);
+    expect(transitionErrorCopy('boom').copy).toBe(EXECUTION_SAVE_UNCONFIRMED);
+    // An unmapped failure may be a lost response after a commit: claim neither outcome.
+    expect(copy).toMatch(/could not confirm/i);
+    expect(copy).not.toMatch(/nothing was recorded/i);
   });
 
   it('maps start failures through the shared stable-code table with a start-appropriate fallback', () => {
@@ -297,7 +370,9 @@ describe('protocol transition dispatch', () => {
     });
     const { code, copy } = startErrorCopy(new Error('connection reset'));
     expect(code).toBe('unmapped');
-    expect(copy).toBe(TRANSITION_START_FAILED_COPY);
+    expect(copy).toBe(EXECUTION_START_UNCONFIRMED);
+    expect(copy).toMatch(/could not confirm/i);
+    expect(copy).not.toMatch(/nothing was recorded/i);
     expect(copy.toLowerCase()).not.toContain('connection reset');
   });
 
@@ -342,5 +417,17 @@ describe('protocol transition dispatch', () => {
       expectedRevision: 3,
     });
     expect(begun).toMatchObject({ status: 'invalid', code: 'execution-terminal' });
+  });
+});
+
+describe('a run that was already executed', () => {
+  it('is reported as a definite refusal, including on a retry', () => {
+    for (const earlierUnconfirmed of [false, true]) {
+      expect(startErrorCopy(new Error('run-already-executed'), earlierUnconfirmed)).toEqual({
+        code: 'run-already-executed',
+        copy: TRANSITION_USER_COPY['run-already-executed'],
+        unconfirmed: false,
+      });
+    }
   });
 });

@@ -191,7 +191,8 @@ export function inspectInternalArtifact(apkPath: string, env: Readonly<Record<st
   const manifestTree = runCommand(aapt, ['dump', 'xmltree', apk, 'AndroidManifest.xml']);
   const signer = runCommand(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', '--verbose', '--print-certs', apk]);
   const archiveListing = runCommand(jar, ['tf', apk]);
-  const nativeManifestSha256 = inspectAndroidNativeManifest(apk, archiveListing, env, runCommand);
+  const nativeManifestSha256 = inspectAndroidNativeManifest(apk, archiveListing, env, runCommand,
+    ['arm64-v8a', 'x86_64'], 44, undefined);
   const receiptPath = env.STRANDCUE_ANDROID_SOURCE_RECEIPT || `${apk}.source-receipt.json`;
   const receiptText = readFileSync(receiptPath, 'utf8');
   const apkSha256 = createHash('sha256').update(readFileSync(apk)).digest('hex');

@@ -55,7 +55,7 @@ export const CUE_CHECK_ERROR_COPY: Readonly<Record<CueCheckErrorCode, string>> =
   'run-not-consistent': 'This routine record cannot be used for a check-in.',
   'duplicate-active': 'You already recorded this check-in. Open it to review or correct it.',
   'record-not-found': 'We could not find that check-in.',
-  'revision-conflict': 'This check-in changed on another session. Reload it before trying again.',
+  'revision-conflict': 'This check-in has changed since you opened it, possibly by an earlier save. Reload it before trying again.',
   'record-voided': 'This check-in was removed from your active history.',
   'no-op-correction': 'Nothing changed yet. Change an answer before saving a correction.',
   'timing-mismatch': 'This correction could not be saved. Reload this check-in and try again.',
@@ -90,6 +90,9 @@ const VOID_COPY: Readonly<Partial<Record<CueCheckErrorCode, string>>> = {
   'malformed-response': 'We could not confirm this check-in was removed. Go back to your check-ins and reload to see where it stands.',
 };
 const WRITE_COPY: Readonly<Partial<Record<CueCheckErrorCode, string>>> = {
+  // A dropped connection or an unreadable failure can follow a commit, so neither says the answers were not sent.
+  offline: 'You appear to be offline. We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
+  unknown: 'We could not confirm this check-in was saved. Your answers are still here, and trying again will not save it twice.',
   'malformed-response': 'We could not confirm this was saved. Go back to your check-ins and reload to see if it is there.',
 };
 

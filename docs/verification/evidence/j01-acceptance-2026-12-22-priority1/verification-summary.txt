@@ -1,0 +1,36 @@
+Verification of e444aad51a6a79beff8b0fac88cf0443ab1d835d
+Node v24.22.3, npm 11.19.1, disposable local Supabase stack, reset between database stages.
+
+Eight-stage verification (exit / seconds)
+  check:runtime                  0 / 1
+  typecheck                      0 / 36
+  lint                           0 / 74
+  test:coverage --maxWorkers=1   0 / 703   (see note)
+  audit:control-plane            0 / 1
+  export:web                     0 / 54
+  check:expo                     0 / 3
+  audit:dependencies             0 / 24    (0 critical, 0 high, 0 moderate)
+
+Coverage run: 308 files passed, 3 skipped; 5852 tests passed, 32 skipped.
+  statements 91.26% (16119/17662), branches 85.15% (12255/14391),
+  functions 92.06% (3630/3943), lines 94.09% (13764/14628)
+
+PostgreSQL concurrency (tests/database/*.pg.test.ts, superuser DSN): 8 files, 74 tests passed.
+Live API concurrency (real-postgres-concurrency.test.ts): 8 passed.
+Authenticated Basic Wash wire (basic-wash-journey-wire.test.ts, synthetic Edge overlay): 9 passed.
+
+Note: the first attempt ran test:coverage (exit 1) and pg concurrency (exit 1)
+with a non-superuser DSN: 8 failures, all "permission denied to set role
+strandcue_mutator", and 5 skipped. Both stages were rerun unchanged with the
+local supabase_admin DSN on a reset database and passed.
+
+Independent reviews (static, separate agent, read-only)
+  1. eb74f8e..b01cb8e predecessor: 1 important (reconnect screen after recovery),
+     1 minor (revoked session wording), both fixed in b01cb8e; 1 minor open.
+  2. eb74f8e..b9040ff: 2 important (wait duration removed by f57611a; app stuck
+     after sign-out during password recovery) and 1 minor (dead Try again),
+     fixed in e444aad; 1 minor inferred open (cross-account flash after recovery
+     now reduced by hiding the old record while checking).
+  3. e444aad: nothing material. Low, open: a fresh recovery link can be ignored
+     once on a cold start with a stale flag; a revoked but unexpired session can
+     hold the reset screen until a token refresh fails; no notice on the startup path.

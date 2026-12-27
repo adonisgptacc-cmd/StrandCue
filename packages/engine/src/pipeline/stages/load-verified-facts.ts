@@ -1,6 +1,6 @@
-import { addBlocker, defineStage, ruleApplicability, ruleProvenance } from '../stage-runner.js';
-import type { CandidateRecord } from '../state.js';
-import { compareStrings, mergeProvenance } from '../state.js';
+import { addBlocker, defineStage, ruleApplicability, ruleProvenance } from '../stage-runner.ts';
+import type { CandidateRecord } from '../state.ts';
+import { compareStrings, mergeProvenance } from '../state.ts';
 
 const mergeReviewedMeasure = (
   existing: number | null | undefined,

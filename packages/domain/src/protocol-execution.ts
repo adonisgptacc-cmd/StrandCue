@@ -256,6 +256,26 @@ export const ExecutionStepSchema = z
 
 export type ExecutionStep = z.output<typeof ExecutionStepSchema>;
 
+/** Most extra uses one routine records; the server enforces the same bound. */
+export const MAX_EXTRA_USES = 20;
+
+/**
+ * A product used in addition to the plan. The optimistic preview carries only
+ * the shelf item and reason; the server adds what it read from the owner's row.
+ */
+export const ExtraUseSchema = z
+  .object({
+    shelfItemId: uuidString,
+    productId: nonEmptyString.nullable().optional(),
+    productVersionId: nonEmptyString.nullable().optional(),
+    itemName: nonEmptyString.nullable().optional(),
+    reason: nonEmptyString,
+    recordedAt: IsoOffsetTimestampSchema,
+  })
+  .strict();
+
+export type ExtraUse = z.output<typeof ExtraUseSchema>;
+
 export const ProtocolExecutionSchema = frozen(
   z
     .object({
@@ -265,6 +285,7 @@ export const ProtocolExecutionSchema = frozen(
       updatedAt: IsoOffsetTimestampSchema,
       status: ExecutionStatusSchema,
       steps: z.array(ExecutionStepSchema).min(1),
+      extras: z.array(ExtraUseSchema).max(MAX_EXTRA_USES).optional(),
       finishedAt: IsoOffsetTimestampSchema.nullable(),
       closeReason: nonEmptyString.nullable(),
     })
@@ -331,6 +352,14 @@ const ModifyStepCommandSchema = z
   })
   .strict();
 
+const AddExtraCommandSchema = z
+  .object({
+    kind: z.literal('add-extra'),
+    item: ShelfItemReferenceSchema,
+    reason: nonEmptyString,
+  })
+  .strict();
+
 const PauseCommandSchema = z
   .object({
     kind: z.literal('pause'),
@@ -365,6 +394,7 @@ export const ExecutionCommandSchema = z.discriminatedUnion('kind', [
   SkipStepCommandSchema,
   SubstituteStepCommandSchema,
   ModifyStepCommandSchema,
+  AddExtraCommandSchema,
   PauseCommandSchema,
   ResumeCommandSchema,
   AbandonCommandSchema,
@@ -384,7 +414,8 @@ export type ProtocolExecutionErrorCode =
   | 'invalid-status-transition'
   | 'pending-steps-remain'
   | 'missing-timestamp'
-  | 'wait-timer-active';
+  | 'wait-timer-active'
+  | 'too-many-extras';
 
 export class ProtocolExecutionError extends Error {
   readonly code: ProtocolExecutionErrorCode;
@@ -628,6 +659,7 @@ function advanceExpiredWaits(execution: ProtocolExecution, at: string): Protocol
  * Allowed transitions:
  * - `complete-step` / `skip-step` / `substitute-step` / `modify-step`:
  *   `in_progress` only, and only on a `pending` or `waiting` step.
+ * - `add-extra`: `in_progress` only; records a use beside the plan's steps.
  * - `pause`: `in_progress` → `paused`.
  * - `resume`: `paused` → `in_progress`.
  * - `abandon`: `in_progress` | `paused` → `abandoned` (history preserved).
@@ -692,6 +724,18 @@ export function applyExecutionCommand(
         { kind: 'modify', reason: parsed.reason, detail: parsed.detail },
         at,
       );
+    case 'add-extra': {
+      requireActiveForStep(next);
+      const extras = next.extras ?? [];
+      if (extras.length >= MAX_EXTRA_USES) {
+        throw new ProtocolExecutionError('too-many-extras', `A routine records at most ${MAX_EXTRA_USES} extra uses`);
+      }
+      return ProtocolExecutionSchema.parse({
+        ...next,
+        extras: [...extras, { shelfItemId: parsed.item.shelfItemId, reason: parsed.reason, recordedAt: at }],
+        updatedAt: at,
+      });
+    }
     case 'pause': {
       if (next.status !== 'in_progress') {
         throw new ProtocolExecutionError(

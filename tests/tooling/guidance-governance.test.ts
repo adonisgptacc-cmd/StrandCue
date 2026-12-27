@@ -174,11 +174,13 @@ describe('traceability honesty for today guidance', () => {
     }
   });
 
-  it('traces bitemporal activity guidance without claiming hosted deployment', () => {
+  it('traces bitemporal activity guidance with dated hosted facts, not requirement acceptance', () => {
     const traceability = read(TRACEABILITY);
     expect(traceability).toMatch(/effective cutoff/i);
     expect(traceability).toMatch(/recorded cutoff/i);
     expect(traceability).toMatch(/stored normalized input/i);
-    expect(traceability).toMatch(/not applied to hosted Supabase/i);
+    expect(traceability).not.toMatch(/not applied to hosted Supabase/i);
+    expect(traceability).toMatch(/applied hosted on 25 November 2026/i);
+    expect(traceability).toMatch(/environment fact only, not per-ID acceptance/i);
   });
 });

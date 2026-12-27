@@ -109,6 +109,23 @@ function activityAppEvent(
   });
 }
 
+function activityWashEvent(eventId: string, date: CareEvent['date']): CareEvent {
+  return CareEventSchema.parse({
+    eventId,
+    date,
+    kind: 'wash',
+    provenance: 'activity-recorded' as const,
+    lifecycle: 'active' as const,
+    source: source('activity-wash', null, null, null, 1),
+    wash: {
+      shampooUsed: 'unknown',
+      lathers: { state: 'unknown' },
+      product: { identity: 'unknown' },
+      zones: [],
+    },
+  });
+}
+
 function missingCode(result: ProgrammeEvaluation): string[] {
   return result.missing.map(fact => fact.code);
 }
@@ -782,6 +799,35 @@ describe('evaluateProgramme: due status', () => {
     const result = evaluateProgramme(validEnrolment(), events, validRule(), AS_OF);
     expect(result.dueStatus).toBe('needs_input');
     expect(missingCode(result)).toContain('wash-date-unknown');
+  });
+
+  it('a day-precision wash on the exact application day does not yield a definitive due status', () => {
+    const events = [
+      appEvent('app-1', exact('2026-10-13T12:00:00+02:00')),
+      activityWashEvent('w-same-day', day('2026-10-13')),
+    ];
+    const result = evaluateProgramme(validEnrolment(), events, validRule(), AS_OF);
+
+    expect(result.dueStatus).toBe('needs_input');
+    expect(result.count).toBeUndefined();
+    expect(missingCode(result)).toContain('date-precision-too-coarse');
+  });
+
+  it('a day-precision wash on the domain-calendar application day is honest at the UTC boundary', () => {
+    const events = [
+      appEvent('app-1', exact('2026-10-13T22:00:00+00:00')),
+      activityWashEvent('w-domain-day', day('2026-10-14')),
+    ];
+    const result = evaluateProgramme(
+      validEnrolment({ startDate: exact('2026-10-13T22:00:00+00:00') }),
+      events,
+      validRule(),
+      '2026-10-15T20:00:00+02:00',
+    );
+
+    expect(result.dueStatus).toBe('needs_input');
+    expect(result.count).toBeUndefined();
+    expect(missingCode(result)).toContain('date-precision-too-coarse');
   });
 
   it('49. corrected/backdated active events recompute the non-completed result', () => {

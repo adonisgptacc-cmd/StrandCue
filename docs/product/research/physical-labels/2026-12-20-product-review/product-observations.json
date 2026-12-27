@@ -1,0 +1,82 @@
+[
+  {
+    "product": "Garnier Banana shampoo",
+    "size": "350 ml",
+    "gtin": "3600542342933",
+    "formula": "C240533/1",
+    "finding": "Physical formula differs from earlier web candidate C244837/1. Keep separate pending ingredient and identity comparison.",
+    "directions": "Squeeze, lather, rinse thoroughly.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Garnier Banana conditioner",
+    "size": "350 ml",
+    "gtin": "3600542342896",
+    "formula": "C239429/2",
+    "finding": "Photo formula appears to match the web candidate. Earlier October Z79329/2 remains separate. Physical label itself contains the anomalous lather instruction.",
+    "directions": "Squeeze, lather, rinse thoroughly.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Garnier Banana multi-use mask",
+    "size": "400 ml",
+    "gtin": "3600542231572",
+    "formula": "Z70034167/4",
+    "directions": "Conditioner: apply on wet hair and rinse off. Mask: apply on wet hair, leave 3 min and rinse out thoroughly. Leave in: on wet or dry hair, apply a little amount on lengths and tips.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Elvive Bond Repair leave-in serum",
+    "size": "150 ml",
+    "gtin": "3600524075583",
+    "formula": "Z70019647/1 (provisional visual reading)",
+    "directions": "Rub two drops between palms. Apply evenly through lengths and ends of wet or dry hair.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Elvive Bond Repair Plus conditioner",
+    "size": "150 ml",
+    "gtin": "3600524074807",
+    "formula": "Pending close reading",
+    "directions": "After the Keratin Tightening pre-shampoo and shampoo, apply from lengths to tips. Leave on for three minutes, then rinse.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Elvive Bond Repair Plus shampoo",
+    "size": "200 ml",
+    "gtin": "3600524074661",
+    "formula": "Pending close reading",
+    "directions": "Apply and massage on hair, then rinse. Label suggests Keratin Tightening pre-shampoo before and conditioner after.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  },
+  {
+    "product": "Elvive Keratin Tightening pre-shampoo",
+    "size": null,
+    "gtin": null,
+    "formula": null,
+    "directions": null,
+    "finding": "Shelf front visible only. Dedicated full label evidence remains missing.",
+    "verificationStatus": "pending_verification",
+    "possession": "unknown",
+    "capabilityApproval": "pending",
+    "source": "manifest.json and original JPEGs; visual transcriptions require independent human confirmation"
+  }
+]

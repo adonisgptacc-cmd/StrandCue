@@ -232,7 +232,21 @@ export interface CueCheckApi {
   readonly voidCueCheck: (command: unknown) => Promise<CueCheckReceipt>;
   readonly listCueChecks: (query: unknown) => Promise<CueCheckPage>;
   readonly getCueCheck: (recordId: unknown) => Promise<CueCheckDetail>;
+  /** What differed from the plan; absent where no routine read is available. */
+  readonly getExecutionChanges?: (executionId: string) => Promise<ExecutionChange[]>;
 }
+
+/** One way a routine differed from its plan, as the server recorded it. */
+const ExecutionChangeSchema = z
+  .object({
+    kind: z.enum(['skip', 'substitute', 'modify', 'extra']),
+    position: z.number().int().positive().nullable(),
+    reason: z.string(),
+    detail: z.string().nullable(),
+  })
+  .strict();
+
+export type ExecutionChange = z.output<typeof ExecutionChangeSchema>;
 
 function parseRequest<T extends z.ZodType>(
   schema: T,
@@ -311,6 +325,11 @@ export async function voidCueCheck(command: unknown): Promise<CueCheckReceipt> {
     },
     data => CueCheckReceiptSchema.parse(data),
   );
+}
+
+export async function getExecutionChanges(executionId: string): Promise<ExecutionChange[]> {
+  return callRpc('get_execution_changes', { p_execution_id: executionId }, data =>
+    z.array(ExecutionChangeSchema).parse(data));
 }
 
 export async function listCueChecks(query: unknown): Promise<CueCheckPage> {

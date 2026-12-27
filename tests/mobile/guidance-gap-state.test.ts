@@ -118,10 +118,10 @@ describe('guidance gap routing', () => {
   it('routes a chemical-service gap to Services without an arrow', () => {
     const items = resolverItems(input({ gaps: [SERVICE_GAP] }));
     expect(items[0].route).toBe('my_hair_services');
-    expect(items[0].primaryAction?.label).toBe('Review your chemical services');
+    expect(items[0].primaryAction?.label).toBe('Review your colour & treatments');
     // The spoken label names the destination in words. An arrow is read out
     // as punctuation and says nothing the label does not already say.
-    expect(items[0].primaryAction?.accessibilityLabel).toBe('Review your chemical services in My Hair');
+    expect(items[0].primaryAction?.accessibilityLabel).toBe('Review your colour & treatments in My Hair');
     expect(items[0].primaryAction?.accessibilityLabel).not.toContain('→');
     expect(items[0].title).not.toContain('→');
   });
@@ -175,7 +175,7 @@ describe('failed reads', () => {
     expect(items.map(item => item.title)).toEqual([
       'We could not read your recorded activity. Nothing was changed, and nothing was guessed.',
       'We could not read My Shelf. Nothing was changed, and nothing was guessed.',
-      'We could not read your chemical services. Nothing was changed, and nothing was guessed.',
+      'We could not read your colour & treatments. Nothing was changed, and nothing was guessed.',
       'We could not read My Tools. Nothing was changed, and nothing was guessed.',
     ]);
   });

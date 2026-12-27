@@ -149,7 +149,7 @@ export const MISSING_FACT_GUIDANCE: Readonly<Record<ProgrammeMissingFactCode, Pr
   },
   'date-precision-too-coarse': {
     destination: 'journey_activities', action: JOURNEY_ACTIVITIES,
-    explanation: 'A recorded wash is only known to a month or a year, so it cannot be placed reliably.',
+    explanation: 'A recorded wash is only known to a calendar day, month or year, so it cannot be placed reliably relative to the treatment.',
   },
   'event-after-asof': {
     destination: 'journey_activities', action: JOURNEY_ACTIVITIES,

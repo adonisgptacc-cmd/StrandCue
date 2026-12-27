@@ -1,0 +1,29 @@
+Verification of the 23 December change set on base 5b4b3e23cfe452f76465878a2f878850fa4b59d0
+Node v24.22.3, npm 11.19.1, disposable local Supabase stack (90 migrations).
+
+Eight-stage verification (exit / seconds)
+  check:runtime                  0 / 2
+  typecheck                      0 / 35
+  lint                           0 / 68
+  test:coverage --maxWorkers=1   0 / 638
+  audit:control-plane            0 / 1
+  export:web                     0 / 48
+  check:expo                     0 / 2
+  audit:dependencies             0 / 26    (0 critical, 0 high, 0 moderate at the root)
+
+Coverage run (with the PostgreSQL superuser DSN): 310 files passed, 3 skipped; 5883 tests passed, 32 skipped.
+  statements 91.23% (16226/17785), branches 85.15% (12374/14532),
+  functions 91.99% (3656/3974), lines 94.05% (13859/14735)
+
+PostgreSQL concurrency (tests/database/*.pg.test.ts, reset database): 8 files, 74 tests passed.
+Live API concurrency (real-postgres-concurrency.test.ts, reset database): 8 passed.
+Authenticated Basic Wash wire (basic-wash-journey-wire.test.ts, synthetic Edge overlay, reset database): 9 passed.
+
+The first coverage run of this session exited 1: run without the DSN, and function coverage of
+ProtocolExecution.tsx was 78.57% against a per-file floor of 80%. A screen test for recording an
+extra use was added; typecheck, lint and coverage were then rerun. The other five stages were not
+rerun after that test-only change (audit:control-plane and check:runtime were, after the documents).
+
+Independent reviews (static, separate agent, read-only)
+  1. First change set: nine findings; verdict "do not commit yet". Addressed except two recorded limits.
+  2. Recovery and layout changes: fit to commit provided the gates pass; one minor finding, fixed.

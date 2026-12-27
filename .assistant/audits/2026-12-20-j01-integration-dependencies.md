@@ -1,0 +1,7 @@
+# J-01 integration baseline dependency remediation
+
+Risk T2: local dependency manifest/lockfile changes plus governance evidence files (`.assistant/tooling/external-claims.json`, `docs/verification/*-runner-advisory-review.json`). Authorization: the user's current request to complete the J-01 integration baseline and clear the dependency-policy holds on `codex/j01-coverage-gaps`.
+
+Scope: scoped overrides and lockfile updates in the root, `tools/eas-runner` and `tools/mutation-runner` trees; regenerated runner advisory reviews; refreshed Expo claim evidence and completion of the `supabase-functions` claim review with its receipts. The dependency-policy source files and the exception registry are unchanged; no exception was added and no enforcement was weakened. No runtime, schema, migration, hosted or publication change; no npm lifecycle-script approvals; no push, merge, deployment, EAS dispatch or hosted operation.
+
+Evidence, per-tree verdicts, independent-review dispositions, limits and file-scoped recovery: [integration receipt](../../docs/verification/2026-12-20-j01-integration-baseline.md). Recovery for the dependency changes: `git checkout 65da7b9 -- package.json package-lock.json tools/eas-runner tools/mutation-runner docs/verification/eas-runner-advisory-review.json docs/verification/mutation-runner-advisory-review.json` plus reverting the `expo-compatible-sdk` evidence object in `.assistant/tooling/external-claims.json`; the J-01 test patch and Supabase claim review are separate and unaffected.
