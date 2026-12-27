@@ -1085,6 +1085,16 @@ describe('task 3.1: one deterministic prepared guidance input', () => {
     } satisfies PrepareGuidanceInput);
   }
 
+  it('asks an owner with no saved Passport for setup instead of reporting a failed read', () => {
+    const result = prepareInput(snapshot({
+      passportFacts: {},
+      completeness: { passport: 'missing', services: 'complete', activities: 'complete', products: 'complete', tools: 'complete' },
+    }));
+    expect(result.status).toBe('needs_setup');
+    if (result.status !== 'needs_setup') return;
+    expect(result.missing.map(gap => gap.subject)).toContain('naturalPattern');
+  });
+
   function readyPrepared(result: GuidancePreparation): PreparedGuidanceInput {
     if (result.status !== 'ready') throw new Error(`expected ready, got ${result.status}`);
     return result.prepared;

@@ -113,3 +113,15 @@ inventory exact catalogue version IDs, gather manufacturer and independent
 safety evidence, record reviewer/date/provenance, define the capability
 vocabulary, and pass the content review gate before the first `basic_wash` rule
 can be published. The production bundle remains draft and empty until then.
+
+## 26 December 2026: first published bundle (local, not deployed)
+
+- `today-core-guidance` version 2 is `published` on branch `stage1/basic-wash-publish`: two exact versions
+  and the cleanse-then-condition rule. Nothing is pushed or deployed.
+- Lynnette Adonis (author) and Marion Adonis (independent reviewer) signed the content lines in
+  [the review pack](../product/research/review-packs/2026-12-26-basic-wash/review-pack.md). Marion Adonis, who wrote
+  none of the entries, then checked the assembled package and answered Yes to publishing it to testers
+  ([signed sheet](../product/research/review-packs/2026-12-26-basic-wash/publication-review/returned/README.md)).
+- An owner with no saved Passport gets `needs_setup` asking for hair pattern (fixed the same day; it was a 503).
+- Checked in the web app against a disposable local Supabase stack: the plan, and the setup request.
+- Not checked: device, hosted database, hosted Edge Function deployment, starting and completing the plan.

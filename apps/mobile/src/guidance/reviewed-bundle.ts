@@ -4,30 +4,21 @@ import type { ReviewedGuidanceBundle } from '../../../../packages/domain/src/ind
 /**
  * The production reviewed-content registry.
  *
- * A version `2` draft bundle: the reviewed-content contract version, not yet
- * published. It carries no capability mappings: two are approved in the review
- * matrix, but adding them here is part of publishing, which has its own
- * approval. Its single rule is still non-executable. `withdrawn` is the rule DSL's only
- * non-executable state, so the draft route uses it; the rule has never been
- * published and cannot execute while the bundle is a
- * draft. The named author and reviewer below are honest draft markers, not
- * people who reviewed content: no independent review has happened.
+ * Version `2`, the reviewed-content contract. It publishes one wash pair and
+ * one rule, from the records Lynnette Adonis (author) and Marion Adonis
+ * (independent reviewer) signed on 26 December 2026:
+ * `docs/product/research/review-packs/2026-12-26-basic-wash/`.
  *
- * To publish real guidance content later, follow
- * `docs/runbooks/guidance-content-publication.md`: research the exact
- * version, record evidence with reviewer and date, add the mapping and the
- * rule with an executable status, then have a second reviewer approve the
- * change before release. Version `1` stays parseable for replay but is never
- * edited in place.
+ * Published content is immutable. Withdraw or supersede it under
+ * `docs/runbooks/guidance-content-publication.md`; never edit it in place.
  */
 export const CURRENT_REVIEWED_BUNDLE: ReviewedGuidanceBundle = ReviewedGuidanceBundleSchema.parse({
   bundleId: 'today-core-guidance',
   version: '2',
-  status: 'draft',
-  reviewedAt: '2026-10-11T00:00:00.000Z',
-  // Draft markers only. No independent review of bundle content has happened.
-  reviewedBy: 'unassigned-draft-reviewer',
-  authoredBy: 'unassigned-draft-author',
+  status: 'published',
+  reviewedAt: '2026-12-26T10:13:00.000Z',
+  reviewedBy: 'Marion Adonis',
+  authoredBy: 'Lynnette Adonis',
   evidenceRegistryId: 'basic-wash-evidence',
   evidenceRegistryVersion: '2',
   goals: [
@@ -37,14 +28,35 @@ export const CURRENT_REVIEWED_BUNDLE: ReviewedGuidanceBundle = ReviewedGuidanceB
       requiredProfileFacts: ['pattern'],
     },
   ],
-  capabilities: [],
+  capabilities: [
+    {
+      kind: 'product',
+      versionId: '40a9cc3e-0d0d-4a53-9a53-0c2f0c240533',
+      displayName: 'Garnier Ultimate Blends Banana Hair Food Shampoo',
+      verifiedCapabilities: ['cleanse'],
+      evidenceIds: ['bw-label-shampoo-c240533'],
+      status: 'published',
+      reviewedAt: '2026-12-26T10:12:00.000Z',
+      reviewedBy: 'Marion Adonis',
+      authoredBy: 'Lynnette Adonis',
+    },
+    {
+      kind: 'product',
+      versionId: '6ae2cd7a-2d89-5d16-a07d-36ca44139c59',
+      displayName: 'Garnier Ultimate Blends Banana Hair Food Conditioner',
+      verifiedCapabilities: ['condition'],
+      evidenceIds: ['bw-label-conditioner-c239429'],
+      status: 'published',
+      reviewedAt: '2026-12-26T10:12:00.000Z',
+      reviewedBy: 'Marion Adonis',
+      authoredBy: 'Lynnette Adonis',
+    },
+  ],
   rules: [
     {
       ruleId: 'basic-wash-cleanse-condition',
       versionId: '1',
-      // Non-executable placeholder for the basic wash route. Uses only the
-      // reviewed capability vocabulary: cleanse, then condition, no tool.
-      status: 'withdrawn',
+      status: 'published',
       strength: 'hard',
       condition: { kind: 'fact_equals', fact: 'goal', value: 'basic_wash' },
       effects: [

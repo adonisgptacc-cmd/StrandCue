@@ -140,7 +140,7 @@ describe('release stage contract', () => {
     const descriptor = describeReleaseStage('technical_alpha');
     expect(descriptor.label).toBe('TECHNICAL ALPHA');
     expect(descriptor.description).toBe(
-      'Records and privacy controls are being tested. Personalized guidance is not available yet.',
+      'Records and privacy controls are being tested. Guidance covers only a few reviewed products.',
     );
   });
 
@@ -154,7 +154,7 @@ describe('release stage contract', () => {
     );
     expect(String(banner.props.accessibilityLabel)).toContain('Technical Alpha');
     expect(String(banner.props.accessibilityLabel)).toContain(
-      'Personalized guidance is not available yet',
+      'Guidance covers only a few reviewed products',
     );
     const text = renderedText(renderer);
     expect(text).toContain('TECHNICAL ALPHA');

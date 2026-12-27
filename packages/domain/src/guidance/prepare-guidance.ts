@@ -104,6 +104,9 @@ function incompleteSources(snapshot: GuidanceSnapshot): GuidanceIncompleteSource
   const found: GuidanceIncompleteSource[] = [];
   for (const source of sources.sort()) {
     const state = snapshot.completeness[source];
+    // No Passport saved yet is a successful read with nothing in it: the goal's
+    // profile gaps ask for it.
+    if (source === 'passport' && state === 'missing') continue;
     if (state !== 'complete') found.push({ source, state });
   }
   return found;

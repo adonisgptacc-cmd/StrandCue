@@ -687,34 +687,28 @@ describe('publication gate referential integrity', () => {
 });
 
 describe('production reviewed registry', () => {
-  it('is a parseable draft version 2 bundle with no executable content', () => {
-    expect(CURRENT_REVIEWED_BUNDLE.status).toBe('draft');
+  const SIGNED_NOW = '2026-12-27T00:00:00.000Z';
+
+  it('is published by two different named people against the checked-in registry', () => {
+    expect(CURRENT_REVIEWED_BUNDLE.status).toBe('published');
     expect(CURRENT_REVIEWED_BUNDLE.version).toBe('2');
-    expect(CURRENT_REVIEWED_BUNDLE.capabilities).toEqual([]);
-    // The draft rule below is the non-executable placeholder for the basic
-    // wash route: no entry in this bundle may carry a published status until
-    // an independent review approves real mappings under the runbook.
-    expect(CURRENT_REVIEWED_BUNDLE.rules).toHaveLength(1);
-    for (const rule of CURRENT_REVIEWED_BUNDLE.rules) {
-      expect(rule.status).not.toBe('published');
-    }
-    expect(CURRENT_REVIEWED_BUNDLE.authoredBy).toBeDefined();
-    expect(CURRENT_REVIEWED_BUNDLE.reviewedBy).not.toBe(CURRENT_REVIEWED_BUNDLE.authoredBy);
+    expect(CURRENT_REVIEWED_BUNDLE.authoredBy).toBe('Lynnette Adonis');
+    expect(CURRENT_REVIEWED_BUNDLE.reviewedBy).toBe('Marion Adonis');
     expect(CURRENT_REVIEWED_BUNDLE.evidenceRegistryId).toBe(CHECKED_IN_EVIDENCE_REGISTRY.registryId);
     expect(CURRENT_REVIEWED_BUNDLE.evidenceRegistryVersion).toBe(
       CHECKED_IN_EVIDENCE_REGISTRY.version,
     );
   });
 
-  it('cannot be executed by the publication gate', () => {
+  it('passes the publication gate', () => {
     expect(() =>
       validatePublishedBundle(
         CURRENT_REVIEWED_BUNDLE,
         CHECKED_IN_EVIDENCE_REGISTRY,
         CHECKED_IN_CAPABILITY_REVIEW,
-        NOW,
+        SIGNED_NOW,
       ),
-    ).toThrow(/published/i);
+    ).not.toThrow();
   });
 
   it('refuses any content that cites evidence the checked-in registry does not hold', () => {
@@ -728,21 +722,6 @@ describe('production reviewed registry', () => {
     ).toThrow();
   });
 
-  it('would still be refused if it were marked published, because its draft rule is not executable', () => {
-    // The production bundle is a version 2 draft whose only rule is a
-    // non-executable placeholder. Flipping the bundle status must not make it
-    // executable: the gate still refuses the withdrawn draft rule.
-    const flipped = { ...CURRENT_REVIEWED_BUNDLE, status: 'published' };
-    expect(() =>
-      validatePublishedBundle(
-        flipped,
-        CHECKED_IN_EVIDENCE_REGISTRY,
-        CHECKED_IN_CAPABILITY_REVIEW,
-        NOW,
-      ),
-    ).toThrow(/withdrawn/i);
-  });
-
   it('carries no synthetic item, fixture, or fabricated evidence', () => {
     const serialized = JSON.stringify(CURRENT_REVIEWED_BUNDLE).toLowerCase();
     for (const forbidden of ['fixture', 'fake', 'synthetic', 'dummy', 'example.test', '00000000-0000']) {
@@ -750,8 +729,13 @@ describe('production reviewed registry', () => {
     }
   });
 
-  it('publishes no real product or tool version mapping', () => {
-    expect(CURRENT_REVIEWED_BUNDLE.capabilities).toHaveLength(0);
+  it('maps only the two signed versions', () => {
+    expect(
+      CURRENT_REVIEWED_BUNDLE.capabilities.map(entry => [entry.versionId, entry.verifiedCapabilities]),
+    ).toEqual([
+      ['40a9cc3e-0d0d-4a53-9a53-0c2f0c240533', ['cleanse']],
+      ['6ae2cd7a-2d89-5d16-a07d-36ca44139c59', ['condition']],
+    ]);
   });
 
   it('declares the goals Today may offer without enabling content', () => {
