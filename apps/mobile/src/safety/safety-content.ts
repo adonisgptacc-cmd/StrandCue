@@ -38,5 +38,8 @@ export const CURRENT_SAFETY_CONTENT: SafetyContent = {
 
 /** Approved by a second person, never by its author alone. */
 export function isSafetyStopAvailable(content: SafetyContent): boolean {
-  return content.approval !== null && content.approval.author.trim() !== content.approval.reviewer.trim();
+  if (content.approval === null) return false;
+  const author = content.approval.author.trim().toLowerCase();
+  const reviewer = content.approval.reviewer.trim().toLowerCase();
+  return author !== '' && reviewer !== '' && author !== reviewer;
 }

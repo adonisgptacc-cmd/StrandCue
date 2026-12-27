@@ -30,24 +30,34 @@ const retryDelayMs = 30_000;
 function publish(memory: SafetyStopMemory, change: Partial<Omit<SafetyStopSnapshot, 'pendingSync'>> = {}): void {
   const previous = memory.snapshot;
   const next = { ...previous, ...change, pendingSync: memory.pending !== null };
-  if (next.status === previous.status && next.enabled === previous.enabled && next.pendingSync === previous.pendingSync) return;
+  if (next.status === 'clear') next.reportId = null;
+  if (next.status === previous.status && next.enabled === previous.enabled
+    && next.pendingSync === previous.pendingSync && next.reportId === previous.reportId) return;
   memory.snapshot = next;
   memory.listeners.forEach(listener => listener());
+}
+
+/** A stop is not sent while a lift is running, or the lift could close it unseen. */
+async function liftSettled(memory: SafetyStopMemory): Promise<void> {
+  while (memory.lifting) await memory.lifting.catch(() => undefined);
 }
 
 /** Sends one unsent stop. Callers that arrive while it is on its way share it. */
 function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promise<string> {
   if (memory.sending?.operationId === stop.operationId) return memory.sending.result;
   const result = (async () => {
-    const { reportId } = await recordSafetyStop(owner, stop);
+    const { reportId, state } = await recordSafetyStop(owner, stop);
     if (memory.forgotten) return reportId;
-    if (memory.pending?.operationId === stop.operationId) memory.pending = null;
-    publish(memory);
+    const current = memory.pending?.operationId === stop.operationId;
+    if (current) memory.pending = null;
+    memory.epoch += 1;
+    publish(memory, current ? { reportId } : {});
     // The marker goes down first, so the device never holds neither. If either
     // write fails the record stays and the same operation is sent again.
     try {
-      await writeSeenStop(secureStorage, owner);
-      await removePendingStop(secureStorage, owner);
+      if (state.open) await writeSeenStop(secureStorage, owner);
+      // Checked and queued together: a newer stop's record must survive this.
+      if (memory.pending === null) await removePendingStop(secureStorage, owner);
     } catch { /* kept for the next try */ }
     return reportId;
   })().finally(() => {
@@ -64,24 +74,36 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
     readSeenStop(secureStorage, owner),
   ]);
   if (memory.forgotten) return;
-  if (stored.status === 'fulfilled' && memory.epoch === epoch) {
+  // What was read before a report, send or lift may no longer be true.
+  const unchanged = memory.epoch === epoch;
+  if (stored.status === 'fulfilled' && unchanged && !memory.pending) {
     if (stored.value === 'damaged') memory.damaged = true;
-    else if (stored.value && !memory.pending) memory.pending = stored.value;
+    else if (stored.value) memory.pending = stored.value;
   }
   const readable = stored.status === 'fulfilled' && marker.status === 'fulfilled';
-  const seen = marker.status === 'fulfilled' && marker.value;
+  const marked = marker.status === 'fulfilled' && marker.value;
   const held = () => memory.pending !== null || memory.damaged;
-  if (held() || seen) publish(memory, { status: 'stopped' });
+  if (held() || (marked && unchanged)) publish(memory, { status: 'stopped' });
+  await liftSettled(memory);
+  if (memory.forgotten) return;
+  if (memory.pending) {
+    // An earlier write may have failed: without the record a restart forgets.
+    const saved = stored.status === 'fulfilled' ? stored.value : undefined;
+    if (saved === null || saved === 'damaged' || (saved && saved.operationId !== memory.pending.operationId)) {
+      await writePendingStop(secureStorage, owner, memory.pending).catch(() => undefined);
+    }
+  }
   if (memory.pending) await send(owner, memory, memory.pending).catch(() => undefined);
+  const asked = memory.epoch;
   const server = await getSafetyStopState(owner).catch(() => null);
   if (memory.forgotten) return;
-  if (memory.epoch !== epoch) {
+  if (memory.epoch !== asked) {
     memory.refreshAgain = true;
     return;
   }
   if (!server) {
     // Without an answer, only a device that has never seen a stop is clear.
-    if (memory.snapshot.status === 'loading' && readable && !held() && !seen) publish(memory, { status: 'clear' });
+    if (memory.snapshot.status === 'loading' && readable && !held() && !marked) publish(memory, { status: 'clear' });
     return;
   }
   if (server.open) {
@@ -89,7 +111,7 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
     await writeSeenStop(secureStorage, owner).catch(() => undefined);
   } else if (!held() && readable) {
     publish(memory, { status: 'clear', enabled: server.enabled });
-    if (seen) await removeSeenStop(secureStorage, owner).catch(() => undefined);
+    await removeSeenStop(secureStorage, owner).catch(() => undefined);
   } else {
     publish(memory, { enabled: server.enabled });
   }
@@ -115,14 +137,19 @@ function refreshStop(owner: string, memory: SafetyStopMemory): Promise<void> {
 }
 
 async function reportStop(owner: string, memory: SafetyStopMemory, surface: SafetySurface): Promise<{ reportId: string | null }> {
-  const stop = memory.pending ?? { operationId: Crypto.randomUUID(), surface, reportedAt: new Date().toISOString() };
+  // Always a new operation: the server may hold an earlier one as already
+  // lifted, and replaying it would not stop anything.
+  const stop = { operationId: Crypto.randomUUID(), surface, reportedAt: new Date().toISOString() };
   memory.pending = stop;
   memory.damaged = false;
   memory.epoch += 1;
+  memory.reports += 1;
   memory.liftOperationId = null;
-  publish(memory, { status: 'stopped' });
+  publish(memory, { status: 'stopped', reportId: null });
   // A device that cannot save still shows the stop and still tries to send it.
   await writePendingStop(secureStorage, owner, stop).catch(() => undefined);
+  await liftSettled(memory);
+  if (memory.forgotten) return { reportId: null };
   try {
     return { reportId: await send(owner, memory, stop) };
   } catch {
@@ -131,12 +158,13 @@ async function reportStop(owner: string, memory: SafetyStopMemory, surface: Safe
 }
 
 async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> {
-  const epoch = memory.epoch;
+  const reports = memory.reports;
   if (!memory.pending) {
     // An unreadable record rejects the lift: it could hold a stop that would
     // otherwise be sent afterwards and come back.
+    const read = memory.epoch;
     const stored = await readPendingStop(secureStorage, owner);
-    if (stored && stored !== 'damaged' && memory.epoch === epoch) memory.pending = stored;
+    if (stored && stored !== 'damaged' && memory.epoch === read) memory.pending = stored;
   }
   if (memory.pending) {
     try {
@@ -146,20 +174,29 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
       if (!isSafetyStopDisabled(error)) throw error;
     }
   }
+  if (memory.forgotten) return;
+  const epoch = memory.epoch;
+  const overtaken = () => memory.reports !== reports;
+  // A stop reported since the person confirmed must not be closed with the rest.
+  if (overtaken()) throw new Error('safety-stop-still-open');
   memory.liftOperationId ??= Crypto.randomUUID();
   const { state } = await liftSafetyStops(owner, memory.liftOperationId);
   if (memory.forgotten) return;
-  if (memory.epoch !== epoch) throw new Error('safety-stop-still-open');
+  if (overtaken() || memory.epoch !== epoch) throw new Error('safety-stop-still-open');
   memory.liftOperationId = null;
   if (state.open) {
     publish(memory, { status: 'stopped', enabled: state.enabled });
     throw new Error('safety-stop-still-open');
   }
   memory.epoch += 1;
+  // The record goes first: left behind, it would bring the stop back.
+  await removePendingStop(secureStorage, owner);
+  if (memory.forgotten) return;
+  if (overtaken()) throw new Error('safety-stop-still-open');
   memory.pending = null;
   memory.damaged = false;
   publish(memory, { status: 'clear', enabled: state.enabled });
-  await Promise.allSettled([removePendingStop(secureStorage, owner), removeSeenStop(secureStorage, owner)]);
+  await removeSeenStop(secureStorage, owner).catch(() => undefined);
 }
 
 function liftStop(owner: string, memory: SafetyStopMemory): Promise<void> {
@@ -171,6 +208,8 @@ export function useSafetyStop(ownerId: string): {
   status: SafetyStopSnapshot['status'];
   available: boolean;
   pendingSync: boolean;
+  /** Null until the server has the stop just reported. */
+  reportId: string | null;
   report(surface: SafetySurface): Promise<{ reportId: string | null }>;
   lift(): Promise<void>;
   refresh(): Promise<void>;
@@ -199,6 +238,7 @@ export function useSafetyStop(ownerId: string): {
     // Reporting works offline, so only a server that says "off" hides it.
     available: isSafetyStopAvailable(CURRENT_SAFETY_CONTENT) && snapshot.enabled !== false,
     pendingSync: snapshot.pendingSync,
+    reportId: snapshot.reportId,
     report,
     lift,
     refresh,

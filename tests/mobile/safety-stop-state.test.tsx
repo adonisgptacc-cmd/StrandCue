@@ -47,14 +47,17 @@ const REPORT = '33333333-3333-4333-8333-333333333333';
 const KEY_A = `strandcue-safety-stop-${A}`;
 
 /** A small stand-in for the database functions. */
-const server = { online: true, enabled: true, open: false, calls: [] as string[] };
+const server = { online: true, enabled: true, open: false, calls: [] as string[], operations: new Set<string>() };
 const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null });
-const answer = async (name: string) => {
+const answer = async (name: string, args: Record<string, string> = {}) => {
   server.calls.push(name);
   if (!server.online) return { data: null, error: new Error('network down') };
   if (name === 'record_safety_stop') {
     if (!server.enabled) return { data: null, error: { message: 'safety-stop-disabled' } };
-    server.open = true;
+    if (!server.operations.has(args.p_operation_id!)) {
+      server.operations.add(args.p_operation_id!);
+      server.open = true;
+    }
     return { data: { reportId: REPORT, state: state() }, error: null };
   }
   if (name === 'lift_safety_stops') {
@@ -63,6 +66,20 @@ const answer = async (name: string) => {
   }
   return { data: state(), error: null };
 };
+
+/** Holds the next call of this name until released, then answers it. */
+function holdNext(held: string) {
+  const gate = { release: () => {} };
+  let used = false;
+  mocks.rpc.mockImplementation(async (name: string, args: Record<string, string>) => {
+    if (name === held && !used) {
+      used = true;
+      await new Promise<void>(resolve => { gate.release = resolve; });
+    }
+    return answer(name, args);
+  });
+  return gate;
+}
 
 type Stop = ReturnType<typeof UseSafetyStop>;
 let useSafetyStop: typeof UseSafetyStop;
@@ -103,7 +120,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.values.clear();
   seen.length = 0;
-  Object.assign(server, { online: true, enabled: true, open: false, calls: [] });
+  Object.assign(server, { online: true, enabled: true, open: false, calls: [], operations: new Set<string>() });
+  mocks.storage.getItem.mockImplementation(async key => mocks.values.get(key) ?? null);
+  mocks.storage.setItem.mockImplementation(async (key, value) => { mocks.values.set(key, value); });
+  mocks.storage.removeItem.mockImplementation(async key => { mocks.values.delete(key); });
   mocks.rpc.mockImplementation(answer);
   await launch();
 });
@@ -118,6 +138,9 @@ describe('safety wording', () => {
     expect(isSafetyStopAvailable(CURRENT_SAFETY_CONTENT)).toBe(false);
     expect(isSafetyStopAvailable(content({ ...approval, reviewer: 'A Author' }))).toBe(false);
     expect(isSafetyStopAvailable(content(approval))).toBe(true);
+    expect(isSafetyStopAvailable(content({ ...approval, reviewer: ' a author ' }))).toBe(false);
+    expect(isSafetyStopAvailable(content({ ...approval, reviewer: '  ' }))).toBe(false);
+    expect(isSafetyStopAvailable(content({ ...approval, author: '' }))).toBe(false);
   });
 
   it('no PLACEHOLDER: text in approved content', () => {
@@ -147,9 +170,9 @@ describe('the owner’s safety stop', () => {
   it('stopped is set before the network call resolves', async () => {
     await mount();
     let release!: () => void;
-    mocks.rpc.mockImplementation(async (name: string) => {
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, string>) => {
       if (name === 'record_safety_stop') await new Promise<void>(resolve => { release = resolve; });
-      return answer(name);
+      return answer(name, args);
     });
     let pending!: Promise<{ reportId: string | null }>;
     await act(async () => { pending = current.report('plan'); });
@@ -253,30 +276,233 @@ describe('the owner’s safety stop', () => {
   it('does not report a lift done when the server still has an open stop', async () => {
     server.open = true;
     await mount();
-    mocks.rpc.mockImplementation(async (name: string) => name === 'lift_safety_stops'
-      ? { data: { lifted: 0, state: state() }, error: null } : answer(name));
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, string>) => name === 'lift_safety_stops'
+      ? { data: { lifted: 0, state: state() }, error: null } : answer(name, args));
     await act(async () => { await expect(current.lift()).rejects.toThrow('safety-stop-still-open'); });
     expect(current.status).toBe('stopped');
   });
 
-  it('a stop reported while a lift is in flight survives it', async () => {
+  it('holds a stop reported while a lift is in flight until the lift has settled', async () => {
     await mount();
     await run(() => current.report('check_in'));
-    let release!: () => void;
-    mocks.rpc.mockImplementation(async (name: string) => {
-      if (name === 'lift_safety_stops') await new Promise<void>(resolve => { release = resolve; });
-      return answer(name);
-    });
+    const gate = holdNext('lift_safety_stops');
     let lifting!: Promise<unknown>;
     await act(async () => { lifting = current.lift().catch(error => error); });
     await flush();
-    server.online = false;
-    await run(() => current.report('plan'));
-    server.online = true;
-    mocks.rpc.mockImplementation(answer);
-    await run(async () => { release(); await lifting; });
+    server.calls.length = 0;
+    let reporting!: Promise<unknown>;
+    await act(async () => { reporting = current.report('plan'); void current.refresh(); });
+    await flush();
+    expect(server.calls).not.toContain('record_safety_stop');
+    expect(mocks.values.has(KEY_A)).toBe(true);
+    await run(async () => { gate.release(); await lifting; await reporting; });
     expect(await lifting).toBeInstanceOf(Error);
+    expect(server.open).toBe(true);
     expect(current.status).toBe('stopped');
+  });
+
+  it('does not lift when a stop is reported while the lift is still sending the last one', async () => {
+    server.online = false;
+    await mount();
+    await run(() => current.report('check_in'));
+    server.online = true;
+    server.calls.length = 0;
+    const gate = holdNext('record_safety_stop');
+    let lifting!: Promise<unknown>;
+    await act(async () => { lifting = current.lift().catch(error => error); });
+    await flush();
+    let reporting!: Promise<unknown>;
+    await act(async () => { reporting = current.report('plan'); });
+    await flush();
+    await run(async () => { gate.release(); await lifting; await reporting; });
+    expect(await lifting).toBeInstanceOf(Error);
+    expect(server.calls).not.toContain('lift_safety_stops');
+    expect(server.open).toBe(true);
+    expect(current.status).toBe('stopped');
+  });
+
+  it('a state answer asked before the stop was sent never publishes clear', async () => {
+    server.online = false;
+    await mount();
+    await run(() => current.report('check_in'));
+    let release!: () => void;
+    let reads = 0;
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, string>) => {
+      if (name === 'get_safety_stop_state') {
+        if (reads++ > 0) return { data: null, error: new Error('network down') };
+        const stale = { data: state(), error: null };
+        await new Promise<void>(resolve => { release = resolve; });
+        return stale;
+      }
+      return answer(name, args);
+    });
+    server.online = true;
+    server.enabled = false;
+    let refreshing!: Promise<void>;
+    await act(async () => { refreshing = current.refresh(); });
+    await flush();
+    server.enabled = true;
+    mocks.rpc.mockImplementationOnce(answer).mockImplementationOnce(async () => ({ data: null, error: new Error('lift lost') }));
+    seen.length = 0;
+    await act(async () => { await expect(current.lift()).rejects.toThrow('lift lost'); });
+    await run(async () => { release(); await refreshing; });
+    expect(seen).not.toContain('clear');
+    expect(current.status).toBe('stopped');
+  });
+
+  it('a new report never reuses an operation the server may already have lifted', async () => {
+    await mount();
+    mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, string>) => {
+      await answer(name, args);
+      return { data: null, error: new Error('response lost') };
+    });
+    await run(() => current.report('check_in'));
+    server.open = false;
+    await run(() => current.report('plan'));
+    await run(() => current.refresh());
+    expect(server.operations.size).toBe(2);
+    expect(server.open).toBe(true);
+    expect(current.status).toBe('stopped');
+  });
+
+  it('an older send finishing does not delete a newer unsent stop', async () => {
+    await mount();
+    const gate = holdNext('record_safety_stop');
+    let first!: Promise<unknown>;
+    await act(async () => { first = current.report('check_in'); });
+    await flush();
+    mocks.rpc.mockImplementationOnce(async () => ({ data: null, error: new Error('network down') }));
+    await run(() => current.report('plan'));
+    const newer = mocks.values.get(KEY_A);
+    await run(async () => { gate.release(); await first; });
+    expect(mocks.values.get(KEY_A)).toBe(newer);
+    expect(current.pendingSync).toBe(true);
+    expect(current.reportId).toBeNull();
+  });
+
+  it('writes an unsaved stop again on the next refresh', async () => {
+    server.online = false;
+    await mount();
+    mocks.storage.setItem.mockRejectedValueOnce(new Error('full'));
+    await run(() => current.report('check_in'));
+    expect(mocks.values.has(KEY_A)).toBe(false);
+    await run(() => current.refresh());
+    expect(mocks.values.has(KEY_A)).toBe(true);
+  });
+
+  it('stays stopped when the record cannot be removed after a lift', async () => {
+    await mount();
+    await run(() => current.report('check_in'));
+    mocks.storage.removeItem.mockRejectedValue(new Error('keystore busy'));
+    seen.length = 0;
+    await act(async () => { await expect(current.lift()).rejects.toThrow('keystore busy'); });
+    expect(current.status).toBe('stopped');
+    expect(seen).not.toContain('clear');
+    mocks.storage.removeItem.mockImplementation(async key => {
+      if (key !== KEY_A) throw new Error('keystore busy');
+      mocks.values.delete(key);
+    });
+    await run(() => current.lift());
+    expect(current.status).toBe('clear');
+  });
+
+  it('ignores a seen marker read before a lift', async () => {
+    await mount();
+    await run(() => current.report('check_in'));
+    let release!: () => void;
+    mocks.storage.getItem.mockImplementationOnce(async key => mocks.values.get(key) ?? null)
+      .mockImplementationOnce(async key => {
+        const value = mocks.values.get(key) ?? null;
+        await new Promise<void>(resolve => { release = resolve; });
+        return value;
+      });
+    let refreshing!: Promise<void>;
+    await act(async () => { refreshing = current.refresh(); });
+    await flush();
+    await run(() => current.lift());
+    seen.length = 0;
+    server.online = false;
+    await run(async () => { release(); await refreshing; });
+    expect(seen).not.toContain('stopped');
+    expect(current.status).toBe('clear');
+  });
+
+  it('gives the report id once the server has the stop, and only to its owner', async () => {
+    server.online = false;
+    const renderer = await mount();
+    expect(current.reportId).toBeNull();
+    await run(() => current.report('check_in'));
+    expect(current.reportId).toBeNull();
+    server.online = true;
+    await run(() => current.refresh());
+    expect(current.pendingSync).toBe(false);
+    expect(current.reportId).toBe(REPORT);
+    mocks.session.userId = B;
+    await act(async () => { renderer.update(createElement(Probe, { owner: B })); });
+    await flush();
+    expect(current.reportId).toBeNull();
+    mocks.session.userId = A;
+    await act(async () => { renderer.update(createElement(Probe, { owner: A })); });
+    await flush();
+    await run(() => current.lift());
+    expect(current.reportId).toBeNull();
+  });
+
+  describe('through the real chunked storage', () => {
+    const chunks = new Map<string, string>();
+    async function useChunkStorage() {
+      const { createChunkStorage } = await import('../../apps/mobile/src/chunk-storage');
+      let generation = 0;
+      const chunked = createChunkStorage({
+        getItem: async key => chunks.get(key) ?? null,
+        setItem: async (key, value) => { chunks.set(key, value); },
+        removeItem: async key => { chunks.delete(key); },
+      }, () => String(++generation));
+      mocks.storage.getItem.mockImplementation(chunked.getItem);
+      mocks.storage.setItem.mockImplementation(chunked.setItem);
+      mocks.storage.removeItem.mockImplementation(chunked.removeItem);
+    }
+    /** A removal stopped part way leaves the manifest without its chunks. */
+    const interrupt = (key: string) => { for (const name of [...chunks.keys()]) if (name.startsWith(`${key}-`) && /-\d+-\d+$/.test(name)) chunks.delete(name); };
+
+    beforeEach(() => { chunks.clear(); });
+
+    it.each([
+      ['a record left half removed', () => interrupt(KEY_A)],
+      ['an unreadable manifest', () => { chunks.set(KEY_A, '{'); }],
+    ])('counts %s as a stop that can be lifted', async (_name, damage) => {
+      server.online = false;
+      await useChunkStorage();
+      await mount();
+      await run(() => current.report('check_in'));
+      await unmountAll();
+      damage();
+      await launch();
+      await useChunkStorage();
+      server.online = true;
+      seen.length = 0;
+      await mount();
+      expect(current.status).toBe('stopped');
+      expect(seen).not.toContain('clear');
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
+      expect([...chunks.keys()].filter(key => key === KEY_A)).toEqual([]);
+    });
+
+    it('counts a half-removed seen marker as seen', async () => {
+      server.open = true;
+      await useChunkStorage();
+      await mount();
+      await unmountAll();
+      const seenKey = `strandcue-safety-stop-seen-${A}`;
+      expect(chunks.has(seenKey)).toBe(true);
+      interrupt(seenKey);
+      await launch();
+      await useChunkStorage();
+      server.online = false;
+      await mount();
+      expect(current.status).toBe('stopped');
+    });
   });
 
   it('shares one stop between every screen', async () => {

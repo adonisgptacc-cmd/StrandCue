@@ -6,7 +6,7 @@
 import { z } from 'zod';
 
 import { SafetySurfaceSchema } from '../../../../packages/domain/src/safety-stop.ts';
-import type { SecureBackend } from '../chunk-storage';
+import { SecureValueError, type SecureBackend } from '../chunk-storage';
 
 const PendingStopSchema = z.strictObject({
   operationId: z.uuid(),
@@ -22,7 +22,11 @@ const seenKey = (owner: string) => `strandcue-safety-stop-seen-${owner}`;
 
 /** `damaged`: something was saved but cannot be read back, so it counts as a stop. */
 export async function readPendingStop(storage: SecureBackend, owner: string): Promise<PendingStop | 'damaged' | null> {
-  const raw = await storage.getItem(pendingKey(owner));
+  let raw: string | null;
+  try { raw = await storage.getItem(pendingKey(owner)); } catch (error) {
+    if (error instanceof SecureValueError) return 'damaged';
+    throw error;
+  }
   if (raw === null) return null;
   try { return PendingStopSchema.parse(JSON.parse(raw)); } catch { return 'damaged'; }
 }
@@ -30,7 +34,12 @@ export const writePendingStop = (storage: SecureBackend, owner: string, stop: Pe
   storage.setItem(pendingKey(owner), JSON.stringify(stop));
 export const removePendingStop = (storage: SecureBackend, owner: string) => storage.removeItem(pendingKey(owner));
 
-export const readSeenStop = async (storage: SecureBackend, owner: string) => await storage.getItem(seenKey(owner)) !== null;
+export async function readSeenStop(storage: SecureBackend, owner: string): Promise<boolean> {
+  try { return await storage.getItem(seenKey(owner)) !== null; } catch (error) {
+    if (error instanceof SecureValueError) return true;
+    throw error;
+  }
+}
 export const writeSeenStop = (storage: SecureBackend, owner: string) => storage.setItem(seenKey(owner), 'open');
 export const removeSeenStop = (storage: SecureBackend, owner: string) => storage.removeItem(seenKey(owner));
 
@@ -39,14 +48,18 @@ export interface SafetyStopSnapshot {
   /** Whether the server accepts new reports. Null until it has answered. */
   readonly enabled: boolean | null;
   readonly pendingSync: boolean;
+  /** The server's id for the stop just sent. Held in memory only. */
+  readonly reportId: string | null;
 }
 
 export interface SafetyStopMemory {
   snapshot: SafetyStopSnapshot;
   pending: PendingStop | null;
   damaged: boolean;
-  /** Moves on each report and lift, so an older answer cannot undo a newer one. */
+  /** Moves on each report, send and lift, so an older answer cannot undo a newer one. */
   epoch: number;
+  /** Reports made, so a lift can tell that one arrived while it was running. */
+  reports: number;
   /** The account's data was cleared: late work must write nothing. */
   forgotten: boolean;
   sending: { operationId: string; result: Promise<string> } | null;
@@ -65,8 +78,8 @@ export function safetyStopMemory(owner: string): SafetyStopMemory {
   if (existing) return existing;
   const listeners = new Set<() => void>();
   const memory: SafetyStopMemory = {
-    snapshot: { status: 'loading', enabled: null, pendingSync: false },
-    pending: null, damaged: false, epoch: 0, forgotten: false,
+    snapshot: { status: 'loading', enabled: null, pendingSync: false, reportId: null },
+    pending: null, damaged: false, epoch: 0, reports: 0, forgotten: false,
     sending: null, refreshing: null, refreshAgain: false, lifting: null, liftOperationId: null,
     listeners,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
