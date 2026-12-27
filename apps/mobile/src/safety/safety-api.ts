@@ -1,7 +1,8 @@
 import { z } from 'zod';
 
-import { SafetyStopStateSchema, type SafetyStopState } from '../../../../packages/domain/src/safety-stop.ts';
+import { SafetyStopStateSchema, type SafetySign, type SafetyStopState } from '../../../../packages/domain/src/safety-stop.ts';
 import { supabase } from '../client';
+import { setConsent } from '../consent-api';
 import type { PendingStop } from './safety-stop-store';
 
 const RecordedSchema = z.strictObject({ reportId: z.uuid(), state: SafetyStopStateSchema });
@@ -12,12 +13,16 @@ const LiftedSchema = z.strictObject({ lifted: z.number().int().nonnegative(), st
  * this is still the account it is meant for. Otherwise one person's unsent stop
  * could be recorded, or another's lifted, after an account switch.
  */
-async function callRpc(owner: string, name: string, parameters: Record<string, unknown>): Promise<unknown> {
+async function assertOwner(owner: string) {
   if (!supabase) throw new Error('Safety stop is unavailable until the client is configured');
   const session = await supabase.auth.getSession();
   if (session.error) throw session.error;
   if (session.data.session?.user.id !== owner) throw new Error('safety-stop-owner-changed');
-  const { data, error } = await supabase.rpc(name, parameters);
+  return supabase;
+}
+
+async function callRpc(owner: string, name: string, parameters: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await (await assertOwner(owner)).rpc(name, parameters);
   if (error) throw error;
   return data;
 }
@@ -37,6 +42,27 @@ export async function liftSafetyStops(owner: string, operationId: string): Promi
 
 export async function getSafetyStopState(owner: string): Promise<SafetyStopState> {
   return SafetyStopStateSchema.parse(await callRpc(owner, 'get_safety_stop_state', {}));
+}
+
+/** Only after the person's explicit yes. Reuse the operation id to retry it. */
+export async function grantSafetyDetailsConsent(owner: string, operationId: string): Promise<void> {
+  await assertOwner(owner);
+  await setConsent(operationId, 'safety_report_details', true);
+}
+
+/** Signs are health information: errors from here are never logged or shown. */
+export async function saveSafetyStopDetails(owner: string, details: {
+  reportId: string;
+  signs: readonly SafetySign[];
+  userProductId: string | null;
+  executionId: string | null;
+}): Promise<void> {
+  await callRpc(owner, 'save_safety_stop_details', {
+    p_report_id: details.reportId,
+    p_signs: details.signs,
+    p_user_product_id: details.userProductId,
+    p_execution_id: details.executionId,
+  });
 }
 
 /** Recording is switched off, so the server will never accept this report. */
