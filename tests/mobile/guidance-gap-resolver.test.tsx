@@ -833,7 +833,7 @@ describe('content that is not published', () => {
     const renderer = await render();
     await generate(renderer);
     expect(CURRENT_REVIEWED_BUNDLE.status).toBe(before);
-    expect(before).toBe('draft');
+    expect(before).toBe('published');
     await act(async () => { renderer.unmount(); });
   });
 });

@@ -323,7 +323,7 @@ describe('server Today guidance boundary', () => {
   });
 });
 
-describe('deployed adapter with draft production content', () => {
+describe('deployed adapter with published production content', () => {
   it('uses the verified bearer user for every source read and makes no privileged write', async () => {
     const priorDeno = (globalThis as Record<string, unknown>).Deno;
     vi.stubGlobal('Deno', {
@@ -352,8 +352,10 @@ describe('deployed adapter with draft production content', () => {
       await import('../../supabase/functions/today-guidance/index.ts');
       const handler = edgeMocks.serve.mock.calls[0][0] as (request: Request) => Promise<Response>;
       const response = await handler(request({ requestId: REQUEST, goalId: 'basic_wash' }));
+      // This owner has no saved Passport: that is missing setup, not a
+      // failed read.
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ status: 'content_pending' });
+      expect(await response.json()).toMatchObject({ status: 'needs_setup' });
       expect(edgeMocks.getUser).toHaveBeenCalledWith('user-token');
       expect(edgeMocks.ownerRpc).toHaveBeenCalledWith('get_guidance_source_revision', {});
       expect(edgeMocks.adminRpc).not.toHaveBeenCalled();

@@ -268,7 +268,7 @@ describe('today guidance orchestration', () => {
     expect(generateProtocol).not.toHaveBeenCalled();
   });
 
-  it('reports content_pending for the production draft bundle', async () => {
+  it('reports content_pending for production content dated before its review', async () => {
     const result = await generateTodayGuidance(request());
     expect(result.status).toBe('content_pending');
   });
