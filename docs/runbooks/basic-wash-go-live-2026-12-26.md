@@ -38,6 +38,8 @@ The hosted database was last seen on 25 November at 86 migrations. Expected to b
   restore it somewhere separate. The latest archive on record (25 November) is not a usable rollback point.
   The upgrade rehearsal of 23 December covered four of these eight, so repeat it.
 - **Action:** `supabase db push --skip-vault --dry-run`, compare, then push.
+- **After:** [check database permissions](database-permissions.md). Added 27 December, after the live
+  database was found to have lost many of them.
 - **Undo:** forward fix only. There are no down migrations.
 - **Do together with the website and the new app:** older builds fail at profile setup once
   `20261227090000` is applied, so build the step 3 app first. Deploy the website in the same sitting (a
