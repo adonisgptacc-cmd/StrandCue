@@ -96,6 +96,7 @@ const trustedMigrationNames = [
   '20261226090000_deletion_grace_period.sql',
   '20261226120000_banana_shampoo_label_version.sql',
   '20261227090000_signup_agreement.sql',
+  '20261228090000_safety_stop.sql',
 ] as const;
 
 const candidateMigrationNames = [

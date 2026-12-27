@@ -286,6 +286,8 @@ const EXCLUDED_OWNER_TABLES = new Map<string, string>([
   ['strandcue_private.passport_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.protocol_execution_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.service_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
+  ['public.safety_reports', 'pending: the safety stop export layer (SF-02) adds these to the document and must move this entry to EXPORTED; recording ships switched off, so no rows exist yet'],
+  ['strandcue_private.safety_lift_operations', 'service-internal idempotency material (operation ids and lift counts), never owner content'],
   ['strandcue_private.shelf_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.treatment_programme_operations', 'service-internal idempotency material (operation ids, command payloads and receipts), never owner content'],
   ['strandcue_private.tool_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
@@ -598,11 +600,11 @@ describe('export completeness (consent and guidance history)', () => {
     const names = await listOwnerTables(db);
     expect(unclassifiedOwnerTables(names)).toEqual([]);
     // The registry itself stays honest: every entry still exists and every
-    // exclusion carries its reason. 26 exported + 22 excluded = 48 owner
+    // exclusion carries its reason. 26 exported + 24 excluded = 50 owner
     // tables, including the private derived source revision row.
-    expect(names).toHaveLength(48);
+    expect(names).toHaveLength(50);
     expect(EXPORTED_OWNER_TABLES.size).toBe(26);
-    expect(EXCLUDED_OWNER_TABLES.size).toBe(22);
+    expect(EXCLUDED_OWNER_TABLES.size).toBe(24);
     for (const name of [...EXPORTED_OWNER_TABLES, ...EXCLUDED_OWNER_TABLES.keys()]) {
       expect(names, `registry entry ${name} still exists`).toContain(name);
     }
