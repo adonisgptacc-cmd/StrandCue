@@ -11,6 +11,13 @@ import type { SafetySign } from '../../../../packages/domain/src/safety-stop.ts'
 import { grantSafetyDetailsConsent, saveSafetyStopDetails } from './safety-api';
 import { safetyStopMemory, type SafetyStopMemory } from './safety-stop-store';
 
+/** The plan a report was about, so its products are offered first. */
+export interface SafetyPlan {
+  readonly executionId: string;
+  /** Shelf items. A null name is looked up on the shelf. */
+  readonly products: readonly { readonly userProductId: string; readonly label: string | null }[];
+}
+
 interface Choice {
   readonly consentOperationId: string;
   readonly userProductId: string | null;
@@ -32,6 +39,8 @@ export type DetailsStep =
 interface Held {
   step: DetailsStep;
   signs: readonly SafetySign[];
+  /** Kept with the signs, so it survives leaving the screen. */
+  plan: SafetyPlan | null;
   choice: Choice | null;
   /** Moves when consent is withdrawn, to stop a save already under way. */
   withdrawals: number;
@@ -45,7 +54,7 @@ function holder(owner: string): { memory: SafetyStopMemory; held: Held } {
   const memory = safetyStopMemory(owner);
   const existing = holders.get(memory);
   if (existing) return { memory, held: existing };
-  const held: Held = { step: 'none', signs: [], choice: null, withdrawals: 0, listeners: new Set() };
+  const held: Held = { step: 'none', signs: [], plan: null, choice: null, withdrawals: 0, listeners: new Set() };
   holders.set(memory, held);
   // Watches without a screen, so a yes given offline is kept after it closes.
   memory.subscribe(() => {
@@ -58,7 +67,7 @@ function holder(owner: string): { memory: SafetyStopMemory; held: Held } {
   return { memory, held };
 }
 
-function change(held: Held, next: Partial<Pick<Held, 'step' | 'signs' | 'choice'>>): void {
+function change(held: Held, next: Partial<Pick<Held, 'step' | 'signs' | 'plan' | 'choice'>>): void {
   Object.assign(held, next);
   held.listeners.forEach(listener => listener());
 }
@@ -83,8 +92,8 @@ async function save(owner: string, memory: SafetyStopMemory, held: Held, reportI
 }
 
 /** Called when signs are reported. Replaces anything held from an earlier report. */
-export function holdSigns(owner: string, signs: readonly SafetySign[]): void {
-  change(holder(owner).held, { step: 'asking', signs, choice: null });
+export function holdSigns(owner: string, signs: readonly SafetySign[], plan: SafetyPlan | null = null): void {
+  change(holder(owner).held, { step: 'asking', signs, plan, choice: null });
 }
 
 /**
@@ -99,6 +108,7 @@ export function forgetSafetyDetails(owner: string): void {
 
 export function useSafetyDetails(owner: string, reportId: string | null): {
   step: DetailsStep;
+  plan: SafetyPlan | null;
   accept(): void;
   decline(): void;
   choose(userProductId: string | null, executionId: string | null): void;
@@ -118,6 +128,7 @@ export function useSafetyDetails(owner: string, reportId: string | null): {
 
   return {
     step,
+    plan: held.plan,
     accept: () => { if (held.step === 'asking') change(held, { step: 'choosing' }); },
     // Also takes back a yes that has not been confirmed as saved.
     decline: () => {

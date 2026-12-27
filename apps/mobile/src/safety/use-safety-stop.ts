@@ -145,6 +145,19 @@ function refreshStop(owner: string, memory: SafetyStopMemory): Promise<void> {
   return memory.refreshing;
 }
 
+/**
+ * The database refused a plan because a stop is open. That is certain, so it
+ * holds even when the state cannot be read afterwards.
+ */
+async function holdRefusedStop(owner: string, memory: SafetyStopMemory): Promise<void> {
+  if (memory.forgotten) return;
+  // An answer already on its way may predate the stop.
+  memory.epoch += 1;
+  publish(memory, { status: 'stopped' });
+  await writeSeenStop(secureStorage, owner).catch(() => undefined);
+  if (!memory.forgotten) await refreshStop(owner, memory);
+}
+
 async function reportStop(owner: string, memory: SafetyStopMemory, surface: SafetySurface): Promise<{ reportId: string | null }> {
   // Always a new operation: the server may hold an earlier one as already
   // lifted, and replaying it would not stop anything.
@@ -224,12 +237,20 @@ export function useSafetyStop(ownerId: string): {
   report(surface: SafetySurface): Promise<{ reportId: string | null }>;
   lift(): Promise<void>;
   refresh(): Promise<void>;
+  /** Call with the code of every refused plan request. */
+  planRefused(code: string): void;
 } {
   const memory = safetyStopMemory(ownerId);
   const snapshot = useSyncExternalStore(memory.subscribe, () => memory.snapshot, () => memory.snapshot);
   const report = useCallback((surface: SafetySurface) => reportStop(ownerId, memory, surface), [ownerId, memory]);
   const lift = useCallback(() => liftStop(ownerId, memory), [ownerId, memory]);
   const refresh = useCallback(() => refreshStop(ownerId, memory), [ownerId, memory]);
+
+  // After a stop another device is often told only that the plan has ended, so
+  // every refusal is a reason to ask.
+  const planRefused = useCallback((code: string) => {
+    void (code === 'safety-stop-open' ? holdRefusedStop(ownerId, memory) : refresh());
+  }, [ownerId, memory, refresh]);
 
   useEffect(() => {
     void refresh();
@@ -253,5 +274,6 @@ export function useSafetyStop(ownerId: string): {
     report,
     lift,
     refresh,
+    planRefused,
   };
 }

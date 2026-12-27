@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import type { ProtocolDecision, ProtocolExecution as ProtocolExecutionRecord } from '../../../packages/domain/src/index';
@@ -14,6 +14,9 @@ import {
   EXECUTION_START_LABEL,
   EXECUTION_STARTING_LABEL,
 } from './guidance/guidance-copy';
+import { CURRENT_SAFETY_CONTENT } from './safety/safety-content';
+import type { SafetyPlan } from './safety/safety-details';
+import { SafetyStopReport } from './safety/SafetyStopReport';
 import { Button, styles } from './ui';
 import { useProtocolExecutionController } from './useProtocolExecutionController';
 import { useContentWithdrawn } from './guidance/use-content-withdrawn';
@@ -75,6 +78,31 @@ export interface ProtocolExecutionProps {
   readonly onContentWithdrawn?: (recommendationRunId: string) => void;
   /** Names for the items the plan's steps use. */
   readonly itemNames?: ReadonlyMap<string, string>;
+  /** Told the code of every start or action that did not go through. */
+  readonly onPlanRefused?: (code: string) => void;
+  /** Whether a warning sign can be reported. The parent then replaces this surface with the stop. */
+  readonly canReportSafety?: boolean;
+}
+
+/** A plan that can still be continued. */
+export function isPlanRunning(status: ProtocolExecutionRecord['status'] | null): boolean {
+  return status === 'in_progress' || status === 'paused';
+}
+
+/** Every shelf item the plan uses or recorded, named where the plan has a name. */
+function safetyPlanOf(execution: ProtocolExecutionRecord, itemNames?: ReadonlyMap<string, string>): SafetyPlan {
+  const ids = [
+    ...execution.steps.flatMap(step => [
+      step.planned.productId,
+      step.deviation?.kind === 'substitute' ? step.deviation.replacement.shelfItemId : null,
+    ]),
+    ...(execution.extras ?? []).map(extra => extra.shelfItemId),
+  ].filter(id => id !== null);
+  const extraNames = new Map((execution.extras ?? []).map(extra => [extra.shelfItemId, extra.itemName ?? null]));
+  return {
+    executionId: execution.executionId,
+    products: [...new Set(ids)].map(id => ({ userProductId: id, label: itemNames?.get(id) ?? extraNames.get(id) ?? null })),
+  };
 }
 
 /**
@@ -97,8 +125,9 @@ export interface TerminalAbandonReceipt {
  * props-in/render-out view. See the controller for the rules this surface
  * enforces.
  */
-export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen, onContentWithdrawn }: ProtocolExecutionProps) {
-  const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision);
+export function ProtocolExecution({ ownerId, decision, initialExecution, initialRevision, onTerminalAbandoned, onOpenCueCheck, onStatusChange, itemNames, startOnOpen, onContentWithdrawn, onPlanRefused, canReportSafety = false }: ProtocolExecutionProps) {
+  const controller = useProtocolExecutionController(ownerId, decision, initialExecution, initialRevision, onPlanRefused);
+  const [reportingSafety, setReportingSafety] = useState(false);
   const { ui, armed, execution } = controller;
   // Asked again after every saved action and every refusal, so a withdrawal
   // that lands while the plan is open is explained at the next tap.
@@ -184,6 +213,19 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       />
       <Text style={styles.subtitle}>{EXECUTION_BOUNDARY}</Text>
     </View>;
+  }
+
+  // In place of the steps, while this surface stays mounted: backing out must
+  // return to the plan as it stands, never to an older copy of it.
+  if (reportingSafety && canReportSafety && execution !== null && controller.runAgrees) {
+    return <SafetyStopReport
+      ownerId={ownerId}
+      content={CURRENT_SAFETY_CONTENT}
+      surface="plan"
+      plan={safetyPlanOf(execution, itemNames)}
+      onCancel={() => setReportingSafety(false)}
+      onStopped={() => setReportingSafety(false)}
+    />;
   }
 
   // Loading first — and on any run disagreement: while the owner-scoped load
@@ -310,6 +352,7 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       onArmExtra={() => controller.arm({ flow: 'extra' })}
       withdrawn={withdrawn}
       onRetry={() => void controller.handleRetry()}
+      onReportSafety={canReportSafety && isPlanRunning(confirmedStatus) ? () => setReportingSafety(true) : undefined}
     />
 
     {controller.terminal && ui.phase === 'ready' && ui.pending === null && onOpenCueCheck !== undefined && (

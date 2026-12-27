@@ -11,7 +11,10 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('react-native', async () => (await import('./support/rn-mock')).rnMock);
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }));
-vi.mock('../../apps/mobile/src/client', () => ({ supabase: null }));
+vi.mock('../../apps/mobile/src/client', () => ({
+  supabase: null,
+  secureStorage: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined },
+}));
 vi.mock('../../apps/mobile/src/guidance/today-guidance-server-api', () => ({
   requestTodayGuidance: mocks.generate, hasMatchingTrustedReceipt: () => false,
 }));

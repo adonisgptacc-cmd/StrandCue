@@ -9,10 +9,10 @@ const host = (tag: string) => {
   return HostComponent;
 };
 
-let appStateListener: ((state: string) => void) | null = null;
+const appStateListeners = new Set<(state: string) => void>();
 
 export function emitAppStateChange(state: string): void {
-  appStateListener?.(state);
+  appStateListeners.forEach(listener => listener(state));
 }
 
 /** The react-native surface the Cue Check screens use, as plain host elements. */
@@ -21,8 +21,8 @@ export const rnMock = {
   AppState: {
     currentState: 'active',
     addEventListener: (_event: string, listener: (state: string) => void) => {
-      appStateListener = listener;
-      return { remove: () => { if (appStateListener === listener) appStateListener = null; } };
+      appStateListeners.add(listener);
+      return { remove: () => { appStateListeners.delete(listener); } };
     },
   },
   Pressable: host('button'),

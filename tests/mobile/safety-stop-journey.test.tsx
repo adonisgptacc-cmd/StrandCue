@@ -1,0 +1,648 @@
+import { createElement, type ReactElement } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { User } from '@supabase/supabase-js';
+
+import { CueCheckJourney } from '../../apps/mobile/src/CueCheckJourney';
+import { CUE_QUESTIONS } from '../../apps/mobile/src/cue-check-copy';
+import {
+  CHECK_IN_CONTINUE_LABEL,
+  CHECK_IN_START_LABEL,
+  EXECUTION_PAUSE_LABEL,
+  EXECUTION_RESUME_LABEL,
+  EXECUTION_RETRY_LABEL,
+  EXECUTION_START_LABEL,
+  GENERATE_LABEL,
+  SAVE_FAILED,
+  TIME_INPUT_LABEL,
+} from '../../apps/mobile/src/guidance/guidance-copy';
+import { clearAllCheckInDrafts, loadCheckInDraft } from '../../apps/mobile/src/guidance/current-condition-state';
+import { ProtocolExecution } from '../../apps/mobile/src/ProtocolExecution';
+import { Records } from '../../apps/mobile/src/records';
+import { TodayGuidance } from '../../apps/mobile/src/TodayGuidance';
+import { flush, hasPressable, labelsOf, press, renderedText, type } from '../helpers/native-render';
+import { createFakeCueServer } from './support/cue-check-fake-server';
+import { emitAppStateChange } from './support/rn-mock';
+
+const RUN_ID = '11111111-1111-4111-8111-111111111111';
+const EXECUTION_ID = '22222222-2222-4222-8222-222222222222';
+const REPORT_ID = '33333333-3333-4333-8333-333333333333';
+const PLAN_PRODUCT = '44444444-4444-4444-8444-444444444444';
+const SHELF_PRODUCT = '55555555-5555-4555-8555-555555555555';
+const T0 = '2026-12-27T10:00:00+00:00';
+const URGENT = 'TEST urgent care';
+const REPORT = 'Report a warning sign';
+const SIGN = 'What you noticed: TEST swelling';
+const STOP = 'Stop my guidance';
+
+const mocks = vi.hoisted(() => {
+  const values = new Map<string, string>();
+  return {
+    values,
+    approved: { value: true },
+    sessionOwner: { value: '' },
+    rpc: vi.fn(),
+    signOut: vi.fn(),
+    generate: vi.fn(),
+    recordRun: vi.fn(),
+    start: vi.fn(),
+    transition: vi.fn(),
+    restore: vi.fn(),
+    shelf: vi.fn(),
+  };
+});
+
+vi.mock('react-native', async () => (await import('./support/rn-mock')).rnMock);
+vi.mock('expo-crypto', async () => (await import('./support/expo-crypto-mock')).expoCryptoMock);
+vi.mock('../../apps/mobile/src/client.ts', () => ({
+  RECOVERY_KEY: 'strandcue-recovery',
+  secureStorage: {
+    getItem: async (key: string) => mocks.values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { mocks.values.set(key, value); },
+    removeItem: async (key: string) => { mocks.values.delete(key); },
+  },
+  supabase: {
+    auth: {
+      signOut: mocks.signOut,
+      getSession: async () => ({ data: { session: { user: { id: mocks.sessionOwner.value } } }, error: null }),
+    },
+    from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { username: 'owner_a' }, error: null }) }) }),
+    rpc: mocks.rpc,
+  },
+}));
+vi.mock('../../apps/mobile/src/safety/safety-content.ts', async importOriginal => {
+  const original = await importOriginal<typeof import('../../apps/mobile/src/safety/safety-content')>();
+  return {
+    ...original,
+    CURRENT_SAFETY_CONTENT: {
+      ...original.CURRENT_SAFETY_CONTENT,
+      get approval() {
+        return mocks.approved.value ? { author: 'A', reviewer: 'B', source: 'test', approvedAt: '2026-12-27' } : null;
+      },
+      get urgentCare() { return mocks.approved.value ? 'TEST urgent care' : original.CURRENT_SAFETY_CONTENT.urgentCare; },
+      get liftConfirmation() { return mocks.approved.value ? 'TEST confirm lift' : original.CURRENT_SAFETY_CONTENT.liftConfirmation; },
+      savePrompt: 'TEST save?',
+      signs: { ...original.CURRENT_SAFETY_CONTENT.signs, swelling: 'TEST swelling' },
+    },
+  };
+});
+vi.mock('../../apps/mobile/src/guidance/today-guidance-server-api.ts', () => ({
+  requestTodayGuidance: mocks.generate,
+  hasMatchingTrustedReceipt: (result: { receipt?: unknown }) => result.receipt !== undefined,
+}));
+vi.mock('../../apps/mobile/src/guidance/recommendation-run-api.ts', () => ({ recordRecommendationRun: mocks.recordRun }));
+vi.mock('../../apps/mobile/src/guidance/protocol-execution-api.ts', () => ({
+  startProtocolExecution: mocks.start,
+  transitionProtocolExecution: mocks.transition,
+  getActiveProtocolExecution: vi.fn(async () => null),
+  getActiveExecutionWithDecision: mocks.restore,
+  isGuidanceRunWithdrawn: vi.fn(async () => false),
+  listProtocolExecutions: vi.fn(async () => ({ items: [], nextCursor: null })),
+}));
+vi.mock('../../apps/mobile/src/shelf-api.ts', () => ({
+  listUserProducts: mocks.shelf,
+  getUserProduct: vi.fn(async () => null),
+}));
+vi.mock('../../apps/mobile/src/weather/WeatherContextCard.tsx', () => ({ WeatherContextCard: () => 'WEATHER CARD' }));
+vi.mock('../../apps/mobile/src/passport-api.ts', () => ({ loadPassport: vi.fn(async () => null), savePassport: vi.fn() }));
+vi.mock('../../apps/mobile/src/activities.tsx', () => ({ Activities: () => null }));
+vi.mock('../../apps/mobile/src/shelf.tsx', () => ({ Shelf: () => 'SHELF SCREEN' }));
+vi.mock('../../apps/mobile/src/tools.tsx', () => ({ Tools: () => null }));
+vi.mock('../../apps/mobile/src/screens/ExportScreen.tsx', () => ({ ExportScreen: () => 'EXPORT SCREEN' }));
+vi.mock('../../apps/mobile/src/screens/DeletionScreen.tsx', () => ({ DeletionScreen: () => 'DELETION SCREEN' }));
+vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({ clearReminderOwnerState: vi.fn(async () => undefined) }));
+
+/** A small stand-in for the database: a stop ends the running plan, as it does there. */
+const server = { online: true, enabled: true, open: false, planRunning: false };
+const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? T0 : null });
+const answer = async (name: string, args: Record<string, unknown> = {}) => {
+  if (!server.online) return { data: null, error: new Error('network down') };
+  if (name === 'get_safety_stop_state') return { data: state(), error: null };
+  if (name === 'record_safety_stop') {
+    server.open = true;
+    server.planRunning = false;
+    return { data: { reportId: REPORT_ID, state: state() }, error: null };
+  }
+  if (name === 'lift_safety_stops') {
+    server.open = false;
+    return { data: { lifted: 1, state: state() }, error: null };
+  }
+  if (name === 'consent_set') return { data: { purpose: args.p_purpose, granted: true, recordedAt: T0 }, error: null };
+  if (name === 'save_safety_stop_details') return { data: { reportId: REPORT_ID }, error: null };
+  if (name === 'consent_list') return { data: {}, error: null };
+  return { data: null, error: null };
+};
+
+function decision() {
+  const step = (stepId: string, position: number, action: string, productId: string | null) => ({
+    stepId, position, action, productId, productVersionId: null, toolId: null, toolVersionId: null,
+    waitSeconds: null, rinse: null, reasons: ['rule a@1 requires it'],
+  });
+  return {
+    status: 'ready', requestId: RUN_ID, confidence: 'moderate', noPurchaseNeeded: true,
+    steps: [step('step-1', 1, 'apply', PLAN_PRODUCT), step('step-2', 2, 'rinse', null)],
+    omissions: [], alternatives: [], missingInputs: [],
+    audit: {
+      requestId: RUN_ID, engineVersion: '1', evaluatedRules: [], conflicts: [], rankedCandidates: [],
+      rejectedCandidates: [], restrictions: [], missingInputs: [],
+    },
+  };
+}
+function receipt(status = 'in_progress') {
+  return {
+    executionId: EXECUTION_ID, recommendationRunId: RUN_ID, status, revision: 2, updatedAt: T0, createdAt: T0,
+    execution: {
+      executionId: EXECUTION_ID, recommendationRunId: RUN_ID, startedAt: T0, updatedAt: T0, status,
+      steps: decision().steps.map(planned => ({
+        stepId: planned.stepId, position: planned.position, planned, state: 'pending',
+        confirmedAt: null, waitStartedAt: null, deviation: null,
+      })),
+      finishedAt: null, closeReason: null,
+    },
+  };
+}
+const context = () => ({
+  requestId: RUN_ID, asOf: T0, goal: 'basic_wash', profileFacts: {}, products: [], tools: [],
+  historyFacts: {}, environmentFacts: {}, rules: [],
+});
+const running = (status = 'in_progress') => ({
+  execution: receipt(status),
+  run: {
+    requestId: RUN_ID, inputFingerprint: 'a'.repeat(64), asOf: T0, engineVersion: '1', bundleId: 'b', bundleVersion: '1',
+    status: 'ready', input: context(), decision: decision(), trusted: true, createdAt: T0,
+  },
+  storedDecision: decision(),
+});
+const ready = () => ({
+  status: 'ready', requestId: RUN_ID, inputFingerprint: 'a'.repeat(64), asOf: T0, engineVersion: '1',
+  bundleId: 'b', bundleVersion: '1', input: context(), decision: decision(), receipt: { id: RUN_ID },
+});
+const shelfItem = (id: string, manualName: string) => ({ id, manualName, availability: 'available' });
+
+let owner = '';
+let owners = 0;
+const tree: ReactTestRenderer[] = [];
+const scrollTo = vi.fn();
+async function render(element: ReactElement): Promise<ReactTestRenderer> {
+  let renderer!: ReactTestRenderer;
+  await act(async () => { renderer = create(element, { createNodeMock: () => ({ scrollTo }) }); });
+  await flush(12);
+  tree.push(renderer);
+  return renderer;
+}
+const today = () => render(createElement(TodayGuidance, { ownerId: owner, onNavigate: () => undefined }));
+async function tap(renderer: ReactTestRenderer, label: string) {
+  press(renderer, label);
+  await flush(12);
+}
+async function report(renderer: ReactTestRenderer) {
+  await tap(renderer, REPORT);
+  await tap(renderer, SIGN);
+  await tap(renderer, STOP);
+}
+async function lift(renderer: ReactTestRenderer) {
+  await tap(renderer, 'Lift this stop');
+  await tap(renderer, 'TEST confirm lift');
+  await tap(renderer, 'Lift the stop');
+}
+async function checkIn(renderer: ReactTestRenderer) {
+  await tap(renderer, CHECK_IN_START_LABEL);
+  await tap(renderer, 'None of these');
+  type(renderer, TIME_INPUT_LABEL, '30');
+  await tap(renderer, CHECK_IN_CONTINUE_LABEL);
+}
+const rpcs = (name: string) => mocks.rpc.mock.calls.filter(call => call[0] === name);
+
+const originalConsoleError = console.error.bind(console);
+beforeAll(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.spyOn(console, 'error').mockImplementation((message?: unknown, ...rest: unknown[]) => {
+    if (!String(message).includes('react-test-renderer is deprecated')) originalConsoleError(message, ...rest);
+  });
+});
+afterAll(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+  tree.splice(0).forEach(renderer => act(() => renderer.unmount()));
+  vi.clearAllMocks();
+  clearAllCheckInDrafts();
+  mocks.values.clear();
+  mocks.approved.value = true;
+  Object.assign(server, { online: true, enabled: true, open: false, planRunning: false });
+  owner = `20000000-0000-4000-8000-${String(++owners).padStart(12, '0')}`;
+  mocks.sessionOwner.value = owner;
+  mocks.rpc.mockImplementation(answer);
+  mocks.signOut.mockResolvedValue({ error: null });
+  mocks.generate.mockResolvedValue({ status: 'content_pending' });
+  mocks.recordRun.mockResolvedValue({});
+  mocks.restore.mockImplementation(async () => (server.planRunning ? running() : null));
+  mocks.shelf.mockResolvedValue({
+    items: [shelfItem(SHELF_PRODUCT, 'Shelf oil'), shelfItem(PLAN_PRODUCT, 'Plan shampoo')], nextCursor: null,
+  });
+});
+
+describe('Today', () => {
+  it('shows the report link when reporting is available, before and during the check-in', async () => {
+    const renderer = await today();
+    expect(hasPressable(renderer, REPORT)).toBe(true);
+    await tap(renderer, CHECK_IN_START_LABEL);
+    expect(hasPressable(renderer, REPORT)).toBe(true);
+  });
+
+  it('hides the link while the wording is unapproved, and changes nothing else', async () => {
+    mocks.approved.value = false;
+    const renderer = await today();
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    expect(renderedText(renderer)).not.toContain('PLACEHOLDER');
+  });
+
+  it('hides the link when the server has reporting switched off', async () => {
+    server.enabled = false;
+    expect(hasPressable(await today(), REPORT)).toBe(false);
+  });
+
+  it('backing out of the report keeps the check-in and records nothing', async () => {
+    const renderer = await today();
+    await tap(renderer, CHECK_IN_START_LABEL);
+    await tap(renderer, 'None of these');
+    await tap(renderer, REPORT);
+    await tap(renderer, 'Go back');
+    expect(hasPressable(renderer, CHECK_IN_CONTINUE_LABEL)).toBe(true);
+    expect(loadCheckInDraft(owner)?.concerns).toEqual(['none']);
+    expect(rpcs('record_safety_stop')).toHaveLength(0);
+  });
+
+  it('shows only the stop screen while stopped', async () => {
+    server.open = true;
+    const renderer = await today();
+    expect(renderedText(renderer)).toContain(URGENT);
+    for (const label of [CHECK_IN_START_LABEL, CHECK_IN_CONTINUE_LABEL, GENERATE_LABEL, EXECUTION_START_LABEL, REPORT]) {
+      expect(hasPressable(renderer, label)).toBe(false);
+    }
+    expect(renderedText(renderer)).not.toContain('TODAY');
+  });
+
+  it('stops at once without waiting for the network', async () => {
+    const renderer = await today();
+    server.online = false;
+    await report(renderer);
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(false);
+  });
+
+  it('is at the idle check-in after lifting, with nothing kept from before', async () => {
+    const renderer = await today();
+    await checkIn(renderer);
+    await report(renderer);
+    expect(loadCheckInDraft(owner)).toBeNull();
+    await lift(renderer);
+    expect(renderedText(renderer)).not.toContain(URGENT);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    expect(hasPressable(renderer, GENERATE_LABEL)).toBe(false);
+  });
+
+  it('can keep the stop from the lift screen', async () => {
+    server.open = true;
+    const renderer = await today();
+    await tap(renderer, 'Lift this stop');
+    await tap(renderer, 'Keep the stop');
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(rpcs('lift_safety_stops')).toHaveLength(0);
+  });
+
+  it('a stop can be lifted when reporting is off, and no placeholder is shown', async () => {
+    mocks.approved.value = false;
+    server.open = true;
+    server.enabled = false;
+    const renderer = await today();
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(false);
+    await tap(renderer, 'Lift this stop');
+    expect(renderedText(renderer) + labelsOf(renderer).join()).not.toContain('PLACEHOLDER');
+    await tap(renderer, 'I want my hair guidance back on.');
+    await tap(renderer, 'Lift the stop');
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
+  it('a plan answered after the stop is thrown away', async () => {
+    const renderer = await today();
+    await checkIn(renderer);
+    let finish!: (value: unknown) => void;
+    mocks.generate.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    await tap(renderer, GENERATE_LABEL);
+    await report(renderer);
+    await act(async () => { finish(ready()); });
+    expect(renderedText(renderer)).toContain(URGENT);
+    await lift(renderer);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
+  it('asks about a stop when a plan cannot be made', async () => {
+    const renderer = await today();
+    await checkIn(renderer);
+    server.open = true;
+    mocks.generate.mockRejectedValueOnce(new Error('Today guidance could not be loaded.'));
+    await tap(renderer, GENERATE_LABEL);
+    expect(renderedText(renderer)).toContain(URGENT);
+  });
+
+  it('a refused run save shows the stop screen, even when the state cannot be read', async () => {
+    const renderer = await today();
+    await checkIn(renderer);
+    server.online = false;
+    mocks.generate.mockResolvedValueOnce({ ...ready(), status: 'needs_input', receipt: undefined });
+    mocks.recordRun.mockRejectedValueOnce(new Error('safety-stop-open'));
+    await tap(renderer, GENERATE_LABEL);
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(renderedText(renderer)).not.toContain(SAVE_FAILED);
+  });
+});
+
+describe('a running plan', () => {
+  beforeEach(() => { server.planRunning = true; });
+
+  it.each(['in_progress', 'paused'])('has one report control when %s, and using it removes the steps', async status => {
+    mocks.restore.mockImplementation(async () => (server.planRunning ? running(status) : null));
+    const renderer = await today();
+    expect(renderedText(renderer)).toContain('Step 1');
+    expect(renderer.root.findAll(node => node.type === 'button' as never && node.props.accessibilityLabel === REPORT)).toHaveLength(1);
+    await report(renderer);
+    expect(rpcs('record_safety_stop')[0]![1]).toMatchObject({ p_surface: 'plan' });
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(renderedText(renderer)).not.toContain('Step 1');
+    for (const label of [EXECUTION_PAUSE_LABEL, EXECUTION_RESUME_LABEL]) expect(hasPressable(renderer, label)).toBe(false);
+  });
+
+  it('has no control while the wording is unapproved', async () => {
+    mocks.approved.value = false;
+    const renderer = await today();
+    expect(renderedText(renderer)).toContain('Step 1');
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+  });
+
+  it('backing out returns to the same plan', async () => {
+    const renderer = await today();
+    await tap(renderer, REPORT);
+    await tap(renderer, 'Go back');
+    expect(hasPressable(renderer, EXECUTION_PAUSE_LABEL)).toBe(true);
+    expect(mocks.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the plan\'s products first and saves against the plan', async () => {
+    const renderer = await today();
+    await report(renderer);
+    await tap(renderer, 'Yes, save');
+    expect(labelsOf(renderer).filter((label, index, all) => label.startsWith('Product: ') && all.indexOf(label) === index))
+      .toEqual(['Product: Plan shampoo', 'Product: Shelf oil', 'Product: Not sure']);
+    await tap(renderer, 'Product: Plan shampoo');
+    expect(rpcs('save_safety_stop_details')[0]![1]).toMatchObject({
+      p_signs: ['swelling'], p_user_product_id: PLAN_PRODUCT, p_execution_id: EXECUTION_ID,
+    });
+  });
+
+  it('still allows "not sure" when the shelf cannot be read', async () => {
+    mocks.shelf.mockRejectedValue(new Error('offline'));
+    const renderer = await today();
+    await report(renderer);
+    await tap(renderer, 'Yes, save');
+    await tap(renderer, 'Product: Not sure');
+    expect(rpcs('save_safety_stop_details')[0]![1]).toMatchObject({ p_user_product_id: null });
+  });
+
+  it('offers what was added to the plan or used instead, named where a name is known', async () => {
+    const extra = '66666666-6666-4666-8666-666666666666';
+    mocks.shelf.mockRejectedValue(new Error('offline'));
+    const plan = running();
+    Object.assign(plan.execution.execution, {
+      extras: [{ shelfItemId: extra, itemName: 'Extra gel', reason: 'dry ends', recordedAt: T0 }],
+    });
+    mocks.restore.mockImplementation(async () => (server.planRunning ? plan : null));
+    const renderer = await today();
+    await report(renderer);
+    await tap(renderer, 'Yes, save');
+    expect(hasPressable(renderer, 'Product: Extra gel')).toBe(true);
+    // Leaving the screen must not lose which plan it was.
+    act(() => renderer.unmount());
+    expect(hasPressable(await today(), 'Product: Extra gel')).toBe(true);
+  });
+
+  it('does not come back after lifting', async () => {
+    const renderer = await today();
+    await report(renderer);
+    await lift(renderer);
+    expect(renderedText(renderer)).not.toContain('Step 1');
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
+  it('a safety-stop-open refusal shows the stop screen even when the state cannot be read', async () => {
+    const renderer = await today();
+    server.online = false;
+    mocks.transition.mockRejectedValueOnce(new Error('safety-stop-open'));
+    await tap(renderer, EXECUTION_PAUSE_LABEL);
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(hasPressable(renderer, EXECUTION_RETRY_LABEL)).toBe(false);
+  });
+
+  it.each(['execution-terminal', 'revision-conflict', 'Network request failed'])(
+    'checks for a stop from another device after %s', async code => {
+      const renderer = await today();
+      server.open = true;
+      mocks.transition.mockRejectedValueOnce(new Error(code));
+      await tap(renderer, EXECUTION_PAUSE_LABEL);
+      expect(renderedText(renderer)).toContain(URGENT);
+      expect(hasPressable(renderer, EXECUTION_RETRY_LABEL)).toBe(false);
+    });
+
+  it('keeps the plan and its message when a refusal was not about a stop', async () => {
+    const renderer = await today();
+    mocks.transition.mockRejectedValueOnce(new Error('revision-conflict'));
+    await tap(renderer, EXECUTION_PAUSE_LABEL);
+    expect(hasPressable(renderer, EXECUTION_RETRY_LABEL)).toBe(true);
+    expect(renderedText(renderer)).toContain('Step 1');
+  });
+});
+
+describe('starting a plan', () => {
+  it('reports each refusal once, and does not keep a start that a stop refused', async () => {
+    const onPlanRefused = vi.fn();
+    mocks.start.mockRejectedValue(new Error('safety-stop-open'));
+    const renderer = await render(createElement(ProtocolExecution, {
+      ownerId: owner, decision: decision() as never, onPlanRefused,
+    }));
+    await tap(renderer, EXECUTION_START_LABEL);
+    expect(onPlanRefused.mock.calls).toEqual([['safety-stop-open']]);
+    const first = mocks.start.mock.calls[0]![0].operationId;
+    await tap(renderer, EXECUTION_START_LABEL);
+    expect(mocks.start.mock.calls[1]![0].operationId).not.toBe(first);
+  });
+
+  it('checks again when retrying an unconfirmed start is refused', async () => {
+    const onPlanRefused = vi.fn();
+    mocks.start.mockRejectedValueOnce(new Error('Network request failed')).mockRejectedValueOnce(new Error('safety-stop-open'));
+    const renderer = await render(createElement(ProtocolExecution, {
+      ownerId: owner, decision: decision() as never, onPlanRefused,
+    }));
+    await tap(renderer, EXECUTION_START_LABEL);
+    await tap(renderer, EXECUTION_START_LABEL);
+    expect(onPlanRefused.mock.calls).toEqual([['unmapped'], ['safety-stop-open']]);
+  });
+});
+
+describe('Cue Check', () => {
+  const OVERALL = CUE_QUESTIONS.find(entry => entry.field === 'overallResult')!.prompt;
+  const step = {
+    stepId: 'step-1', position: 1, confirmedAt: T0, action: 'apply',
+    productId: PLAN_PRODUCT, productVersionId: null, toolId: null, toolVersionId: null,
+  };
+  // The form does not ask about reactions today, so the saved answer is added on the way to the server.
+  async function save(immediateReaction: string) {
+    const cue = createFakeCueServer([{ executionId: EXECUTION_ID, status: 'completed', confirmedSteps: [step] }]);
+    const renderer = await render(createElement(CueCheckJourney, {
+      owner,
+      api: {
+        ...cue.api,
+        recordCueCheck: (command: unknown) => {
+          const sent = command as { observation: Record<string, unknown> };
+          return cue.api.recordCueCheck({ ...sent, observation: { ...sent.observation, immediateReaction } });
+        },
+      },
+      loadRoutines: async () => ({ items: [] }),
+      intent: { executionId: EXECUTION_ID, status: 'completed' },
+    }));
+    await tap(renderer, `${OVERALL}: Better than usual`);
+    await tap(renderer, 'Save check-in');
+    expect(cue.callsNamed('record')).toHaveLength(1);
+    return renderer;
+  }
+
+  it('offers the report after a noticed reaction, without stopping anything', async () => {
+    const renderer = await save('some-noticed');
+    expect(hasPressable(renderer, REPORT)).toBe(true);
+    expect(rpcs('record_safety_stop')).toHaveLength(0);
+  });
+
+  it('does not offer it when no reaction was noticed', async () => {
+    expect(hasPressable(await save('none-noticed'), REPORT)).toBe(false);
+  });
+
+  it('does not offer it while the wording is unapproved', async () => {
+    mocks.approved.value = false;
+    expect(hasPressable(await save('some-noticed'), REPORT)).toBe(false);
+  });
+
+  it('does not offer it when an old check-in is opened', async () => {
+    const renderer = await save('some-noticed');
+    await tap(renderer, 'Back to check-ins');
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+  });
+
+  it('shows the stop screen after a report, and the records stay usable', async () => {
+    const renderer = await save('some-noticed');
+    await report(renderer);
+    expect(rpcs('record_safety_stop')[0]![1]).toMatchObject({ p_surface: 'cue_check' });
+    expect(renderedText(renderer)).toContain(URGENT);
+    await tap(renderer, 'Back to this check-in');
+    expect(renderedText(renderer)).toContain('I noticed a reaction');
+    expect(hasPressable(renderer, 'Correct this check-in')).toBe(true);
+  });
+
+  it('goes back to the check-in when the report is cancelled', async () => {
+    const renderer = await save('some-noticed');
+    await tap(renderer, REPORT);
+    await tap(renderer, 'Go back');
+    expect(hasPressable(renderer, 'Correct this check-in')).toBe(true);
+    expect(rpcs('record_safety_stop')).toHaveLength(0);
+  });
+});
+
+describe('the rest of the app', () => {
+  const user = () => ({ id: owner, email_confirmed_at: T0 }) as User;
+  const app = () => render(createElement(Records, { user: user() }));
+  const pendingKey = () => `strandcue-safety-stop-${owner}`;
+
+  it('takes the weather card away while stopped, shows the top, and brings the card back after', async () => {
+    const renderer = await app();
+    expect(renderedText(renderer)).toContain('WEATHER CARD');
+    expect(scrollTo).not.toHaveBeenCalled();
+    await report(renderer);
+    expect(renderedText(renderer)).not.toContain('WEATHER CARD');
+    expect(scrollTo).toHaveBeenCalledWith({ y: 0, animated: false });
+    await lift(renderer);
+    expect(renderedText(renderer)).toContain('WEATHER CARD');
+  });
+
+  it('keeps the shelf, history, check-ins, export and deletion open while stopped', async () => {
+    server.open = true;
+    const renderer = await app();
+    expect(renderedText(renderer)).toContain(URGENT);
+    const tab = (start: string) => labelsOf(renderer).find(label => label.startsWith(start))!;
+    await tap(renderer, tab('My Shelf'));
+    expect(renderedText(renderer)).toContain('SHELF SCREEN');
+    await tap(renderer, tab('Journey'));
+    expect(renderedText(renderer)).toContain('Look back');
+    await tap(renderer, 'Check-ins');
+    expect(renderedText(renderer)).toContain('Your check-ins');
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Export my data');
+    expect(renderedText(renderer)).toContain('EXPORT SCREEN');
+    await tap(renderer, 'Back to settings');
+    await tap(renderer, 'Delete my account');
+    expect(renderedText(renderer)).toContain('DELETION SCREEN');
+  });
+
+  it('signs out without asking when nothing is unsent', async () => {
+    const renderer = await app();
+    await report(renderer);
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks before signing out with an unsent stop; cancelling keeps the session and the stop', async () => {
+    const renderer = await app();
+    server.online = false;
+    await report(renderer);
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.values.has(pendingKey())).toBe(true);
+    await tap(renderer, 'Stay signed in');
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(mocks.values.has(pendingKey())).toBe(true);
+    await tap(renderer, labelsOf(renderer).find(label => label.startsWith('Today'))!);
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(renderedText(renderer)).toContain('TEST save?');
+  });
+
+  it('asks before signing out when a saved stop cannot be read back', async () => {
+    mocks.values.set(pendingKey(), 'damaged');
+    server.online = false;
+    const renderer = await app();
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    expect(hasPressable(renderer, 'Sign out anyway')).toBe(true);
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it('clears the stop and the held signs once the sign-out is confirmed', async () => {
+    const renderer = await app();
+    server.online = false;
+    await report(renderer);
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    await tap(renderer, 'Sign out anyway');
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.values.has(pendingKey())).toBe(false);
+    act(() => renderer.unmount());
+    const again = await today();
+    expect(renderedText(again)).not.toContain(URGENT);
+    expect(renderedText(again)).not.toContain('TEST save?');
+  });
+
+  it('learns of a stop from another device when the app comes back', async () => {
+    const renderer = await today();
+    server.open = true;
+    await act(async () => { emitAppStateChange('active'); });
+    await flush(12);
+    expect(renderedText(renderer)).toContain(URGENT);
+  });
+});

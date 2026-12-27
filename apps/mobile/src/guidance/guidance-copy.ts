@@ -383,6 +383,9 @@ export const CHECK_IN_SUMMARY_SESSION_ONLY =
  * nothing names a diagnosis, treatment, retailer or purchase.
  */
 
+/** Every control that opens the warning-sign report (SF-02). */
+export const SAFETY_REPORT_LABEL = 'Report a warning sign';
+
 export const EXECUTION_START_LABEL = 'Start this plan';
 export const EXECUTION_STARTING_LABEL = 'Starting…';
 export const EXECUTION_START_BODY =

@@ -31,6 +31,10 @@ vi.mock('react-native', () => {
   };
 });
 
+vi.mock('../../apps/mobile/src/client', () => ({
+  supabase: null,
+  secureStorage: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined },
+}));
 vi.mock('expo-crypto', () => ({
   randomUUID: () => {
     mocks.uuidCounter.value += 1;

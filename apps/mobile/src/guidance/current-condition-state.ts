@@ -117,6 +117,7 @@ export type PreflightAction =
   | { readonly type: 'complete_check_in'; readonly now: string }
   | { readonly type: 'back_to_check_in'; readonly error?: CheckInErrorCode }
   | { readonly type: 'reset' }
+  | { readonly type: 'safety_stopped' }
   | { readonly type: 'owner_changed'; readonly ownerId: string }
   | { readonly type: 'restore_check_in'; readonly draft: CheckInDraft }
   | { readonly type: 'generation_started'; readonly requestEpoch: number }
@@ -458,6 +459,11 @@ export function preflightReducer(
     }
     case 'reset': {
       if (state.phase === 'generating') return state;
+      return { ...state, phase: 'idle', checkIn: EMPTY_DRAFT, errors: [], result: null };
+    }
+    case 'safety_stopped': {
+      // Unlike a reset this also ends a generation: its late answer finds no
+      // request to apply to.
       return { ...state, phase: 'idle', checkIn: EMPTY_DRAFT, errors: [], result: null };
     }
     case 'owner_changed': {

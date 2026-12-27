@@ -36,6 +36,20 @@ export const CURRENT_SAFETY_CONTENT: SafetyContent = {
   liftConfirmation: 'PLACEHOLDER: lift confirmation',
 };
 
+/**
+ * What a stopped person sees. An account can be stopped by a build whose wording
+ * is approved and then opened in one whose wording is not. Placeholders never
+ * reach anyone, so that build only says what the app has done.
+ */
+export function shownSafetyContent(content: SafetyContent): SafetyContent {
+  if (isSafetyStopAvailable(content)) return content;
+  return {
+    ...content,
+    urgentCare: 'Your hair guidance is stopped because a warning sign was reported on your account.',
+    liftConfirmation: 'I want my hair guidance back on.',
+  };
+}
+
 /** Approved by a second person, never by its author alone. */
 export function isSafetyStopAvailable(content: SafetyContent): boolean {
   if (content.approval === null) return false;

@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react';
+import { useEffect, useRef, type ComponentRef, type PropsWithChildren } from 'react';
 import { toggleSelection } from './contracts';
 import { Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import brandIcon from '../assets/brand/icon.png';
@@ -45,8 +45,11 @@ export const styles = StyleSheet.create({
   error: { color: colors.error, fontSize: 14 },
   divider: { height: 1, backgroundColor: colors.line },
 });
-export function Page({ children }: PropsWithChildren) {
-  return <ScrollView style={styles.page} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+/** `showTop` scrolls back up when it turns true, so what appears there is seen. */
+export function Page({ children, showTop = false }: PropsWithChildren<{ showTop?: boolean }>) {
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => { if (showTop) scroll.current?.scrollTo({ y: 0, animated: false }); }, [showTop]);
+  return <ScrollView ref={scroll} style={styles.page} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <View style={styles.brand}>
       <View style={styles.brandIdentity}>
         <Image
