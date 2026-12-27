@@ -14,6 +14,7 @@ The homepage's main job is to get adults onto the waitlist.
 2. Fold the principles section into "How it works". Make "Join the waitlist" the main hero action.
 3. On phones, keep the navigation on one swipeable row.
 4. Polish spacing, heading sizes and section separation, in the current colours.
+5. Added 27 December: a solid dark homepage header and hero, with a coral headline phrase and main button. Step numbers change from coral to plum for readable contrast.
 
 ## Approaches
 

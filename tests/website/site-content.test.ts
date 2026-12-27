@@ -444,7 +444,7 @@ describe('public website content', () => {
         .toBeLessThanOrEqual(Date.parse(today));
     }
     expect(lastModified, 'the sitemap lastmod dates must match the pinned set').toEqual([
-      '2026-12-26', '2026-12-06', '2026-12-06', '2026-12-06', '2026-12-06',
+      '2026-12-27', '2026-12-06', '2026-12-06', '2026-12-06', '2026-12-06',
     ]);
   });
 

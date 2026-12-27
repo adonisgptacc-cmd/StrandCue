@@ -236,7 +236,7 @@ li + li { margin-top: .55rem; }
 .journey-loop li { display: grid; grid-template-columns: auto 1fr; gap: 1rem; padding: 1.5rem; background: var(--paper); }
 .journey-loop h3, .journey-loop p { margin-top: 0; }
 .journey-loop p { margin-bottom: 0; }
-.step-number { color: var(--accent); font-size: .8rem; font-weight: 800; letter-spacing: .08em; }
+.step-number { color: var(--plum); font-size: .8rem; font-weight: 800; letter-spacing: .08em; }
 .hair-life-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; margin-top: 2rem; }
 .status-card, .hair-life-card { padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: #fffaf5; }
 .hair-life-card { border-top: .4rem solid var(--plum); }
@@ -290,3 +290,13 @@ li + li { margin-top: .55rem; }
   .site-header .site-nav a { flex: none; }
   .hero-vision h1 { max-width: 13ch; font-size: clamp(2.5rem, 11vw, 3.5rem); }
 }
+
+/* Dark homepage header and hero. Solid ink, painted edge to edge without widening the page. */
+.home .site-header, .home .hero { color: var(--paper); background: var(--ink); box-shadow: 0 0 0 100vmax var(--ink); clip-path: inset(0 -100vmax); }
+.home .site-header { border-bottom-color: var(--quiet); }
+.home .site-header :focus-visible, .home .hero :focus-visible { outline-color: var(--paper); }
+.home .hero h1 em { color: var(--accent); }
+.home .hero .button, .home .hero .status-alpha { background: var(--accent); border-color: var(--accent); color: var(--ink); }
+.home .mock-screen { color: var(--ink); border-color: var(--plum); }
+.home .routine-mock figcaption { color: var(--line); }
+.home #waitlist { margin-top: clamp(2rem, 4vw, 3rem); }
