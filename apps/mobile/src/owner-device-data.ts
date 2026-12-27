@@ -1,6 +1,7 @@
 import { clearActivityDrafts } from './activity-drafts';
 import { secureStorage } from './client';
 import { clearReminderOwnerState } from './reminder-owner-lifecycle';
+import { clearSafetyStop } from './safety/safety-stop-store';
 import { clearServiceDrafts } from './service-form';
 import { clearShelfDrafts } from './shelf-drafts';
 import { clearToolDrafts } from './tool-drafts';
@@ -20,6 +21,7 @@ export async function clearOwnerDeviceData(owner: string): Promise<void> {
     async () => clearToolDrafts(secureStorage, owner),
     async () => clearActivityDrafts(secureStorage, owner),
     async () => clearReminderOwnerState(owner),
+    async () => clearSafetyStop(secureStorage, owner),
     async () => createWeatherStorage(secureStorage, owner).clearOwner(),
   ].map(clear => clear()));
   if (results.some(result => result.status === 'rejected')) throw new Error('device-cleanup-incomplete');

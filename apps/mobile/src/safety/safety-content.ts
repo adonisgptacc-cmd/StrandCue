@@ -1,0 +1,42 @@
+/**
+ * The words of the safety stop (SF-02) and the record of who approved them.
+ * Nothing here is real wording: it is written and approved outside the build,
+ * and until then `approval` stays null and nobody is offered the report.
+ */
+
+import type { SafetySign } from '../../../../packages/domain/src/safety-stop.ts';
+
+export interface SafetyContent {
+  readonly version: string;
+  readonly approval: {
+    readonly author: string;
+    readonly reviewer: string;
+    readonly source: string;
+    readonly approvedAt: string;
+  } | null;
+  readonly signs: Record<SafetySign, string>;
+  readonly urgentCare: string;
+  readonly savePrompt: string;
+  readonly liftConfirmation: string;
+}
+
+export const CURRENT_SAFETY_CONTENT: SafetyContent = {
+  version: 'unapproved-1',
+  approval: null,
+  signs: {
+    'severe-burning': 'PLACEHOLDER: severe burning',
+    'swelling': 'PLACEHOLDER: swelling',
+    'breathing-difficulty': 'PLACEHOLDER: breathing difficulty',
+    'eye-exposure': 'PLACEHOLDER: eye exposure',
+    'open-wound': 'PLACEHOLDER: open wound',
+    'sudden-patchy-loss': 'PLACEHOLDER: sudden patchy loss',
+  },
+  urgentCare: 'PLACEHOLDER: urgent-care wording',
+  savePrompt: 'PLACEHOLDER: ask whether to save what happened',
+  liftConfirmation: 'PLACEHOLDER: lift confirmation',
+};
+
+/** Approved by a second person, never by its author alone. */
+export function isSafetyStopAvailable(content: SafetyContent): boolean {
+  return content.approval !== null && content.approval.author.trim() !== content.approval.reviewer.trim();
+}
