@@ -1,0 +1,116 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { SafetySignSchema } from '../../packages/domain/src/safety-stop';
+import { holdSigns, useSafetyDetails } from '../../apps/mobile/src/safety/safety-details';
+import { useSafetyStop } from '../../apps/mobile/src/safety/use-safety-stop';
+import { flush } from '../helpers/native-render';
+
+const OWNER = '11111111-1111-4111-8111-111111111111';
+const REPORT = '33333333-3333-4333-8333-333333333333';
+
+const mocks = vi.hoisted(() => ({
+  values: new Map<string, string>(),
+  analytics: [] as unknown[][],
+  crashes: [] as unknown[][],
+  rpc: vi.fn(),
+  failSave: { value: true },
+  ids: { counter: 0 },
+}));
+
+vi.mock('react-native', () => ({ AppState: { addEventListener: () => ({ remove() {} }) } }));
+vi.mock('expo-crypto', () => ({ randomUUID: () => `00000000-0000-4000-8000-${String(++mocks.ids.counter).padStart(12, '0')}` }));
+vi.mock('../../apps/mobile/src/analytics.ts', () => ({
+  createAnalytics: () => ({
+    enabled: true, setConsent: () => undefined,
+    track: (...payload: unknown[]) => { mocks.analytics.push(payload); },
+  }),
+}));
+vi.mock('../../apps/mobile/src/crash-report.ts', () => ({
+  createCrashReporter: () => ({ report: (...payload: unknown[]) => { mocks.crashes.push(payload); } }),
+}));
+vi.mock('../../apps/mobile/src/client.ts', () => ({
+  secureStorage: {
+    getItem: async (key: string) => mocks.values.get(key) ?? null,
+    setItem: async (key: string, value: string) => { mocks.values.set(key, value); },
+    removeItem: async (key: string) => { mocks.values.delete(key); },
+  },
+  supabase: {
+    rpc: mocks.rpc,
+    auth: { getSession: async () => ({ data: { session: { user: { id: OWNER } } }, error: null }) },
+  },
+}));
+
+const signs = SafetySignSchema.options;
+const logged: unknown[][] = [];
+/** Errors keep their text in properties JSON would drop. */
+const spelled = (value: unknown) => JSON.stringify(value, (_key, entry: unknown) =>
+  entry instanceof Error ? { ...entry, text: `${entry.name}: ${entry.message}`, stack: entry.stack } : entry);
+
+beforeAll(() => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+    vi.spyOn(console, method).mockImplementation((...payload: unknown[]) => {
+      if (!String(payload[0]).includes('react-test-renderer is deprecated')) logged.push(payload);
+    });
+  }
+});
+
+describe('what the safety stop sends elsewhere', () => {
+  it('leaves no sign key in analytics, crash reports or logs, through a failed save and a saved one', async () => {
+    const state = { enabled: true, open: true, openSince: '2026-12-27T10:00:00+00:00' };
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === 'record_safety_stop') return { data: { reportId: REPORT, state }, error: null };
+      if (name === 'consent_set') return { data: { purpose: args.p_purpose, granted: true, recordedAt: state.openSince }, error: null };
+      // A database error can repeat what it was given.
+      if (name === 'save_safety_stop_details') {
+        return mocks.failSave.value
+          ? { data: null, error: new Error(`rejected ${JSON.stringify(args.p_signs)}`) }
+          : { data: { reportId: REPORT }, error: null };
+      }
+      return { data: state, error: null };
+    });
+
+    let stop!: ReturnType<typeof useSafetyStop>;
+    let details!: ReturnType<typeof useSafetyDetails>;
+    function Probe() {
+      stop = useSafetyStop(OWNER);
+      details = useSafetyDetails(OWNER, stop.reportId);
+      return null;
+    }
+    await act(async () => { create(createElement(Probe)); });
+    await flush(12);
+
+    await act(async () => { holdSigns(OWNER, signs); await stop.report('check_in'); });
+    await flush(12);
+    // The record kept on the device holds no sign either.
+    const stored = [...mocks.values];
+    await act(async () => { details.accept(); });
+    await act(async () => { details.choose(null, null); });
+    await flush(12);
+    expect(details.step).toBe('failed');
+    mocks.failSave.value = false;
+    await act(async () => { details.send(); });
+    await flush(12);
+    expect(details.step).toBe('saved');
+
+    // The signs did reach the database, so the silence below means something.
+    const saves = mocks.rpc.mock.calls.filter(call => call[0] === 'save_safety_stop_details');
+    expect(saves).toHaveLength(2);
+    expect(saves[1]![1]).toMatchObject({ p_signs: [...signs] });
+    const elsewhere = spelled({ analytics: mocks.analytics, crashes: mocks.crashes, logged, stored, device: [...mocks.values] });
+    for (const sign of signs) expect(elsewhere).not.toContain(sign);
+  });
+
+  it('has no path from the safety code to analytics, crash reports, the console or notifications', () => {
+    const folder = new URL('../../apps/mobile/src/safety/', import.meta.url);
+    const files = readdirSync(folder);
+    expect(files.length).toBeGreaterThan(0);
+    for (const name of files) {
+      const source = readFileSync(new URL(name, folder), 'utf8');
+      expect(source, name).not.toMatch(/analytics|crash-report|console\.|notification/i);
+    }
+  });
+});

@@ -24,6 +24,9 @@ import type { TodayServerResult as TodayGuidanceResult } from './today-guidance-
  * in the actions so every transition stays deterministic.
  */
 
+/** A safety stop is never a result here: it replaces the whole screen. */
+type ShownResult = Exclude<TodayGuidanceResult, { readonly status: 'safety_stop' }>;
+
 export type PreflightPhase =
   | 'idle'
   | 'checking_in'
@@ -103,7 +106,7 @@ export interface PreflightState {
   readonly requestEpoch: number;
   readonly checkIn: CheckInDraft;
   readonly errors: readonly CheckInErrorCode[];
-  readonly result: TodayGuidanceResult | null;
+  readonly result: ShownResult | null;
 }
 
 export type PreflightAction =
@@ -124,7 +127,7 @@ export type PreflightAction =
   | {
       readonly type: 'generation_finished';
       readonly requestEpoch: number;
-      readonly result: TodayGuidanceResult;
+      readonly result: ShownResult;
     };
 
 const EMPTY_DRAFT: CheckInDraft = {

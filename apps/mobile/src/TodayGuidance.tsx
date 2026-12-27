@@ -340,6 +340,11 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
         ...(assessmentId ? { assessmentId } : {}),
       });
       if (!live()) return;
+      // Held as a refusal, so it shows even where this device thought it was clear.
+      if (result.status === 'safety_stop') {
+        planRefused('safety-stop-open');
+        return;
+      }
 
       dispatch({ type: 'generation_finished', requestEpoch: current, result });
 

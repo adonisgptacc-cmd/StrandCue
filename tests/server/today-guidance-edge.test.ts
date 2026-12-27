@@ -62,8 +62,10 @@ function harness(overrides: Partial<TodayEdgeDependencies> = {}) {
     inputFingerprint: 'a'.repeat(64),
     status: 'ready',
   }));
+  const readSafetyStop = vi.fn(async (_token: string) => false);
   const deps: TodayEdgeDependencies = {
     authenticate,
+    readSafetyStop,
     reserveRequest,
     readRevision,
     generate,
@@ -71,7 +73,7 @@ function harness(overrides: Partial<TodayEdgeDependencies> = {}) {
     now: () => new Date(AS_OF),
     ...overrides,
   };
-  return { deps, authenticate, reserveRequest, readRevision, generate, persistReady };
+  return { deps, authenticate, reserveRequest, readRevision, readSafetyStop, generate, persistReady };
 }
 
 describe('server Today guidance boundary', () => {
@@ -84,6 +86,32 @@ describe('server Today guidance boundary', () => {
     expect(h.generate).toHaveBeenCalledWith(expect.objectContaining({ ownerId: USER, requestId: REQUEST }), 'user-token');
     expect(h.persistReady).toHaveBeenCalledWith(USER, expect.objectContaining({ status: 'ready' }), 3);
     expect(JSON.stringify(await response.json())).not.toContain('privateFact');
+  });
+
+  it('answers safety_stop while a stop is open, without evaluating or writing', async () => {
+    const h = harness({ readSafetyStop: vi.fn(async () => true) });
+    const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }), h.deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'safety_stop' });
+    expect(h.deps.readSafetyStop).toHaveBeenCalledWith('user-token');
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.persistReady).not.toHaveBeenCalled();
+  });
+
+  it('answers safety_stop when the writer refuses a plan because of a later stop', async () => {
+    const h = harness({ persistReady: vi.fn(async () => { throw new Error('safety-stop-open'); }) });
+    const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }), h.deps);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 'safety_stop' });
+  });
+
+  it('refuses to evaluate when the stop cannot be read', async () => {
+    const h = harness({ readSafetyStop: vi.fn(async () => { throw new Error('rpc missing'); }) });
+    const response = await handleTodayGuidanceRequest(request({ requestId: REQUEST, goalId: 'basic_wash' }), h.deps);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: 'source-unavailable' });
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.persistReady).not.toHaveBeenCalled();
   });
 
   it('rejects forged owner and decision fields before source reads', async () => {
@@ -338,6 +366,7 @@ describe('deployed adapter with published production content', () => {
     edgeMocks.ownerRpc.mockImplementation(async (name: string) => ({
       data: name === 'get_guidance_source_revision' ? 2
         : name === 'reserve_today_guidance_request' ? { allowed: true }
+        : name === 'get_safety_stop_state' ? { enabled: false, open: false, openSince: null }
         : name === 'get_passport' ? null
           : { items: [], nextCursor: null },
       error: null,
@@ -359,6 +388,7 @@ describe('deployed adapter with published production content', () => {
       expect(edgeMocks.getUser).toHaveBeenCalledWith('user-token');
       expect(edgeMocks.ownerRpc).toHaveBeenCalledWith('get_guidance_source_revision', {});
       expect(edgeMocks.adminRpc).not.toHaveBeenCalled();
+      expect(edgeMocks.ownerRpc).toHaveBeenCalledWith('get_safety_stop_state', {});
       const scopedClients = edgeMocks.createClient.mock.calls.filter(call => call[2]?.global?.headers?.Authorization);
       expect(scopedClients.length).toBeGreaterThan(0);
       expect(scopedClients.every(call => call[2].global.headers.Authorization === 'Bearer user-token')).toBe(true);

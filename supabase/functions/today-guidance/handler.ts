@@ -75,6 +75,8 @@ export interface TodayEdgeDependencies {
   readonly reserveRequest: (token: string) => Promise<void>;
   /** Reads only under that user's JWT; the RPC derives its own owner. */
   readonly readRevision: (token: string) => Promise<number>;
+  /** Whether this owner has an open safety stop, read under their own JWT. */
+  readonly readSafetyStop: (token: string) => Promise<boolean>;
   /** The owner-scoped RPC derives its owner from the verified user's JWT. */
   readonly loadAssessment?: (token: string, assessmentId: string) => Promise<unknown>;
   /** Service-only read of the exact current published rule and its content digest. */
@@ -139,6 +141,8 @@ export async function handleTodayGuidanceRequest(
 
   try {
     await dependencies.reserveRequest(token);
+    // Nothing is evaluated for a stopped owner; a failed read refuses too.
+    if (await dependencies.readSafetyStop(token)) return json({ status: 'safety_stop' });
     let assessment: z.output<typeof AssessmentSchema> | null = null;
     if (command.assessmentId) {
       if (!dependencies.loadAssessment) return json({ error: 'source-unavailable' }, 503);
@@ -226,6 +230,10 @@ export async function handleTodayGuidanceRequest(
     const { prepared: _prepared, ...publicResult } = result;
     return json({ ...publicResult, receipt });
   } catch (error) {
+    // A stop recorded after the check above: the database refuses the write.
+    if (error instanceof Error && error.message === 'safety-stop-open') {
+      return json({ status: 'safety_stop' });
+    }
     if (error instanceof Error && error.message === 'guidance-rate-limited') {
       return json({ error: 'rate-limited' }, 429);
     }

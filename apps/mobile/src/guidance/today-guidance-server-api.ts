@@ -138,6 +138,7 @@ export type ServerDecisionResult = {
 export type TodayServerResult = ServerDecisionResult
   | { readonly status: 'needs_setup'; readonly missing: readonly GuidanceGap[]; readonly setup?: readonly GuidanceGap[] }
   | { readonly status: 'content_pending' }
+  | { readonly status: 'safety_stop' }
   | { readonly status: 'source_error'; readonly detail: string; readonly incompleteSources?: readonly GuidanceIncompleteSource[] };
 
 export function hasMatchingTrustedReceipt(result: TodayServerResult): result is ServerDecisionResult & { readonly status: 'ready'; readonly receipt: z.output<typeof receipt> } {
@@ -154,7 +155,7 @@ export async function requestTodayGuidance(command: { readonly requestId: string
   const { data, error } = await supabase.functions.invoke('today-guidance', { body: parsed });
   if (error) throw new Error('Today guidance could not be loaded. Please try again.');
   const status = z.object({ status: z.string() }).passthrough().parse(data).status;
-  if (status === 'content_pending') return { status };
+  if (status === 'content_pending' || status === 'safety_stop') return { status };
   if (status === 'needs_setup') {
     return z.object({ status: z.literal('needs_setup'), missing: z.array(GuidanceGapSchema), setup: z.array(GuidanceGapSchema).optional() }).parse(data);
   }

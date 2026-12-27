@@ -368,6 +368,21 @@ describe('Today', () => {
     expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
   });
 
+  it('a safety_stop answer shows the stop screen, even when this device thought it was clear', async () => {
+    const renderer = await today();
+    await checkIn(renderer);
+    server.online = false;
+    mocks.generate.mockResolvedValueOnce({ status: 'safety_stop' });
+    await tap(renderer, GENERATE_LABEL);
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(hasPressable(renderer, GENERATE_LABEL)).toBe(false);
+    expect(mocks.recordRun).not.toHaveBeenCalled();
+    server.online = true;
+    server.open = true;
+    await lift(renderer);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
   it('asks about a stop when a plan cannot be made', async () => {
     const renderer = await today();
     await checkIn(renderer);
