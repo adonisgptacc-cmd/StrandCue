@@ -27,8 +27,8 @@ async function openReportOnly(owner = USER_A) {
 const recordStop = async (operationId: string = crypto.randomUUID()) => (await db.query<{ result: any }>(
   "select public.record_safety_stop($1,'plan',now()) result", [operationId])).rows[0]!.result;
 
-const lift = async () => (await db.query<{ result: any }>(
-  'select public.lift_safety_stops($1) result', [crypto.randomUUID()])).rows[0]!.result;
+const lift = async (operationId: string = crypto.randomUUID()) => (await db.query<{ result: any }>(
+  'select public.lift_safety_stops($1) result', [operationId])).rows[0]!.result;
 
 async function recordServerRun(owner = USER_A) {
   const id = crypto.randomUUID();
@@ -234,8 +234,8 @@ describe('safety stop: guidance is refused', () => {
     const { rows } = await privileged<{ name: string; config: string[] }>(db, `select proname name, proconfig config
       from pg_proc where pronamespace='strandcue_private'::regnamespace and prosecdef and proname in
         ('safety_stop_require_owner','get_safety_stop_state','record_safety_stop','lift_safety_stops',
-         'refuse_during_safety_stop')`);
-    expect(rows).toHaveLength(5);
+         'refuse_during_safety_stop','lock_for_safety_stop','end_plans_for_safety_stop')`);
+    expect(rows).toHaveLength(7);
     for (const row of rows) expect(row).toEqual({ name: row.name, config: ['search_path=pg_catalog, pg_temp'] });
   });
 
@@ -263,6 +263,58 @@ describe('safety stop: guidance is refused', () => {
     await lift();
     await expect(command(executionId, 1, { kind: 'resume' })).rejects.toThrow(/execution-terminal/);
     expect(await executions()).toMatchObject([{ status: 'abandoned' }]);
+  });
+
+  // A device can hold a stop the server never took: its record was damaged, or
+  // reporting was switched off. Its lift is then the first the server hears.
+  it.each(['nothing was reported', 'reporting is switched off'])('lifting ends running and paused plans when %s', async (reason) => {
+    const running = await startPlan();
+    await command(running, 0, confirm);
+    const paused = await startPlan();
+    await command(paused, 0, { kind: 'pause' });
+    const others = await (async () => {
+      await asUser(db, USER_B);
+      const id = await startRun(await seedRun(db, USER_B));
+      await asUser(db, USER_A);
+      return id;
+    })();
+    if (reason === 'reporting is switched off') {
+      await privileged(db, 'update strandcue_private.safety_stop_settings set enabled=false');
+      expect(await failureOf(() => recordStop())).toMatchObject({ message: 'safety-stop-disabled' });
+    }
+    expect(await lift()).toMatchObject({ lifted: 0, state: { open: false } });
+    const ended = await executions();
+    expect(ended.map(row => row.status)).toEqual(['abandoned', 'abandoned']);
+    for (const row of ended) expect(row.execution.closeReason).toBe('safety-stop');
+    // What was already confirmed stays.
+    expect(ended.find(row => row.execution_id === running).execution.steps[0].state).toBe('confirmed');
+    const { rows } = await privileged<any>(db,
+      'select status from public.protocol_executions where execution_id=$1', [others]);
+    expect(rows).toEqual([{ status: 'in_progress' }]);
+  });
+
+  it('lifting an open stop ends a plan that is still live beside it', async () => {
+    await startPlan();
+    await openReportOnly();
+    expect(await lift()).toMatchObject({ lifted: 1, state: { open: false } });
+    expect(await executions()).toMatchObject([{ status: 'abandoned' }]);
+  });
+
+  it('a retried lift does not end a plan started since', async () => {
+    const operationId = crypto.randomUUID();
+    await recordStop();
+    await lift(operationId);
+    await startPlan();
+    expect(await lift(operationId)).toMatchObject({ lifted: 1 });
+    expect(await executions()).toMatchObject([{ status: 'in_progress' }]);
+  });
+
+  it('lifting leaves a completed plan and its cue checks alone', async () => {
+    const { executionId } = await seedCompletedExecution(db);
+    const cue = await recordCue(db, { executionId });
+    await lift();
+    expect(await executions()).toMatchObject([{ status: 'completed' }]);
+    await correctCue(db, { recordId: cue.recordId });
   });
 
   it('a retried report after lifting does not end a newer plan', async () => {

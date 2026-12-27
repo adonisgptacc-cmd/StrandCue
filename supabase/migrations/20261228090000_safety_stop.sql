@@ -99,13 +99,54 @@ end;
 $$;
 alter function strandcue_private.get_safety_stop_state() owner to strandcue_mutator;
 
+-- One owner at a time, so a retry converges on the first report or lift.
+--
+-- Lock order. A competing write waits for the stop lock at the guard below
+-- while holding other locks. Taking those first means no two sessions can
+-- wait for each other:
+--   1. the profile: saving a run holds it when it reaches the guard, and the
+--      inserts here need it for their foreign key;
+--   2. the start gate: after it no new plan can appear, so step 3 is complete;
+--   3. the open plans: a command holds its plan when it reaches the guard;
+--   4. the stop itself, which the guard takes in shared mode.
+create function strandcue_private.lock_for_safety_stop(p_uid uuid)
+returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  perform 1 from public.profiles
+    where user_id = p_uid and account_status = 'active' for key share;
+  if not found then raise exception 'account-not-active' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('safety-stop-start'), hashtext(p_uid::text));
+  perform 1 from public.protocol_executions
+    where user_id = p_uid and status in ('in_progress', 'paused')
+    order by execution_id for update;
+  perform pg_advisory_xact_lock(hashtext('safety-stop'), hashtext(p_uid::text));
+end;
+$$;
+alter function strandcue_private.lock_for_safety_stop(uuid) owner to strandcue_mutator;
+
+-- Call only after the locks above: it reads the plans again now that nothing
+-- can change.
+create function strandcue_private.end_plans_for_safety_stop(p_uid uuid)
+returns void language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  plan record;
+begin
+  for plan in select e.execution_id, e.revision from public.protocol_executions e
+    where e.user_id = p_uid and e.status in ('in_progress', 'paused')
+  loop
+    perform strandcue_private.apply_execution_command(gen_random_uuid(), plan.execution_id,
+      plan.revision, jsonb_build_object('kind', 'abandon', 'reason', 'safety-stop'), now());
+  end loop;
+end;
+$$;
+alter function strandcue_private.end_plans_for_safety_stop(uuid) owner to strandcue_mutator;
+
 create function strandcue_private.record_safety_stop(
   p_operation_id uuid, p_surface text, p_reported_at timestamptz
 ) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   uid uuid := strandcue_private.safety_stop_require_owner();
   report uuid;
-  plan record;
 begin
   if p_operation_id is null or p_reported_at is null or p_surface is null
     or not isfinite(p_reported_at)
@@ -115,38 +156,16 @@ begin
   if not exists (select 1 from strandcue_private.safety_stop_settings s where s.enabled) then
     raise exception 'safety-stop-disabled' using errcode = 'P0001';
   end if;
-  -- One owner at a time, so a retry converges on the first report.
-  --
-  -- Lock order. A competing write waits for the stop lock at the guard below
-  -- while holding other locks. Taking those first means no two sessions can
-  -- wait for each other:
-  --   1. the profile: saving a run holds it when it reaches the guard, and the
-  --      inserts here need it for their foreign key;
-  --   2. the start gate: after it no new plan can appear, so step 3 is complete;
-  --   3. the open plans: a command holds its plan when it reaches the guard;
-  --   4. the stop itself, which the guard takes in shared mode.
-  perform 1 from public.profiles
-    where user_id = uid and account_status = 'active' for key share;
-  if not found then raise exception 'account-not-active' using errcode = '42501'; end if;
-  perform pg_advisory_xact_lock(hashtext('safety-stop-start'), hashtext(uid::text));
-  perform 1 from public.protocol_executions
-    where user_id = uid and status in ('in_progress', 'paused')
-    order by execution_id for update;
-  perform pg_advisory_xact_lock(hashtext('safety-stop'), hashtext(uid::text));
+  perform strandcue_private.lock_for_safety_stop(uid);
   select r.id into report from public.safety_reports r
     where r.user_id = uid and r.operation_id = p_operation_id;
   if not found then
     insert into public.safety_reports (user_id, operation_id, reported_at, surface)
       values (uid, p_operation_id, least(p_reported_at, now()), p_surface)
       returning id into report;
-    -- Read again now that nothing can change. A retried report skips this, so
-    -- it cannot end a plan started after the stop was lifted.
-    for plan in select e.execution_id, e.revision from public.protocol_executions e
-      where e.user_id = uid and e.status in ('in_progress', 'paused')
-    loop
-      perform strandcue_private.apply_execution_command(gen_random_uuid(), plan.execution_id,
-        plan.revision, jsonb_build_object('kind', 'abandon', 'reason', 'safety-stop'), now());
-    end loop;
+    -- A retried report skips this, so it cannot end a plan started after the
+    -- stop was lifted.
+    perform strandcue_private.end_plans_for_safety_stop(uid);
   end if;
   return jsonb_build_object('reportId', report,
     'state', strandcue_private.get_safety_stop_state());
@@ -163,14 +182,14 @@ begin
   if p_operation_id is null then
     raise exception 'invalid-operation' using errcode = '22023';
   end if;
-  -- Profile first, as in record_safety_stop: the receipt insert needs it.
-  perform 1 from public.profiles
-    where user_id = uid and account_status = 'active' for key share;
-  if not found then raise exception 'account-not-active' using errcode = '42501'; end if;
-  perform pg_advisory_xact_lock(hashtext('safety-stop'), hashtext(uid::text));
+  perform strandcue_private.lock_for_safety_stop(uid);
   select o.lifted into closed from strandcue_private.safety_lift_operations o
     where o.user_id = uid and o.operation_id = p_operation_id;
   if not found then
+    -- A device can hold a stop that never got here: its record was damaged, or
+    -- recording was switched off. The plan from before it ends now, so that it
+    -- cannot come back. A retried lift skips this.
+    perform strandcue_private.end_plans_for_safety_stop(uid);
     update public.safety_reports set lifted_at = now()
       where user_id = uid and lifted_at is null;
     get diagnostics closed = row_count;
@@ -206,6 +225,8 @@ end;
 $$;
 
 revoke all on function strandcue_private.safety_stop_require_owner(),
+  strandcue_private.lock_for_safety_stop(uuid),
+  strandcue_private.end_plans_for_safety_stop(uuid),
   strandcue_private.get_safety_stop_state(),
   strandcue_private.record_safety_stop(uuid,text,timestamptz),
   strandcue_private.lift_safety_stops(uuid),

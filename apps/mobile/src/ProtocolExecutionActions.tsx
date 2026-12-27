@@ -10,7 +10,6 @@ import {
   EXECUTION_RESUME_LABEL,
   EXECUTION_RETRY_LABEL,
   EXECUTION_SAVE_UNCONFIRMED,
-  SAFETY_REPORT_LABEL,
 } from './guidance/guidance-copy';
 import { Button, styles } from './ui';
 
@@ -28,8 +27,6 @@ export interface ExecutionActionsProps {
   /** Withdrawn content: nothing may continue the plan, only hold or end it. */
   readonly withdrawn?: boolean;
   readonly onRetry: () => void;
-  /** Absent when a warning sign cannot be reported here. */
-  readonly onReportSafety?: () => void;
 }
 
 export function ExecutionActions({
@@ -45,12 +42,9 @@ export function ExecutionActions({
   onArmExtra,
   withdrawn = false,
   onRetry,
-  onReportSafety,
 }: ExecutionActionsProps) {
   const pendingSteps = execution.steps.filter(step => step.state === 'pending');
   return <>
-    {/* Never disabled: a save in progress must not hold up a report. */}
-    {onReportSafety !== undefined && <Button title={SAFETY_REPORT_LABEL} secondary onPress={onReportSafety} />}
     {!saveFailed && saveError !== null && (
       <View style={styles.notice}>
         <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>

@@ -6,10 +6,12 @@ import type { ProgrammeController } from './programme-state.ts';
 import { useProgrammeController } from './programme-controller-view.ts';
 import { Button, styles } from './ui.tsx';
 
-export function ProgrammeActions({ detail, saving, failure, reloadRequired, controller, blocked = false }: {
+export function ProgrammeActions({ detail, saving, failure, reloadRequired, controller, blocked = false, stopped = false }: {
   readonly detail: ProgrammeDetail | null; readonly saving: boolean; readonly failure: ProgrammeFailure | null;
   readonly reloadRequired: boolean; readonly controller: ProgrammeController;
   readonly blocked?: boolean;
+  /** During a safety stop a programme can only be left: the server refuses the rest. */
+  readonly stopped?: boolean;
 }) {
   const state = useProgrammeController(controller);
   detail = state.selected !== null && state.selected.history !== undefined
@@ -19,7 +21,7 @@ export function ProgrammeActions({ detail, saving, failure, reloadRequired, cont
   if (reloadRequired) return <View style={styles.notice}><Text style={styles.body}>{failure?.message}</Text><Button title="Show the latest programme" onPress={() => { void controller.retry(); }} /></View>;
   if (state.phase === 'offline-pending') return <View style={styles.notice}><Text style={styles.body}>{failure?.message}</Text><Button title="Try saving again" onPress={() => { void controller.retry(); }} /></View>;
   if (detail.status !== 'active') return null;
-  if (blocked) {
+  if (blocked || stopped) {
     if (state.confirmation === 'abandon') return <View style={styles.card}><Text style={styles.body}>Your past history stays in Journey. This cannot be undone.</Text><Button title="Confirm: stop this programme" onPress={() => { void controller.confirm(); }} /><Button secondary title="Keep this programme" onPress={controller.cancelConfirmation} /></View>;
     return <Button secondary title="Stop this programme" disabled={saving} onPress={controller.startAbandon} />;
   }

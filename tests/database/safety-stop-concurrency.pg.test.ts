@@ -179,6 +179,71 @@ suite('real-Postgres safety stop races', () => {
     expect(await plan(executionId)).toEqual({ status: 'abandoned', step: 'pending' });
   });
 
+  // No report is open here: the lift is the first the server hears of the stop.
+  it('a start racing a lift is ended when it comes first', async () => {
+    const executionId = crypto.randomUUID();
+    const runId = await seedRun();
+    const starter = await session(), lifter = await session();
+    await starter.query('begin');
+    await starter.query(startSql, startArgs(runId, executionId));
+    const lift = send(lifter, liftSql, operation());
+    await observeBlocking(lifter, starter);
+    await starter.query('commit');
+    await lift;
+    expect(await plan(executionId)).toMatchObject({ status: 'abandoned' });
+  });
+
+  it('a start racing a lift is a new plan when it comes second', async () => {
+    const executionId = crypto.randomUUID();
+    const runId = await seedRun();
+    const starter = await session(), lifter = await session();
+    await lifter.query('begin');
+    await lifter.query(liftSql, operation());
+    const start = send(starter, startSql, startArgs(runId, executionId));
+    await observeBlocking(starter, lifter);
+    await lifter.query('commit');
+    await start;
+    expect(await plan(executionId)).toMatchObject({ status: 'in_progress' });
+  });
+
+  it('a step confirm racing a lift does not deadlock (confirm first)', async () => {
+    const executionId = await seedPlan();
+    const confirmer = await session(), lifter = await session();
+    await confirmer.query('begin');
+    await confirmer.query(confirmSql, [crypto.randomUUID(), executionId]);
+    const lift = send(lifter, liftSql, operation());
+    await observeBlocking(lifter, confirmer);
+    await confirmer.query('commit');
+    await lift;
+    expect(await plan(executionId)).toEqual({ status: 'abandoned', step: 'confirmed' });
+  });
+
+  it('a step confirm racing a lift does not deadlock (lift first)', async () => {
+    const executionId = await seedPlan();
+    const confirmer = await session(), lifter = await session();
+    await lifter.query('begin');
+    await lifter.query(liftSql, operation());
+    const confirm = send(confirmer, confirmSql, [crypto.randomUUID(), executionId]);
+    await observeBlocking(confirmer, lifter);
+    await lifter.query('commit');
+    await expect(confirm).rejects.toThrow(/revision-conflict/);
+    expect(await plan(executionId)).toEqual({ status: 'abandoned', step: 'pending' });
+  });
+
+  it.each(['stop', 'lift'])('a stop and a lift from two devices do not deadlock (%s first)', async (first) => {
+    const executionId = await seedPlan();
+    const holder = await session(), waiter = await session();
+    const [firstSql, secondSql] = first === 'stop' ? [stopSql, liftSql] : [liftSql, stopSql];
+    await holder.query('begin');
+    await holder.query(firstSql, operation());
+    const second = send(waiter, secondSql, operation());
+    await observeBlocking(waiter, holder);
+    await holder.query('commit');
+    await second;
+    expect(await plan(executionId)).toMatchObject({ status: 'abandoned' });
+    expect(await openReports()).toBe(first === 'stop' ? 0 : 1);
+  });
+
   it('confirming a plan that started while the stop was waiting does not deadlock', async () => {
     const executionId = crypto.randomUUID();
     const runId = await seedRun();

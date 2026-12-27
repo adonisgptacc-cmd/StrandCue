@@ -19,9 +19,12 @@ import {
 import { clearAllCheckInDrafts, loadCheckInDraft } from '../../apps/mobile/src/guidance/current-condition-state';
 import { ProtocolExecution } from '../../apps/mobile/src/ProtocolExecution';
 import { Records } from '../../apps/mobile/src/records';
+import { HeatCoachError, mapHeatCoachServerMessage } from '../../apps/mobile/src/heat-coach-errors';
+import { ProgrammeError } from '../../apps/mobile/src/programme-errors';
 import { TodayGuidance } from '../../apps/mobile/src/TodayGuidance';
 import { flush, hasPressable, labelsOf, press, renderedText, type } from '../helpers/native-render';
 import { createFakeCueServer } from './support/cue-check-fake-server';
+import { createFakeProgrammeServer, PRODUCTION_SEED, REVIEWED_SEED } from './support/programme-fake-server';
 import { emitAppStateChange } from './support/rn-mock';
 
 const RUN_ID = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +52,10 @@ const mocks = vi.hoisted(() => {
     transition: vi.fn(),
     restore: vi.fn(),
     shelf: vi.fn(),
+    assessHeat: vi.fn(),
+    readHeat: vi.fn(),
+    programmes: { api: null as null | Record<string, (value: unknown) => Promise<unknown>> },
+    brokenReads: { value: false },
   };
 });
 
@@ -57,7 +64,10 @@ vi.mock('expo-crypto', async () => (await import('./support/expo-crypto-mock')).
 vi.mock('../../apps/mobile/src/client.ts', () => ({
   RECOVERY_KEY: 'strandcue-recovery',
   secureStorage: {
-    getItem: async (key: string) => mocks.values.get(key) ?? null,
+    getItem: async (key: string) => {
+      if (mocks.brokenReads.value && key.startsWith('strandcue-safety-stop')) throw new Error('keystore busy');
+      return mocks.values.get(key) ?? null;
+    },
     setItem: async (key: string, value: string) => { mocks.values.set(key, value); },
     removeItem: async (key: string) => { mocks.values.delete(key); },
   },
@@ -103,6 +113,22 @@ vi.mock('../../apps/mobile/src/shelf-api.ts', () => ({
   listUserProducts: mocks.shelf,
   getUserProduct: vi.fn(async () => null),
 }));
+vi.mock('../../apps/mobile/src/heat-coach-api.ts', () => ({
+  getCurrentHeatCoachPublication: async () => ({
+    publicationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', publicationDigest: `sha256:${'a'.repeat(64)}`,
+  }),
+  createHeatCoachAssessment: mocks.assessHeat,
+  getHeatCoachAssessment: mocks.readHeat,
+  getHeatCoachReviewedCopy: async ({ assessmentId, publicationId, publicationDigest }: Record<string, string>) => ({ assessmentId, publicationId, publicationDigest, copy: [
+    { copyKey: 'heat.limitations', text: 'TEST heat limits' }, { copyKey: 'heat.reason', text: 'TEST heat advice' },
+  ] }),
+}));
+vi.mock('../../apps/mobile/src/tool-api.ts', () => ({
+  listUserTools: async () => ({ items: [], nextCursor: null }), getUserTool: async () => null,
+}));
+vi.mock('../../apps/mobile/src/programme-api.ts', () => Object.fromEntries(
+  ['enrolProgramme', 'changeProgramme', 'listProgrammes', 'getProgramme'].map(name =>
+    [name, (value: unknown) => mocks.programmes.api![name]!(value)])));
 vi.mock('../../apps/mobile/src/weather/WeatherContextCard.tsx', () => ({ WeatherContextCard: () => 'WEATHER CARD' }));
 vi.mock('../../apps/mobile/src/passport-api.ts', () => ({ loadPassport: vi.fn(async () => null), savePassport: vi.fn() }));
 vi.mock('../../apps/mobile/src/activities.tsx', () => ({ Activities: () => null }));
@@ -119,12 +145,15 @@ const answer = async (name: string, args: Record<string, unknown> = {}) => {
   if (!server.online) return { data: null, error: new Error('network down') };
   if (name === 'get_safety_stop_state') return { data: state(), error: null };
   if (name === 'record_safety_stop') {
+    if (!server.enabled) return { data: null, error: new Error('safety-stop-disabled') };
     server.open = true;
     server.planRunning = false;
     return { data: { reportId: REPORT_ID, state: state() }, error: null };
   }
   if (name === 'lift_safety_stops') {
     server.open = false;
+    // As in the database: a lift also ends a plan the server never stopped.
+    server.planRunning = false;
     return { data: { lifted: 1, state: state() }, error: null };
   }
   if (name === 'consent_set') return { data: { purpose: args.p_purpose, granted: true, recordedAt: T0 }, error: null };
@@ -227,6 +256,9 @@ beforeEach(() => {
   clearAllCheckInDrafts();
   mocks.values.clear();
   mocks.approved.value = true;
+  mocks.brokenReads.value = false;
+  mocks.assessHeat.mockReset();
+  mocks.readHeat.mockReset();
   Object.assign(server, { online: true, enabled: true, open: false, planRunning: false });
   owner = `20000000-0000-4000-8000-${String(++owners).padStart(12, '0')}`;
   mocks.sessionOwner.value = owner;
@@ -423,6 +455,34 @@ describe('a running plan', () => {
     // Leaving the screen must not lose which plan it was.
     act(() => renderer.unmount());
     expect(hasPressable(await today(), 'Product: Extra gel')).toBe(true);
+  });
+
+  // The server still has the plan as running when it never took the stop.
+  it.each([
+    ['the saved stop was damaged', () => { mocks.values.set(`strandcue-safety-stop-${owner}`, 'damaged'); }],
+    ['reporting was switched off', () => {
+      server.enabled = false;
+      mocks.values.set(`strandcue-safety-stop-${owner}`, JSON.stringify({
+        operationId: REPORT_ID, surface: 'plan', reportedAt: '2026-12-27T10:00:00.000Z',
+      }));
+    }],
+  ])('does not come back after lifting when %s', async (_name, arrange) => {
+    arrange();
+    const renderer = await today();
+    expect(renderedText(renderer)).toContain(URGENT);
+    expect(server.planRunning).toBe(true);
+    await lift(renderer);
+    expect(rpcs('lift_safety_stops')).toHaveLength(1);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+    expect(renderedText(renderer)).not.toContain('Step 1');
+  });
+
+  it('puts the report control above the steps', async () => {
+    const renderer = await today();
+    const labels = labelsOf(renderer);
+    const text = renderedText(renderer);
+    expect(labels).toContain(REPORT);
+    expect(text.indexOf(REPORT)).toBeLessThan(text.indexOf('Step 1'));
   });
 
   it('does not come back after lifting', async () => {
@@ -632,6 +692,189 @@ describe('the rest of the app', () => {
     await tap(renderer, 'Back to settings');
     await tap(renderer, 'Delete my account');
     expect(renderedText(renderer)).toContain('DELETION SCREEN');
+  });
+
+  describe('Heat Coach', () => {
+    const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const heatReceipt = {
+      assessmentId: id, publicationId: id, publicationDigest: `sha256:${'a'.repeat(64)}`, stale: false,
+      input: { preparedInput: { availableMinutes: 20, currentCondition: {
+        observedAt: T0, concerns: ['heat-concern'], explicitNone: false, zones: [], zoneConcerns: [],
+      } } },
+      status: 'no_heat', result: { state: 'no_heat', necessity: 'optional',
+        selected: { method: 'unheated', temperature: null, setting: null, passes: null, durationMinutes: null, zones: [] },
+        reasons: [{ reasonCode: 'reason', copyKey: 'heat.reason' }], missing: [], alternatives: [] },
+    };
+    async function openHeat() {
+      const renderer = await app();
+      await tap(renderer, CHECK_IN_START_LABEL);
+      await tap(renderer, 'Worried about heat styling');
+      type(renderer, TIME_INPUT_LABEL, '30');
+      await flush(2);
+      await tap(renderer, 'Review heat choices in Heat Coach');
+      return renderer;
+    }
+    async function openResult() {
+      mocks.assessHeat.mockResolvedValue(heatReceipt);
+      const renderer = await openHeat();
+      await tap(renderer, 'Check heat choices');
+      expect(renderedText(renderer)).toContain('TEST heat advice');
+      return renderer;
+    }
+    const goToToday = async (renderer: ReactTestRenderer) =>
+      tap(renderer, labelsOf(renderer).find(label => label.startsWith('Today'))!);
+
+    it('a stop arriving takes an open result off the screen', async () => {
+      const renderer = await openResult();
+      server.open = true;
+      await act(async () => { emitAppStateChange('active'); });
+      await flush(12);
+      expect(renderedText(renderer)).toContain(URGENT);
+      expect(renderedText(renderer)).not.toContain('TEST heat advice');
+      expect(hasPressable(renderer, 'Change heat choices')).toBe(false);
+    });
+
+    it('is blocked by a stop that has not been sent', async () => {
+      const renderer = await openHeat();
+      server.online = false;
+      const { safetyStopMemory } = await import('../../apps/mobile/src/safety/safety-stop-store');
+      mocks.values.set(pendingKey(), JSON.stringify({
+        operationId: REPORT_ID, surface: 'check_in', reportedAt: '2026-12-27T10:00:00.000Z',
+      }));
+      await act(async () => { emitAppStateChange('active'); });
+      await flush(12);
+      expect(safetyStopMemory(owner).snapshot.pendingSync).toBe(true);
+      expect(renderedText(renderer)).toContain(URGENT);
+      expect(hasPressable(renderer, 'Check heat choices')).toBe(false);
+    });
+
+    it('a refusal shows the stop screen even when the state cannot be read', async () => {
+      const renderer = await openHeat();
+      server.online = false;
+      mocks.assessHeat.mockRejectedValueOnce(new HeatCoachError(mapHeatCoachServerMessage('safety-stop-open')));
+      await tap(renderer, 'Check heat choices');
+      expect(renderedText(renderer)).toContain(URGENT);
+      expect(hasPressable(renderer, 'Try again')).toBe(false);
+    });
+
+    it('a plan being opened when the stop arrives is dropped', async () => {
+      const renderer = await openResult();
+      let finish!: (value: unknown) => void;
+      mocks.readHeat.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      await tap(renderer, 'Use this plan');
+      server.open = true;
+      await act(async () => { emitAppStateChange('active'); });
+      await flush(12);
+      await act(async () => { finish(heatReceipt); });
+      await goToToday(renderer);
+      await lift(renderer);
+      await checkIn(renderer);
+      await tap(renderer, GENERATE_LABEL);
+      expect(JSON.stringify(mocks.generate.mock.calls)).not.toContain(id);
+    });
+
+    it('forgets the chosen assessment, the condition and the check-in', async () => {
+      mocks.readHeat.mockResolvedValue(heatReceipt);
+      const renderer = await openResult();
+      await tap(renderer, 'Use this plan');
+      expect(loadCheckInDraft(owner)).not.toBeNull();
+      // The person is away from Today when another device stops.
+      await tap(renderer, labelsOf(renderer).find(label => label.startsWith('My Shelf'))!);
+      server.open = true;
+      await act(async () => { emitAppStateChange('active'); });
+      await flush(12);
+      expect(loadCheckInDraft(owner)).toBeNull();
+      await goToToday(renderer);
+      await lift(renderer);
+      await checkIn(renderer);
+      await tap(renderer, GENERATE_LABEL);
+      expect(mocks.generate).toHaveBeenCalled();
+      expect(JSON.stringify(mocks.generate.mock.calls)).not.toContain(id);
+    });
+  });
+
+  describe('Treatment programmes', () => {
+    const DUE = ['Not due yet', 'Within the reviewed range', 'Ready for review', 'More information needed'];
+    const COMPLETE = 'Complete this programme';
+    async function openProgramme() {
+      const programmes = createFakeProgrammeServer(REVIEWED_SEED);
+      mocks.programmes.api = programmes.api as never;
+      await programmes.api.enrolProgramme({
+        operationId: crypto.randomUUID(),
+        offer: { productId: PRODUCTION_SEED.productId, productVersionId: PRODUCTION_SEED.productVersionId,
+          ruleId: 'rule-fixture-1', ruleVersion: '1' },
+        startDate: { precision: 'exact', value: '2026-09-01T08:00:00.000Z' },
+      });
+      const renderer = await app();
+      await tap(renderer, labelsOf(renderer).find(label => label.startsWith('Journey'))!);
+      await tap(renderer, 'Programmes');
+      return { programmes, renderer };
+    }
+    const openFirst = async (renderer: ReactTestRenderer) =>
+      tap(renderer, labelsOf(renderer).find(label => label.startsWith('Open treatment programme 1'))!);
+    const showsDue = (renderer: ReactTestRenderer) =>
+      DUE.some(label => (renderedText(renderer) + labelsOf(renderer).join()).includes(label));
+
+    it('shows when the next step is due while nothing is stopped', async () => {
+      const { renderer } = await openProgramme();
+      expect(showsDue(renderer)).toBe(true);
+      await openFirst(renderer);
+      expect(showsDue(renderer)).toBe(true);
+      expect(hasPressable(renderer, COMPLETE)).toBe(true);
+    });
+
+    it('keeps history and stopping, without what is due, while stopped', async () => {
+      server.open = true;
+      const { programmes, renderer } = await openProgramme();
+      expect(showsDue(renderer)).toBe(false);
+      await openFirst(renderer);
+      expect(showsDue(renderer)).toBe(false);
+      expect(renderedText(renderer)).toContain('Recorded changes');
+      expect(hasPressable(renderer, COMPLETE)).toBe(false);
+      await tap(renderer, 'Stop this programme');
+      await tap(renderer, 'Confirm: stop this programme');
+      expect(programmes.callsNamed('change_programme')).toHaveLength(1);
+    });
+
+    it('a stop arriving during a completion closes the question and leaves stopping possible', async () => {
+      const { programmes, renderer } = await openProgramme();
+      await openFirst(renderer);
+      await tap(renderer, COMPLETE);
+      server.online = false;
+      mocks.programmes.api = {
+        ...programmes.api as never as Record<string, (value: unknown) => Promise<unknown>>,
+        changeProgramme: async () => { throw new ProgrammeError('safety-stop-open'); },
+      };
+      await tap(renderer, 'Confirm: complete this programme');
+      expect(showsDue(renderer)).toBe(false);
+      expect(hasPressable(renderer, 'Confirm: complete this programme')).toBe(false);
+      mocks.programmes.api = programmes.api as never;
+      await tap(renderer, 'Stop this programme');
+      expect(hasPressable(renderer, 'Confirm: stop this programme')).toBe(true);
+    });
+  });
+
+  it.each([
+    ['does not ask about a stop when reporting is unavailable and nothing is stopped', false, false],
+    ['asks when reporting is available', true, true],
+  ])('when the device cannot be read, signing out %s', async (_name, approved, asks) => {
+    mocks.approved.value = approved;
+    const renderer = await app();
+    mocks.brokenReads.value = true;
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    expect(hasPressable(renderer, 'Sign out anyway')).toBe(asks);
+    expect(mocks.signOut).toHaveBeenCalledTimes(asks ? 0 : 1);
+  });
+
+  it('asks when the device cannot be read and guidance is stopped, even with reporting unavailable', async () => {
+    mocks.approved.value = false;
+    server.open = true;
+    const renderer = await app();
+    mocks.brokenReads.value = true;
+    await tap(renderer, 'Settings: account and privacy');
+    await tap(renderer, 'Sign out of this device');
+    expect(hasPressable(renderer, 'Sign out anyway')).toBe(true);
   });
 
   it('signs out without asking when nothing is unsent', async () => {

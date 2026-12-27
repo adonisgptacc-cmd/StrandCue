@@ -90,12 +90,14 @@ export function safetyStopMemory(owner: string): SafetyStopMemory {
   return memory;
 }
 
-/** Whether signing out now would lose a stop the server does not have. */
-export async function hasUnsentStop(storage: SecureBackend, owner: string): Promise<boolean> {
+/**
+ * Whether signing out now would lose a stop the server does not have.
+ * `possible`: this person could have one, so storage that cannot be read counts.
+ */
+export async function hasUnsentStop(storage: SecureBackend, owner: string, possible: boolean): Promise<boolean> {
   const memory = memories.get(owner);
   if (memory && (memory.pending || memory.damaged)) return true;
-  // Storage that cannot be read may hold one.
-  try { return await readPendingStop(storage, owner) !== null; } catch { return true; }
+  try { return await readPendingStop(storage, owner) !== null; } catch { return possible; }
 }
 
 export async function clearSafetyStop(storage: SecureBackend, owner: string): Promise<void> {

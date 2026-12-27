@@ -13,6 +13,7 @@ import {
   EXECUTION_START_UNCONFIRMED,
   EXECUTION_START_LABEL,
   EXECUTION_STARTING_LABEL,
+  SAFETY_REPORT_LABEL,
 } from './guidance/guidance-copy';
 import { CURRENT_SAFETY_CONTENT } from './safety/safety-content';
 import type { SafetyPlan } from './safety/safety-details';
@@ -297,6 +298,10 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
   }
 
   return <View style={styles.card}>
+    {/* First, and never disabled: neither the steps nor a save may hold up a report. */}
+    {canReportSafety && isPlanRunning(confirmedStatus) && (
+      <Button title={SAFETY_REPORT_LABEL} secondary onPress={() => setReportingSafety(true)} />
+    )}
     {!controller.terminal && withdrawnNotice}
     <ExecutionProgress
       withdrawn={withdrawn}
@@ -352,7 +357,6 @@ export function ProtocolExecution({ ownerId, decision, initialExecution, initial
       onArmExtra={() => controller.arm({ flow: 'extra' })}
       withdrawn={withdrawn}
       onRetry={() => void controller.handleRetry()}
-      onReportSafety={canReportSafety && isPlanRunning(confirmedStatus) ? () => setReportingSafety(true) : undefined}
     />
 
     {controller.terminal && ui.phase === 'ready' && ui.pending === null && onOpenCueCheck !== undefined && (

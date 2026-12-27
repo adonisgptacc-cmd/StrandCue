@@ -32,9 +32,10 @@ import { deletionStatusMessage, statusDeletion, type DeletionStatus } from './de
 import { changeUsername, suggestUsernames, usernameErrorMessage, usernameHelperText, usernameIdeasLabel } from './settings-api';
 import { consentErrorMessage, consentPurposeLabel, listConsents, optionalPurposes, setConsent, type ConsentList, type ConsentPurpose } from './consent-api';
 import { forgetSafetyDetails } from './safety/safety-details';
+import { SafetyStopPanel } from './safety/SafetyStopPanel';
 import { hasUnsentStop } from './safety/safety-stop-store';
 import { useSafetyStop } from './safety/use-safety-stop';
-import { clearAllCheckInDrafts } from './guidance/current-condition-state';
+import { clearAllCheckInDrafts, clearCheckInDraft } from './guidance/current-condition-state';
 import * as Crypto from 'expo-crypto';
 import { Button, Field, Page, styles, display, fieldLabel } from './ui';
 import { WeatherSettings } from './weather/WeatherSettings';
@@ -207,7 +208,15 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   }
   const agreed = agreement.ownerId === user.id && agreement.agreed;
   const [busy, setBusy] = useState(false);
-  const stopped = useSafetyStop(user.id).status === 'stopped';
+  const { status: safetyStatus, available: canReportSafety, planRefused } = useSafetyStop(user.id);
+  const stopped = safetyStatus === 'stopped';
+  // Nothing chosen before a stop may feed the next plan, whichever screen is open.
+  const [seenStopped, setSeenStopped] = useState(false);
+  if (seenStopped !== stopped) {
+    setSeenStopped(stopped);
+    if (stopped) { setPendingHeatAssessment(null); setHeatCondition(null); }
+  }
+  useEffect(() => { if (stopped) clearCheckInDraft(user.id); }, [stopped, user.id]);
   const [askingToSignOut, setAskingToSignOut] = useState(false);
   const [audit, setAudit] = useState(false);
   const [asOf, setAsOf] = useState('');
@@ -329,7 +338,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
   const requestLogout = async () => {
     setBusy(true); setError('');
     // Signing out clears this device, and with it a stop that was never sent.
-    const unsent = await hasUnsentStop(secureStorage, user.id);
+    const unsent = await hasUnsentStop(secureStorage, user.id, canReportSafety || stopped);
     if (!ownerLoad.isMounted()) return;
     if (!unsent) { await logout(); return; }
     setBusy(false); setAskingToSignOut(true);
@@ -426,7 +435,7 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     {destination === 'journey' && journeyView === 'Activities' && <Activities owner={user.id} />}
     {destination === 'journey' && journeyView === 'Calendar' && <ReminderCalendar key={user.id} owner={user.id} />}
     {destination === 'journey' && journeyView === 'Check-ins' && <CueCheckJourney owner={user.id} intent={cueIntent} onIntentHandled={() => setCueIntent(null)} />}
-    {destination === 'journey' && journeyView === 'Programmes' && <ProgrammeJourney owner={user.id} api={programmeApi} programmeOffer={null} now={programmeNow} onNavigate={targetDestination => {
+    {destination === 'journey' && journeyView === 'Programmes' && <ProgrammeJourney owner={user.id} api={programmeApi} programmeOffer={null} now={programmeNow} stopped={stopped} onRefused={planRefused} onNavigate={targetDestination => {
       if (targetDestination === 'my_shelf') setDestination('my_shelf');
       else {
         setDestination('journey');
@@ -435,8 +444,10 @@ export function Records({user, notice = ''}: {user: User; notice?: string}) {
     }} />}
     {destination === 'my_shelf' && <Shelf owner={user.id} />}
     {destination === 'my_tools' && <Tools owner={user.id} onOpenHeatCoach={openHeatCoach} />}
-    {destination === 'heat_coach' && <HeatCoachEntry key={user.id} ownerKey={user.id} selectedTool={heatTool}
+    {destination === 'heat_coach' && stopped && <SafetyStopPanel ownerId={user.id} />}
+    {destination === 'heat_coach' && !stopped && <HeatCoachEntry key={user.id} ownerKey={user.id} selectedTool={heatTool}
       currentCondition={heatCondition?.ownerId === user.id ? heatCondition.value : null}
+      onRefused={planRefused}
       onUseAssessment={assessmentId => { setPendingHeatAssessment({ ownerId: user.id, assessmentId }); setDestination('today'); }}
       onNavigate={targetDestination => {
         if (targetDestination === 'services') { setHairView('Services'); setDestination('my_hair'); }
