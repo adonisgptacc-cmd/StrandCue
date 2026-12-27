@@ -130,6 +130,13 @@ describe('safety stop: record and lift', () => {
     expect(row).toEqual({ clamped: true });
   });
 
+  it('refuses a reported_at that is not a real time', async () => {
+    for (const value of ['-infinity', 'infinity']) {
+      await expect(record(crypto.randomUUID(), 'check_in', value)).rejects.toThrow(/invalid-operation/);
+    }
+    expect(await asPostgres('select id from public.safety_reports')).toEqual([]);
+  });
+
   it('another owner reads nothing and lifts nothing', async () => {
     await record();
     expect((await db.query('select id from public.safety_reports')).rows).toHaveLength(1);
