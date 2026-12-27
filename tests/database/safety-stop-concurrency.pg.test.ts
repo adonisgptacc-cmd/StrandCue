@@ -111,6 +111,7 @@ suite('real-Postgres safety stop races', () => {
     await admin.query('reset role');
     await admin.query('delete from public.safety_reports where user_id=$1', [ownerId]);
     await admin.query('delete from public.protocol_executions where user_id=$1', [ownerId]);
+    await admin.query('delete from public.consent_records where user_id=$1 and purpose=$2', [ownerId, 'safety_report_details']);
   });
   afterAll(async () => {
     if (!admin) return;
@@ -198,6 +199,32 @@ suite('real-Postgres safety stop races', () => {
     await stop;
     await expect(confirm).rejects.toThrow(/revision-conflict|execution-terminal|safety-stop-open/);
     expect(await plan(executionId)).toEqual({ status: 'abandoned', step: 'pending' });
+  });
+
+  it.each(['save', 'withdraw'])('a details save racing a consent withdrawal keeps nothing (%s first)', async (first) => {
+    const saver = await session(), withdrawer = await session();
+    const consentSql = "select public.consent_set($1::uuid,'safety_report_details',$2)";
+    await saver.query(consentSql, [crypto.randomUUID(), true]);
+    const reportId = (await saver.query<{ result: { reportId: string } }>(stopSql, operation())).rows[0].result.reportId;
+    const saveArgs = [reportId];
+    const saveSql = "select public.save_safety_stop_details($1::uuid,array['swelling'],null,null)";
+    const holder = first === 'save' ? saver : withdrawer;
+    await holder.query('begin');
+    let other: Promise<unknown>;
+    if (first === 'save') {
+      await saver.query(saveSql, saveArgs);
+      other = send(withdrawer, consentSql, [crypto.randomUUID(), false]);
+      await observeBlocking(withdrawer, saver);
+    } else {
+      await withdrawer.query(consentSql, [crypto.randomUUID(), false]);
+      other = send(saver, saveSql, saveArgs);
+      await observeBlocking(saver, withdrawer);
+    }
+    await holder.query('commit');
+    if (first === 'save') await other;
+    else await expect(other).rejects.toThrow(/consent-required/);
+    const { rows } = await admin.query('select signs from public.safety_reports where id=$1', [reportId]);
+    expect(rows).toEqual([{ signs: null }]);
   });
 
   it.each(['stop', 'lift'])('the Today service saving a run does not deadlock with a %s', async (kind) => {

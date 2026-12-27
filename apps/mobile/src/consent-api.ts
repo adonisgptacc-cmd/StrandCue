@@ -8,10 +8,11 @@ export const ConsentPurposeSchema = z.enum([
   'community_outcomes',
   'product_analytics',
   'weather_context',
+  'safety_report_details',
 ]);
 export type ConsentPurpose = z.output<typeof ConsentPurposeSchema>;
 
-export const optionalPurposes = ['marketing_email', 'community_outcomes', 'product_analytics', 'weather_context'] as const satisfies readonly ConsentPurpose[];
+export const optionalPurposes = ['marketing_email', 'community_outcomes', 'product_analytics', 'weather_context', 'safety_report_details'] as const satisfies readonly ConsentPurpose[];
 
 const ConsentReceiptSchema = z.object({
   purpose: ConsentPurposeSchema,
@@ -25,6 +26,7 @@ const ConsentListSchema = z.object({
   community_outcomes: z.boolean().optional(),
   product_analytics: z.boolean().optional(),
   weather_context: z.boolean().optional(),
+  safety_report_details: z.boolean().optional(),
 }).strict();
 
 export type ConsentReceipt = z.output<typeof ConsentReceiptSchema>;
@@ -63,6 +65,7 @@ export function consentPurposeLabel(purpose: ConsentPurpose): string {
     case 'community_outcomes': return 'Anonymous community outcomes (optional)';
     case 'product_analytics': return 'Anonymous usage analytics (optional)';
     case 'weather_context': return 'Weather and coarse city sharing (optional)';
+    case 'safety_report_details': return 'Saved safety report details (optional)';
   }
 }
 

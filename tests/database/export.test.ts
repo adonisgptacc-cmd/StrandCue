@@ -250,6 +250,7 @@ const EXPORT_CATEGORY_FILES: Record<string, string[]> = {
   cueChecks: ['cue_checks.csv', 'cue_check_revisions.csv'],
   treatmentProgrammes: ['treatment_programmes.csv', 'treatment_programme_events.csv'],
   heatCoachAssessments: ['heat_coach_assessments.csv'],
+  safetyReports: ['safety_reports.csv'],
   schemaVersions: ['schema_versions.csv'],
 };
 
@@ -264,7 +265,8 @@ const EXPORTED_OWNER_TABLES = new Set([
   'public.hair_passports', 'public.heat_events',
   'public.heat_coach_assessments',
   'public.passport_revisions', 'public.profiles', 'public.protocol_execution_events',
-  'public.protocol_executions', 'public.recommendation_runs', 'public.service_observations',
+  'public.protocol_executions', 'public.recommendation_runs', 'public.safety_reports',
+  'public.service_observations',
   'public.service_revisions', 'public.service_zones', 'public.treatment_programme_events',
   'public.treatment_programmes', 'public.user_product_revisions',
   'public.user_products', 'public.user_tool_revisions', 'public.user_tools',
@@ -286,7 +288,6 @@ const EXCLUDED_OWNER_TABLES = new Map<string, string>([
   ['strandcue_private.passport_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.protocol_execution_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.service_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
-  ['public.safety_reports', 'pending: the safety stop export layer (SF-02) adds these to the document and must move this entry to EXPORTED; recording ships switched off, so no rows exist yet'],
   ['strandcue_private.safety_lift_operations', 'service-internal idempotency material (operation ids and lift counts), never owner content'],
   ['strandcue_private.shelf_operations', 'service-internal idempotency material (operation ids and payloads), never owner content'],
   ['strandcue_private.treatment_programme_operations', 'service-internal idempotency material (operation ids, command payloads and receipts), never owner content'],
@@ -318,6 +319,7 @@ const EXPORTED_OWNER_COLUMNS: Record<string, string[]> = {
   'public.protocol_execution_events': ['id', 'user_id', 'execution_id', 'sequence', 'kind', 'command', 'revision', 'recorded_at'],
   'public.protocol_executions': ['id', 'user_id', 'execution_id', 'recommendation_run_id', 'decision', 'execution', 'revision', 'status', 'created_at', 'updated_at', 'legal_hold', 'decision_hash'],
   'public.recommendation_runs': ['id', 'user_id', 'request_id', 'input_fingerprint', 'as_of', 'engine_version', 'bundle_id', 'bundle_version', 'status', 'input', 'decision', 'created_at', 'trusted', 'source_revision', 'decision_hash'],
+  'public.safety_reports': ['id', 'user_id', 'operation_id', 'reported_at', 'surface', 'execution_id', 'signs', 'user_product_id', 'product_version_id', 'lifted_at'],
   'public.service_observations': ['id', 'service_id', 'user_id', 'effective_date', 'effective_start', 'effective_end', 'effect_status', 'source', 'recorded_at'],
   'public.service_revisions': ['id', 'user_id', 'service_id', 'sequence', 'base_revision', 'kind', 'facts', 'heat_state', 'effective_start', 'effective_end', 'recorded_at', 'corrects_id', 'correction_reason'],
   'public.service_zones': ['service_revision_id', 'service_id', 'user_id', 'region', 'segment'],
@@ -368,7 +370,7 @@ describe('export completeness (consent and guidance history)', () => {
       purpose: 'hair_passport_processing', granted: true,
       privacy_notice_version: '2026-12-26', terms_version: '2026-10-08',
     })]);
-    expect(json.schemaVersions).toMatchObject({ export: 9, consentRecords: 2 });
+    expect(json.schemaVersions).toMatchObject({ export: 10, consentRecords: 2 });
     const { body: csv } = await downloadDocument(db, 'csv');
     expect(csv.files['consent_records.csv'].split('\n')[0])
       .toBe('id,purpose,granted,recorded_at,privacy_notice_version,terms_version');
@@ -388,11 +390,11 @@ describe('export completeness (consent and guidance history)', () => {
     const times = document.consentRecords.map((row: any) => new Date(row.recorded_at).getTime());
     expect([...times].sort((a, b) => a - b)).toEqual(times);
     expect(document.schemaVersions).toMatchObject({
-      export: 9, consentRecords: 2, recommendationRuns: 2,
+      export: 10, consentRecords: 2, recommendationRuns: 2,
       protocolExecutions: 2, protocolExecutionEvents: 1,
       cueChecks: 1, cueCheckRevisions: 1,
       treatmentProgrammes: 1, treatmentProgrammeEvents: 1,
-      heatCoachAssessments: 1,
+      heatCoachAssessments: 1, safetyReports: 1,
     });
   });
 
@@ -453,7 +455,7 @@ describe('export completeness (consent and guidance history)', () => {
     expect(csv.files['schema_versions.csv'].split('\n')[0]).toBe('family,version');
     const csvVersions = Object.fromEntries(
       csv.files['schema_versions.csv'].split('\n').slice(1).map((line: string) => line.split(',')));
-    expect(csvVersions).toEqual({ export: '9', consentRecords: '2', recommendationRuns: '2', protocolExecutions: '2', protocolExecutionEvents: '1', cueChecks: '1', cueCheckRevisions: '1', treatmentProgrammes: '1', treatmentProgrammeEvents: '1', heatCoachAssessments: '1' });
+    expect(csvVersions).toEqual({ export: '10', consentRecords: '2', recommendationRuns: '2', protocolExecutions: '2', protocolExecutionEvents: '1', cueChecks: '1', cueCheckRevisions: '1', treatmentProgrammes: '1', treatmentProgrammeEvents: '1', heatCoachAssessments: '1', safetyReports: '1' });
     expect(csvVersions).toEqual(Object.fromEntries(Object.entries(json.schemaVersions).map(([family, version]) => [family, String(version)])));
   });
 
@@ -600,11 +602,11 @@ describe('export completeness (consent and guidance history)', () => {
     const names = await listOwnerTables(db);
     expect(unclassifiedOwnerTables(names)).toEqual([]);
     // The registry itself stays honest: every entry still exists and every
-    // exclusion carries its reason. 26 exported + 24 excluded = 50 owner
+    // exclusion carries its reason. 27 exported + 23 excluded = 50 owner
     // tables, including the private derived source revision row.
     expect(names).toHaveLength(50);
-    expect(EXPORTED_OWNER_TABLES.size).toBe(26);
-    expect(EXCLUDED_OWNER_TABLES.size).toBe(24);
+    expect(EXPORTED_OWNER_TABLES.size).toBe(27);
+    expect(EXCLUDED_OWNER_TABLES.size).toBe(23);
     for (const name of [...EXPORTED_OWNER_TABLES, ...EXCLUDED_OWNER_TABLES.keys()]) {
       expect(names, `registry entry ${name} still exists`).toContain(name);
     }
@@ -687,7 +689,7 @@ describe('export version 6: treatment programmes', () => {
   it('exports the owner programme, its lifecycle history and no count, due status, receipt or reviewer data', async () => {
     const { id, identity } = await seedProgrammeFor(USER_A, 'user_a');
     const { body: document } = await downloadDocument(db, 'json');
-    expect(document.schemaVersions).toMatchObject({ export: 9, treatmentProgrammes: 1, treatmentProgrammeEvents: 1, heatCoachAssessments: 1 });
+    expect(document.schemaVersions).toMatchObject({ export: 10, treatmentProgrammes: 1, treatmentProgrammeEvents: 1, heatCoachAssessments: 1 });
     expect(document.treatmentProgrammes).toHaveLength(1);
     const programme = document.treatmentProgrammes[0];
     expect(programme).toMatchObject({ enrolment_id: id, rule_id: identity.ruleId, rule_version: '1', artifact_id: identity.artifactId, status: 'active', revision: 4 });
@@ -717,7 +719,7 @@ describe('export version 6: treatment programmes', () => {
     expect(eventRows).toBe(csv.files['treatment_programme_events.csv'].split('\n').length - 1);
     const csvVersions = Object.fromEntries(csv.files['schema_versions.csv'].split('\n').slice(1).map((line: string) => line.split(',')));
     expect(csvVersions).toEqual(Object.fromEntries(Object.entries(json.schemaVersions).map(([family, version]) => [family, String(version)])));
-    expect(csvVersions.export).toBe('9');
+    expect(csvVersions.export).toBe('10');
     expect(Object.keys(csv.files)).not.toContain('treatment_programme_operations.csv');
   });
 

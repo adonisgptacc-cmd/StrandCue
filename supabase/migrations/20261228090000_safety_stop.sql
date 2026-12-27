@@ -683,3 +683,227 @@ create trigger safety_stop_guard before insert on public.treatment_programmes
 create trigger safety_stop_guard before insert on public.treatment_programme_events
   for each row when (new.kind <> 'abandon')
   execute function strandcue_private.refuse_during_safety_stop();
+
+-- Saved report details. Signs and the product are health information: they are
+-- stored only while the owner's safety_report_details consent is granted, and
+-- withdrawing it removes them. The dates stay, so an open stop stays open.
+alter table public.consent_records
+  drop constraint consent_records_purpose_check,
+  add constraint consent_records_purpose_check check (purpose in (
+    'hair_passport_processing', 'marketing_email', 'community_outcomes',
+    'product_analytics', 'weather_context', 'safety_report_details'
+  ));
+
+grant strandcue_mutator to current_user with set true;
+grant create on schema strandcue_private to strandcue_mutator;
+grant update (signs, user_product_id, product_version_id, execution_id)
+  on public.safety_reports to strandcue_mutator;
+
+-- The 20261101130000 definition with the new purpose added. CREATE OR REPLACE
+-- keeps the owner and the grants.
+set role strandcue_mutator;
+create or replace function strandcue_private.set_consent(p_operation_id uuid, p_purpose text, p_granted boolean)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  uid uuid := strandcue_private.request_uid();
+  payload jsonb;
+  prev strandcue_private.consent_operations%rowtype;
+  result jsonb;
+begin
+  if uid is null then raise exception 'authentication-required' using errcode = '42501'; end if;
+  if p_operation_id is null or p_purpose is null or p_granted is null then raise exception 'invalid-operation' using errcode = '22023'; end if;
+  if p_purpose not in ('hair_passport_processing','marketing_email','community_outcomes','product_analytics','weather_context','safety_report_details') then
+    raise exception 'unknown-purpose' using errcode = '22023';
+  end if;
+  if p_purpose = 'hair_passport_processing' and not p_granted then
+    raise exception 'required-purpose' using errcode = '22023';
+  end if;
+  payload := jsonb_build_object('op', p_operation_id, 'purpose', p_purpose, 'granted', p_granted);
+  select * into prev from strandcue_private.consent_operations where user_id = uid and operation_id = p_operation_id;
+  if found then
+    if prev.payload <> payload then raise exception 'operation-conflict' using errcode = '23505'; end if;
+    return prev.result;
+  end if;
+  perform 1 from public.profiles where user_id = uid and account_status = 'active';
+  if not found then raise exception 'account-not-active' using errcode = '42501'; end if;
+  insert into public.consent_records(user_id, purpose, granted) values (uid, p_purpose, p_granted);
+  result := jsonb_build_object('purpose', p_purpose, 'granted', p_granted, 'recordedAt', now());
+  insert into strandcue_private.consent_operations(user_id, operation_id, payload, result) values (uid, p_operation_id, payload, result);
+  return result;
+end;
+$$;
+reset role;
+
+-- The lock is the stop lock. A save holds it while it reads the consent and
+-- writes, so a withdrawal either clears what was saved or is seen by the save.
+create function strandcue_private.clear_safety_report_details()
+returns trigger language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('safety-stop'), hashtext(new.user_id::text));
+  update public.safety_reports
+    set signs = null, user_product_id = null, product_version_id = null, execution_id = null
+    where user_id = new.user_id;
+  return null;
+end;
+$$;
+alter function strandcue_private.clear_safety_report_details() owner to strandcue_mutator;
+create trigger safety_report_details_withdrawal after insert on public.consent_records
+  for each row when (new.purpose = 'safety_report_details' and not new.granted)
+  execute function strandcue_private.clear_safety_report_details();
+
+-- Each save replaces all the details of one report.
+create function strandcue_private.save_safety_stop_details(
+  p_report_id uuid, p_signs text[], p_user_product_id uuid, p_execution_id uuid
+) returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  uid uuid := strandcue_private.safety_stop_require_owner();
+  version uuid;
+begin
+  -- Profile first, as in record_safety_stop.
+  perform 1 from public.profiles
+    where user_id = uid and account_status = 'active' for key share;
+  if not found then raise exception 'account-not-active' using errcode = '42501'; end if;
+  perform pg_advisory_xact_lock(hashtext('safety-stop'), hashtext(uid::text));
+  if not coalesce((select c.granted from public.consent_records c
+      where c.user_id = uid and c.purpose = 'safety_report_details'
+      order by c.recorded_at desc, c.id desc limit 1), false) then
+    raise exception 'consent-required' using errcode = '42501';
+  end if;
+  -- An empty array has no dimensions. The messages never repeat the signs.
+  if coalesce(array_ndims(p_signs), 0) <> 1 then
+    raise exception 'invalid-sign' using errcode = '22023';
+  end if;
+  if not p_signs <@ array['severe-burning','swelling','breathing-difficulty',
+      'eye-exposure','open-wound','sudden-patchy-loss']::text[]
+    or array_position(p_signs, null) is not null
+    or cardinality(p_signs) <> (select count(distinct s) from unnest(p_signs) s) then
+    raise exception 'invalid-sign' using errcode = '22023';
+  end if;
+  perform 1 from public.safety_reports where id = p_report_id and user_id = uid;
+  if not found then raise exception 'report-not-found' using errcode = '42501'; end if;
+  if p_user_product_id is not null then
+    select u.version_id into version from public.user_products u
+      where u.id = p_user_product_id and u.owner = uid;
+    if not found then raise exception 'unknown-shelf-item' using errcode = '42501'; end if;
+  end if;
+  if p_execution_id is not null then
+    perform 1 from public.protocol_executions
+      where user_id = uid and execution_id = p_execution_id;
+    if not found then raise exception 'execution-not-found' using errcode = '42501'; end if;
+  end if;
+  update public.safety_reports
+    set signs = p_signs, user_product_id = p_user_product_id,
+      product_version_id = version, execution_id = p_execution_id
+    where id = p_report_id and user_id = uid;
+  return jsonb_build_object('reportId', p_report_id);
+end;
+$$;
+alter function strandcue_private.save_safety_stop_details(uuid,text[],uuid,uuid)
+  owner to strandcue_mutator;
+
+create function public.save_safety_stop_details(
+  p_report_id uuid, p_signs text[], p_user_product_id uuid, p_execution_id uuid
+) returns jsonb language plpgsql security invoker set search_path = '' as $$
+begin
+  return strandcue_private.save_safety_stop_details(
+    p_report_id, p_signs, p_user_product_id, p_execution_id);
+end;
+$$;
+
+revoke all on function strandcue_private.clear_safety_report_details(),
+  strandcue_private.save_safety_stop_details(uuid,text[],uuid,uuid),
+  public.save_safety_stop_details(uuid,text[],uuid,uuid)
+  from public, anon, authenticated, service_role;
+grant execute on function strandcue_private.save_safety_stop_details(uuid,text[],uuid,uuid),
+  public.save_safety_stop_details(uuid,text[],uuid,uuid) to authenticated;
+
+-- Export: the owner's reports join the document. Operation ids stay out, as in
+-- every other family.
+alter function strandcue_private.export_build_csv(uuid)
+  rename to export_build_csv_before_safety_stop;
+
+create function strandcue_private.export_build_csv(p_uid uuid)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  v_base jsonb;
+  v_csv text;
+  v_versions text;
+begin
+  v_base := strandcue_private.export_build_csv_before_safety_stop(p_uid);
+  select 'id,user_id,reported_at,surface,execution_id,signs,user_product_id,product_version_id,lifted_at'
+    || chr(10) || coalesce(string_agg(
+      strandcue_private.csv_quote(r.id::text) || ','
+      || strandcue_private.csv_quote(r.user_id::text) || ','
+      || strandcue_private.csv_quote(r.reported_at::text) || ','
+      || strandcue_private.csv_quote(r.surface) || ','
+      || strandcue_private.csv_quote(r.execution_id::text) || ','
+      || strandcue_private.csv_quote(r.signs::text) || ','
+      || strandcue_private.csv_quote(r.user_product_id::text) || ','
+      || strandcue_private.csv_quote(r.product_version_id::text) || ','
+      || strandcue_private.csv_quote(r.lifted_at::text),
+      chr(10) order by r.reported_at, r.id), '')
+    into v_csv from public.safety_reports r where r.user_id = p_uid;
+  v_versions := regexp_replace(v_base->'files'->>'schema_versions.csv',
+    '^export,[0-9]+$', 'export,10', 'm') || chr(10) || 'safetyReports,1';
+  return jsonb_set(v_base, '{files}', (v_base->'files') || jsonb_build_object(
+    'safety_reports.csv', v_csv, 'schema_versions.csv', v_versions));
+end;
+$$;
+alter function strandcue_private.export_build_csv(uuid) owner to strandcue_mutator;
+
+alter function strandcue_private.request_export(uuid,text)
+  rename to request_export_before_safety_stop;
+
+create function strandcue_private.request_export(p_operation_id uuid, p_format text)
+returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
+declare
+  v_uid uuid := strandcue_private.request_uid();
+  v_receipt jsonb;
+  v_job uuid;
+  v_document jsonb;
+begin
+  -- A replay returns what was issued; the layers below keep it unchanged.
+  if exists (select 1 from strandcue_private.export_operations o
+      where o.user_id = v_uid and o.operation_id = p_operation_id) then
+    return strandcue_private.request_export_before_safety_stop(p_operation_id, p_format);
+  end if;
+  v_receipt := strandcue_private.request_export_before_safety_stop(p_operation_id, p_format);
+  v_job := (v_receipt->>'jobId')::uuid;
+  select j.document into v_document from public.export_jobs j
+    where j.id = v_job and j.owner = v_uid for update;
+  if p_format = 'json' then
+    v_document := v_document || jsonb_build_object(
+      'schemaVersions', (v_document->'schemaVersions')
+        || jsonb_build_object('export', 10, 'safetyReports', 1),
+      'safetyReports', (select coalesce(jsonb_agg(to_jsonb(r) - 'operation_id'
+        order by r.reported_at, r.id), '[]'::jsonb)
+        from public.safety_reports r where r.user_id = v_uid));
+    -- The size guard below ran before these rows were added.
+    if octet_length(v_document::text) > strandcue_private.get_max_export_size_bytes() then
+      raise exception 'payload-too-large' using errcode = 'P0001';
+    end if;
+  end if;
+  v_receipt := v_receipt || jsonb_build_object('recordCount', (v_receipt->>'recordCount')::integer
+    + (select count(*)::integer from public.safety_reports r where r.user_id = v_uid));
+  update public.export_jobs set document = v_document,
+    record_count = (v_receipt->>'recordCount')::integer
+    where id = v_job and owner = v_uid;
+  update strandcue_private.export_operations set result = v_receipt
+    where user_id = v_uid and operation_id = p_operation_id;
+  return v_receipt;
+end;
+$$;
+alter function strandcue_private.request_export(uuid,text) owner to strandcue_mutator;
+
+revoke all on function strandcue_private.export_build_csv_before_safety_stop(uuid),
+  strandcue_private.export_build_csv(uuid),
+  strandcue_private.request_export_before_safety_stop(uuid,text),
+  strandcue_private.request_export(uuid,text) from public, anon, authenticated;
+grant execute on function strandcue_private.export_build_csv_before_safety_stop(uuid),
+  strandcue_private.export_build_csv(uuid),
+  strandcue_private.request_export_before_safety_stop(uuid,text),
+  strandcue_private.request_export(uuid,text) to strandcue_mutator;
+grant execute on function strandcue_private.request_export(uuid,text) to authenticated;
+
+revoke create on schema strandcue_private from strandcue_mutator;
+revoke set option for strandcue_mutator from current_user;

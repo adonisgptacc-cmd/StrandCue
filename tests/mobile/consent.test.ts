@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { listConsents, setConsent } from '../../apps/mobile/src/consent-api';
+import { consentPurposeLabel, listConsents, optionalPurposes, setConsent } from '../../apps/mobile/src/consent-api';
 
 vi.mock('react-native', () => {
   return { StyleSheet: { create: (value: unknown) => value } };
@@ -38,6 +38,18 @@ describe('consent mobile boundary', () => {
     expect(rpc).toHaveBeenLastCalledWith('consent_set', {
       p_operation_id: operationId, p_purpose: 'weather_context', p_granted: true,
     });
+  });
+
+  it('offers saved safety report details as an optional purpose that can be withdrawn', async () => {
+    expect(optionalPurposes).toContain('safety_report_details');
+    expect(consentPurposeLabel('safety_report_details')).toBe('Saved safety report details (optional)');
+    rpc.mockResolvedValueOnce({
+      data: { purpose: 'safety_report_details', granted: false, recordedAt: '2026-12-27T10:00:00.000Z' },
+      error: null,
+    });
+    await expect(setConsent(operationId, 'safety_report_details', false)).resolves.toMatchObject({ granted: false });
+    rpc.mockResolvedValueOnce({ data: { safety_report_details: false }, error: null });
+    await expect(listConsents()).resolves.toEqual({ safety_report_details: false });
   });
 
   it('rejects unknown purposes before sending', async () => {
