@@ -7,7 +7,7 @@ import { Records } from '../../apps/mobile/src/records';
 
 // Saved safety report details are health information. Settings only withdraws
 // that consent; it is granted where the reviewed wording is shown.
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), forget: vi.fn() }));
 
 vi.mock('react-native', () => {
   const host = (tag: string) => {
@@ -25,6 +25,7 @@ vi.mock('react-native', () => {
     Text: host('span'), TextInput: host('input'), View: host('div'),
   };
 });
+vi.mock('../../apps/mobile/src/safety/safety-details.ts', () => ({ forgetSafetyDetails: mocks.forget }));
 vi.mock('expo-crypto', () => ({ randomUUID: () => '30000000-0000-4000-8000-000000000001' }));
 vi.mock('../../apps/mobile/src/client.ts', () => ({
   RECOVERY_KEY: 'strandcue-recovery',
@@ -108,6 +109,7 @@ describe('saved safety report details in privacy choices', () => {
       p_purpose: 'safety_report_details', p_granted: false,
     }));
     expect(shown(renderer)).not.toContain(ROW);
+    expect(mocks.forget).toHaveBeenCalledWith(user.id);
     await act(async () => renderer.unmount());
   });
 });

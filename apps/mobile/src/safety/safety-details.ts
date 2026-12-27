@@ -33,6 +33,8 @@ interface Held {
   step: DetailsStep;
   signs: readonly SafetySign[];
   choice: Choice | null;
+  /** Moves when consent is withdrawn, to stop a save already under way. */
+  withdrawals: number;
   readonly listeners: Set<() => void>;
 }
 
@@ -43,7 +45,7 @@ function holder(owner: string): { memory: SafetyStopMemory; held: Held } {
   const memory = safetyStopMemory(owner);
   const existing = holders.get(memory);
   if (existing) return { memory, held: existing };
-  const held: Held = { step: 'none', signs: [], choice: null, listeners: new Set() };
+  const held: Held = { step: 'none', signs: [], choice: null, withdrawals: 0, listeners: new Set() };
   holders.set(memory, held);
   // Watches without a screen, so a yes given offline is kept after it closes.
   memory.subscribe(() => {
@@ -62,7 +64,7 @@ function change(held: Held, next: Partial<Pick<Held, 'step' | 'signs' | 'choice'
 }
 
 async function save(owner: string, memory: SafetyStopMemory, held: Held, reportId: string): Promise<void> {
-  const { signs, choice } = held;
+  const { signs, choice, withdrawals } = held;
   if (!choice || memory.forgotten) return;
   change(held, { step: 'saving' });
   // A newer report replaces the choice, and this answer no longer applies.
@@ -70,6 +72,7 @@ async function save(owner: string, memory: SafetyStopMemory, held: Held, reportI
   try {
     // The same operation id again cannot undo a later withdrawal.
     await grantSafetyDetailsConsent(owner, choice.consentOperationId);
+    if (held.withdrawals !== withdrawals) return;
     await saveSafetyStopDetails(owner, {
       reportId, signs, userProductId: choice.userProductId, executionId: choice.executionId,
     });
@@ -82,6 +85,16 @@ async function save(owner: string, memory: SafetyStopMemory, held: Held, reportI
 /** Called when signs are reported. Replaces anything held from an earlier report. */
 export function holdSigns(owner: string, signs: readonly SafetySign[]): void {
   change(holder(owner).held, { step: 'asking', signs, choice: null });
+}
+
+/**
+ * Consent was withdrawn: nothing held may grant it again, and nothing is
+ * still claimed as saved.
+ */
+export function forgetSafetyDetails(owner: string): void {
+  const { held } = holder(owner);
+  held.withdrawals += 1;
+  change(held, { step: 'none', signs: [], choice: null });
 }
 
 export function useSafetyDetails(owner: string, reportId: string | null): {
@@ -106,7 +119,12 @@ export function useSafetyDetails(owner: string, reportId: string | null): {
   return {
     step,
     accept: () => { if (held.step === 'asking') change(held, { step: 'choosing' }); },
-    decline: () => { if (held.step === 'asking' || held.step === 'choosing') change(held, { step: 'declined', signs: [] }); },
+    // Also takes back a yes that has not been confirmed as saved.
+    decline: () => {
+      if (held.step === 'asking' || held.step === 'choosing' || held.step === 'waiting' || held.step === 'failed') {
+        change(held, { step: 'declined', signs: [], choice: null });
+      }
+    },
     choose: (userProductId, executionId) => {
       if (held.step !== 'choosing') return;
       change(held, { step: 'waiting', choice: { consentOperationId: Crypto.randomUUID(), userProductId, executionId } });

@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { SafetyContent } from '../../apps/mobile/src/safety/safety-content';
+import { forgetSafetyDetails } from '../../apps/mobile/src/safety/safety-details';
 import { safetyStopMemory } from '../../apps/mobile/src/safety/safety-stop-store';
 import { SafetyStopLift } from '../../apps/mobile/src/safety/SafetyStopLift';
 import { SafetyStopReport } from '../../apps/mobile/src/safety/SafetyStopReport';
@@ -153,6 +154,14 @@ describe('SafetyStopReport', () => {
     expect(onStopped).toHaveBeenCalledTimes(1);
   });
 
+  it('marks a chosen sign with more than colour, leaving its spoken name alone', () => {
+    const { renderer } = open();
+    expect(renderedText(renderer)).not.toContain('✓');
+    press(renderer, SIGN);
+    expect(renderedText(renderer)).toContain('✓ PLACEHOLDER: swelling');
+    expect(hasPressable(renderer, SIGN)).toBe(true);
+  });
+
   it('a report that rejects still stops', async () => {
     mocks.report.mockRejectedValue(new Error('offline'));
     const { renderer, onStopped } = open();
@@ -261,7 +270,8 @@ describe('SafetyStopScreen', () => {
     press(renderer, 'Yes, save');
     press(renderer, 'Product: Not sure');
     await flush(8);
-    expect(renderedText(renderer)).toContain('Not saved.');
+    expect(renderedText(renderer)).toContain('could not confirm');
+    expect(renderedText(renderer)).not.toContain('Not saved');
     expect(renderedText(renderer)).not.toContain('Saved to your account.');
     succeed();
     press(renderer, 'Try again');
@@ -269,6 +279,71 @@ describe('SafetyStopScreen', () => {
     expect(renderedText(renderer)).toContain('Saved to your account.');
     const grants = mocks.rpc.mock.calls.filter(call => call[0] === 'consent_set');
     expect(grants[1]?.[1]).toEqual(grants[0]?.[1]);
+  });
+
+  /** The server now has the stop: what the hook publishes once it has synced. */
+  async function sync(): Promise<void> {
+    const memory = safetyStopMemory(owner);
+    memory.snapshot = { status: 'stopped', enabled: true, pendingSync: false, reportId };
+    await act(async () => { memory.listeners.forEach(listener => listener()); });
+    await flush(8);
+  }
+
+  function sayYes(id: string | null): ReactTestRenderer {
+    reportSwelling();
+    const renderer = render(screen(id));
+    press(renderer, 'Yes, save');
+    press(renderer, 'Product: Not sure');
+    return renderer;
+  }
+
+  it('saves nothing when a yes given offline is taken back before the stop syncs', async () => {
+    const renderer = sayYes(null);
+    press(renderer, 'Do not save');
+    await act(async () => { renderer.update(screen(reportId)); });
+    await sync();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(renderedText(renderer)).not.toContain('Not saved yet');
+  });
+
+  it('can give up after a failure, and nothing is sent later', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: new Error('offline') });
+    const renderer = sayYes(reportId);
+    await flush(8);
+    press(renderer, 'Do not save');
+    succeed();
+    mocks.rpc.mockClear();
+    await sync();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(hasPressable(renderer, 'Try again')).toBe(false);
+  });
+
+  it('after consent is withdrawn, a held yes is not sent', async () => {
+    const renderer = sayYes(null);
+    act(() => forgetSafetyDetails(owner));
+    await act(async () => { renderer.update(screen(reportId)); });
+    await sync();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('after consent is withdrawn, no longer says it is saved', async () => {
+    const renderer = sayYes(reportId);
+    await flush(8);
+    act(() => forgetSafetyDetails(owner));
+    expect(renderedText(renderer)).toBe(content.urgentCare);
+  });
+
+  it('withdrawal while consent is being granted stops the save that would follow', async () => {
+    let grant!: (value: unknown) => void;
+    mocks.rpc.mockImplementation(() => new Promise(resolve => { grant = resolve; }));
+    sayYes(reportId);
+    await flush(8);
+    act(() => forgetSafetyDetails(owner));
+    await act(async () => {
+      grant({ data: { purpose: 'safety_report_details', granted: true, recordedAt: '2026-12-27T10:00:00+00:00' }, error: null });
+    });
+    await flush(8);
+    expect(calls()).toEqual(['consent_set']);
   });
 
   it('grants and saves nothing for an account that is no longer signed in', async () => {

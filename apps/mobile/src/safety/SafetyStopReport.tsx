@@ -41,6 +41,7 @@ export function SafetyStopReport({ ownerId, content, surface, onCancel, onStoppe
       options={SafetySignSchema.options}
       labels={content.signs}
       onChange={setSigns}
+      marked
     />
     <View style={styles.row}>
       <Button title="Stop my guidance" disabled={signs.length === 0} onPress={confirm} />

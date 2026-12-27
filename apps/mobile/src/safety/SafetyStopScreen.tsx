@@ -61,8 +61,9 @@ export function SafetyStopScreen({ ownerId, content, reportId, productChoices, e
       {step === 'waiting' && <Text style={styles.body}>Not saved yet. It will be saved once your stop reaches your account. If the app closes first, it is not saved.</Text>}
       {step === 'saving' && <Text style={styles.body}>Saving…</Text>}
       {step === 'saved' && <Text style={styles.body}>Saved to your account.</Text>}
-      {step === 'failed' && <Text style={styles.error}>Not saved. Check your connection and try again.</Text>}
+      {step === 'failed' && <Text style={styles.error}>We could not confirm that it was saved. Check your connection and try again.</Text>}
     </View>
     {step === 'failed' && reportId !== null && <Button title="Try again" secondary onPress={send} />}
+    {(step === 'waiting' || step === 'failed') && <Button title="Do not save" secondary onPress={decline} />}
   </View>;
 }

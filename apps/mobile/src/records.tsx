@@ -31,6 +31,7 @@ import { DeletionScreen } from './screens/DeletionScreen';
 import { deletionStatusMessage, statusDeletion, type DeletionStatus } from './deletion-api';
 import { changeUsername, suggestUsernames, usernameErrorMessage, usernameHelperText, usernameIdeasLabel } from './settings-api';
 import { consentErrorMessage, consentPurposeLabel, listConsents, optionalPurposes, setConsent, type ConsentList, type ConsentPurpose } from './consent-api';
+import { forgetSafetyDetails } from './safety/safety-details';
 import { clearAllCheckInDrafts } from './guidance/current-condition-state';
 import * as Crypto from 'expo-crypto';
 import { Button, Field, Page, styles, display, fieldLabel } from './ui';
@@ -80,6 +81,8 @@ function SettingsView({ owner, profile, busy, weatherController, onLogout, onPro
   };
   const toggleConsent = async (purpose: ConsentPurpose, granted: boolean) => {
     setSaving(true); setMessage('');
+    // Before the call, so a yes still held cannot be sent while it runs.
+    if (purpose === 'safety_report_details' && !granted) forgetSafetyDetails(owner);
     try {
       if (purpose === 'weather_context') await weatherController.setConsent(granted);
       else await setConsent(Crypto.randomUUID(), purpose, granted);
