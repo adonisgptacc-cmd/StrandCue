@@ -1,6 +1,7 @@
 # Release tool advisory recheck, 27 December 2026
 
-**Status: awaiting the maintainer's approval. The review records have not been changed.**
+**Status: approved by the maintainer on 27 December 2026. Both records carry the new dates.** Only the three date
+fields changed; the recheck dates quoted inside each advisory's notes are from the earlier review.
 
 ## Why now
 
@@ -53,6 +54,6 @@ signing access during a manual Android build.
 
 ## Approval
 
-- Maintainer:
-- Date:
-- Decision (approve or decline):
+- Maintainer: StrandCue maintainer, in the working session
+- Date: 2026-12-27
+- Decision: approve

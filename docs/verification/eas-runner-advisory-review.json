@@ -1,9 +1,9 @@
 {
   "tree": "tools/eas-runner/package.json",
   "lockSha256": "36515dd5b36448571efff4cb59fb42b1410ffd498bc83ee13da2e5acae29e430",
-  "reviewedOn": "2026-12-22",
-  "recheckOn": "2026-12-27",
-  "expiresOn": "2027-01-03",
+  "reviewedOn": "2026-12-27",
+  "recheckOn": "2027-01-03",
+  "expiresOn": "2027-01-10",
   "owner": "StrandCue maintainer",
   "audit": {
     "auditReportVersion": 2,
