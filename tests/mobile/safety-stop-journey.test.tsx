@@ -493,50 +493,95 @@ describe('Cue Check', () => {
     stepId: 'step-1', position: 1, confirmedAt: T0, action: 'apply',
     productId: PLAN_PRODUCT, productVersionId: null, toolId: null, toolVersionId: null,
   };
-  // The form does not ask about reactions today, so the saved answer is added on the way to the server.
-  async function save(immediateReaction: string) {
+  const REACTION = CUE_QUESTIONS.find(entry => entry.field === 'immediateReaction')!.prompt;
+  const NOTICED = `${REACTION}: I noticed a reaction`;
+  const NONE = `${REACTION}: No reaction noticed`;
+  const BETTER = `${OVERALL}: Better than usual`;
+  const REASON = 'Why are you correcting this entry?';
+  async function open() {
     const cue = createFakeCueServer([{ executionId: EXECUTION_ID, status: 'completed', confirmedSteps: [step] }]);
     const renderer = await render(createElement(CueCheckJourney, {
-      owner,
-      api: {
-        ...cue.api,
-        recordCueCheck: (command: unknown) => {
-          const sent = command as { observation: Record<string, unknown> };
-          return cue.api.recordCueCheck({ ...sent, observation: { ...sent.observation, immediateReaction } });
-        },
-      },
-      loadRoutines: async () => ({ items: [] }),
+      owner, api: cue.api, loadRoutines: async () => ({ items: [] }),
       intent: { executionId: EXECUTION_ID, status: 'completed' },
     }));
-    await tap(renderer, `${OVERALL}: Better than usual`);
-    await tap(renderer, 'Save check-in');
-    expect(cue.callsNamed('record')).toHaveLength(1);
-    return renderer;
+    return { cue, renderer };
   }
+  async function saveWith(answer: string) {
+    const opened = await open();
+    await tap(opened.renderer, answer);
+    await tap(opened.renderer, 'Save check-in');
+    expect(opened.cue.callsNamed('record')).toHaveLength(1);
+    return opened;
+  }
+  const save = async (answer: string) => (await saveWith(answer)).renderer;
+  async function correct(renderer: ReactTestRenderer, answer: string) {
+    await tap(renderer, answer);
+    type(renderer, REASON, 'I remembered more');
+    await flush(2);
+    await tap(renderer, 'Save correction');
+  }
+  const corrected = (cue: ReturnType<typeof createFakeCueServer>) =>
+    (cue.callsNamed('correct')[0]!.args as { observation: Record<string, unknown> }).observation;
 
   it('offers the report after a noticed reaction, without stopping anything', async () => {
-    const renderer = await save('some-noticed');
+    const renderer = await save(NOTICED);
     expect(hasPressable(renderer, REPORT)).toBe(true);
     expect(rpcs('record_safety_stop')).toHaveLength(0);
   });
 
   it('does not offer it when no reaction was noticed', async () => {
-    expect(hasPressable(await save('none-noticed'), REPORT)).toBe(false);
+    expect(hasPressable(await save(NONE), REPORT)).toBe(false);
   });
 
-  it('does not offer it while the wording is unapproved', async () => {
+  it.each([
+    ['the wording is unapproved', () => { mocks.approved.value = false; }],
+    ['the server has reporting switched off', () => { server.enabled = false; }],
+  ])('does not ask about a reaction while %s', async (_name, switchOff) => {
+    switchOff();
+    const { renderer } = await open();
+    expect(renderedText(renderer)).not.toContain(REACTION);
+    await tap(renderer, BETTER);
+    await tap(renderer, 'Save check-in');
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+    await tap(renderer, 'Correct this check-in');
+    expect(renderedText(renderer)).not.toContain(REACTION);
+  });
+
+  it('can add a reaction to a check-in that has none, and then offers the report', async () => {
+    const { cue, renderer } = await saveWith(BETTER);
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+    await tap(renderer, 'Correct this check-in');
+    await correct(renderer, NOTICED);
+    expect(corrected(cue)).toMatchObject({ overallResult: 'better', immediateReaction: 'some-noticed' });
+    expect(hasPressable(renderer, REPORT)).toBe(true);
+  });
+
+  it('can change a reaction, and then no longer offers the report', async () => {
+    const { cue, renderer } = await saveWith(NOTICED);
+    await tap(renderer, 'Correct this check-in');
+    await correct(renderer, NONE);
+    expect(corrected(cue)).toMatchObject({ immediateReaction: 'none-noticed' });
+    expect(hasPressable(renderer, REPORT)).toBe(false);
+  });
+
+  it('keeps a saved reaction when another answer is corrected while the question is off', async () => {
+    const { cue, renderer } = await saveWith(NOTICED);
     mocks.approved.value = false;
-    expect(hasPressable(await save('some-noticed'), REPORT)).toBe(false);
+    await tap(renderer, 'Correct this check-in');
+    expect(renderedText(renderer)).not.toContain(REACTION);
+    await correct(renderer, BETTER);
+    expect(corrected(cue)).toMatchObject({ overallResult: 'better', immediateReaction: 'some-noticed' });
+    expect(hasPressable(renderer, REPORT)).toBe(false);
   });
 
   it('does not offer it when an old check-in is opened', async () => {
-    const renderer = await save('some-noticed');
+    const renderer = await save(NOTICED);
     await tap(renderer, 'Back to check-ins');
     expect(hasPressable(renderer, REPORT)).toBe(false);
   });
 
   it('shows the stop screen after a report, and the records stay usable', async () => {
-    const renderer = await save('some-noticed');
+    const renderer = await save(NOTICED);
     await report(renderer);
     expect(rpcs('record_safety_stop')[0]![1]).toMatchObject({ p_surface: 'cue_check' });
     expect(renderedText(renderer)).toContain(URGENT);
@@ -546,7 +591,7 @@ describe('Cue Check', () => {
   });
 
   it('goes back to the check-in when the report is cancelled', async () => {
-    const renderer = await save('some-noticed');
+    const renderer = await save(NOTICED);
     await tap(renderer, REPORT);
     await tap(renderer, 'Go back');
     expect(hasPressable(renderer, 'Correct this check-in')).toBe(true);

@@ -123,14 +123,15 @@ export const NOTES_PROMPT = 'Anything else you noticed?';
 export const NOTES_LABEL = 'Your note';
 
 /**
- * Style longevity can only be noticed later. Immediate reaction remains a
- * stored historical field but is dormant until a separately reviewed safety
- * flow exists, so neither new nor corrected Cue Checks offer it.
+ * Style longevity can only be noticed later. Immediate reaction is
+ * asked only while the safety stop (SF-02) is available, because that is where
+ * a noticed reaction leads. Otherwise new and corrected Cue Checks leave it
+ * out, and a stored answer stays as it is.
  */
-export function questionsFor(timing: CueCheckTiming): readonly CueQuestion[] {
+export function questionsFor(timing: CueCheckTiming, askReaction = false): readonly CueQuestion[] {
   return CUE_QUESTIONS.filter(
     question =>
-      question.field !== 'immediateReaction' &&
+      (askReaction || question.field !== 'immediateReaction') &&
       (timing === 'delayed' || question.field !== 'styleLongevity'),
   );
 }

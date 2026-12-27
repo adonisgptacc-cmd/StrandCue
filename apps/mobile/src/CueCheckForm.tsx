@@ -24,6 +24,8 @@ export interface CueCheckFormProps {
   readonly reason: string;
   /** The answers being corrected; required for a correction. */
   readonly original?: CueCheckDraft;
+  /** Ask about an immediate reaction; only while the safety stop is available. */
+  readonly askReaction?: boolean;
   readonly saving: boolean;
   readonly failure: CueCheckFailure | null;
   /** True after a conflict: the owner must reload before saving again. */
@@ -98,7 +100,7 @@ export function CueCheckForm(props: CueCheckFormProps) {
       <Text style={styles.body}>{correcting ? INTRO.correction : timing === 'delayed' ? INTRO['new-delayed'] : INTRO['new-immediate']}</Text>
     </View>
     <View style={styles.card}>
-      {questionsFor(timing).map(question => {
+      {questionsFor(timing, props.askReaction).map(question => {
         const stored = draft[question.field];
         return <View key={question.field} style={{ gap: 8 }}>
           <CueCheckQuestion

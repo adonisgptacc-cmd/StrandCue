@@ -55,7 +55,7 @@ function useRoutines(load: () => Promise<Pick<ProtocolExecutionHistory, 'items'>
 
 const SAVING_PHASES = new Set(['saving-new', 'saving-correction', 'voiding']);
 
-function Composer({ state, controller, compose, loadChanges }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose; loadChanges: CueCheckApi['getExecutionChanges'] }) {
+function Composer({ state, controller, compose, askReaction, loadChanges }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose; askReaction: boolean; loadChanges: CueCheckApi['getExecutionChanges'] }) {
   const saving = SAVING_PHASES.has(state.phase);
   // While a form is open every failure shows inside it, including a failed reload.
   const failure = state.failure;
@@ -84,6 +84,7 @@ function Composer({ state, controller, compose, loadChanges }: { state: CueCheck
     draft={state.draft}
     original={compose.mode === 'correction' ? selected?.observation : undefined}
     reason={state.reason}
+    askReaction={askReaction}
     saving={saving}
     failure={failure}
     reloadRequired={state.reloadRequired}
@@ -160,7 +161,7 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent, state.phase]);
 
-  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} loadChanges={loadChanges} />;
+  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} askReaction={safety.available} loadChanges={loadChanges} />;
 
   if (state.phase === 'loading-detail') {
     return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading this check-in…</Text>;
