@@ -84,8 +84,9 @@ suite('real-Postgres safety stop races', () => {
   const confirmSql = `select public.apply_protocol_execution_command($1::uuid,$2::uuid,0,
     '{"kind":"complete-step","stepId":"synthetic-1"}'::jsonb,now()) result`;
   const stopSql = "select public.record_safety_stop($1::uuid,'plan',now()) result";
-  const liftSql = 'select public.lift_safety_stops($1::uuid) result';
+  const liftSql = 'select public.lift_safety_stops($1::uuid,$2::integer) result';
   const operation = () => [crypto.randomUUID()];
+  const liftArgs = (seen = 0) => [crypto.randomUUID(), seen];
 
   const plan = async (executionId: string) => (await admin.query<{ status: string; step: string }>(
     `select status, execution #>> '{steps,0,state}' step from public.protocol_executions
@@ -186,7 +187,7 @@ suite('real-Postgres safety stop races', () => {
     const starter = await session(), lifter = await session();
     await starter.query('begin');
     await starter.query(startSql, startArgs(runId, executionId));
-    const lift = send(lifter, liftSql, operation());
+    const lift = send(lifter, liftSql, liftArgs());
     await observeBlocking(lifter, starter);
     await starter.query('commit');
     await lift;
@@ -198,7 +199,7 @@ suite('real-Postgres safety stop races', () => {
     const runId = await seedRun();
     const starter = await session(), lifter = await session();
     await lifter.query('begin');
-    await lifter.query(liftSql, operation());
+    await lifter.query(liftSql, liftArgs());
     const start = send(starter, startSql, startArgs(runId, executionId));
     await observeBlocking(starter, lifter);
     await lifter.query('commit');
@@ -215,7 +216,7 @@ suite('real-Postgres safety stop races', () => {
     await lifter.query('select now()');
     await saver.query('begin');
     const runId = await seedRun(saver);
-    const lift = send(lifter, liftSql, operation());
+    const lift = send(lifter, liftSql, liftArgs());
     await observeBlocking(lifter, saver);
     await saver.query('commit');
     await lift;
@@ -228,7 +229,7 @@ suite('real-Postgres safety stop races', () => {
     const confirmer = await session(), lifter = await session();
     await confirmer.query('begin');
     await confirmer.query(confirmSql, [crypto.randomUUID(), executionId]);
-    const lift = send(lifter, liftSql, operation());
+    const lift = send(lifter, liftSql, liftArgs());
     await observeBlocking(lifter, confirmer);
     await confirmer.query('commit');
     await lift;
@@ -239,7 +240,7 @@ suite('real-Postgres safety stop races', () => {
     const executionId = await seedPlan();
     const confirmer = await session(), lifter = await session();
     await lifter.query('begin');
-    await lifter.query(liftSql, operation());
+    await lifter.query(liftSql, liftArgs());
     const confirm = send(confirmer, confirmSql, [crypto.randomUUID(), executionId]);
     await observeBlocking(confirmer, lifter);
     await lifter.query('commit');
@@ -250,15 +251,41 @@ suite('real-Postgres safety stop races', () => {
   it.each(['stop', 'lift'])('a stop and a lift from two devices do not deadlock (%s first)', async (first) => {
     const executionId = await seedPlan();
     const holder = await session(), waiter = await session();
-    const [firstSql, secondSql] = first === 'stop' ? [stopSql, liftSql] : [liftSql, stopSql];
+    const stop = [stopSql, operation()] as const, lift = [liftSql, liftArgs()] as const;
+    const [one, two] = first === 'stop' ? [stop, lift] : [lift, stop];
     await holder.query('begin');
-    await holder.query(firstSql, operation());
-    const second = send(waiter, secondSql, operation());
+    await holder.query(one[0], [...one[1]]);
+    const second = send(waiter, two[0], [...two[1]]);
     await observeBlocking(waiter, holder);
     await holder.query('commit');
-    await second;
+    if (first === 'stop') await expect(second).rejects.toThrow(/safety-stop-changed/);
+    else await second;
     expect(await plan(executionId)).toMatchObject({ status: 'abandoned' });
-    expect(await openReports()).toBe(first === 'stop' ? 0 : 1);
+    expect(await openReports()).toBe(1);
+  });
+
+  it.each(['report', 'lift'])('a lift that saw one report never closes a second one racing it (%s first)', async (first) => {
+    const reporter = await session(), lifter = await session();
+    await reporter.query(stopSql, operation());
+    const newer = operation();
+    const [holder, waiter] = first === 'report' ? [reporter, lifter] : [lifter, reporter];
+    await holder.query('begin');
+    let second: Promise<unknown>;
+    if (first === 'report') {
+      await reporter.query(stopSql, newer);
+      second = send(lifter, liftSql, liftArgs(1));
+    } else {
+      await lifter.query(liftSql, liftArgs(1));
+      second = send(reporter, stopSql, newer);
+    }
+    await observeBlocking(waiter, holder);
+    await holder.query('commit');
+    if (first === 'report') await expect(second).rejects.toThrow(/safety-stop-changed/);
+    else await second;
+    const { rows } = await admin.query('select lifted_at from public.safety_reports where user_id=$1 and operation_id=$2',
+      [ownerId, newer[0]]);
+    expect(rows).toEqual([{ lifted_at: null }]);
+    expect(await openReports()).toBe(first === 'report' ? 2 : 1);
   });
 
   it('confirming a plan that started while the stop was waiting does not deadlock', async () => {
@@ -330,7 +357,7 @@ suite('real-Postgres safety stop races', () => {
       'pgproof-synthetic','1','ready',$4::jsonb,$5::jsonb,$6::bigint)`,
     [ownerId, id, 'e'.repeat(64), JSON.stringify({ requestId: id, goal: 'basic_wash' }), decision(id), rows[0]?.revision ?? 0]);
     await observeBlocking(service, holder);
-    const change = send(device, kind === 'stop' ? stopSql : liftSql, operation());
+    const change = kind === 'stop' ? send(device, stopSql, operation()) : send(device, liftSql, liftArgs(1));
     await observeBlocking(device, service);
     await holder.query('commit');
     await change;

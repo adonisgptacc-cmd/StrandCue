@@ -63,9 +63,9 @@ beforeAll(() => {
 
 describe('what the safety stop sends elsewhere', () => {
   it('leaves no sign key in analytics, crash reports or logs, through a failed save and a saved one', async () => {
-    const state = { enabled: true, open: true, openSince: '2026-12-27T10:00:00+00:00', lastLiftedAt: null };
+    const state = { enabled: true, open: true, openSince: '2026-12-27T10:00:00+00:00', lastLiftedAt: null, reports: 1 };
     mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-      if (name === 'record_safety_stop') return { data: { reportId: REPORT, state }, error: null };
+      if (name === 'record_safety_stop') return { data: { reportId: REPORT, added: true, state }, error: null };
       if (name === 'consent_set') return { data: { purpose: args.p_purpose, granted: true, recordedAt: state.openSince }, error: null };
       // A database error can repeat what it was given.
       if (name === 'save_safety_stop_details') {

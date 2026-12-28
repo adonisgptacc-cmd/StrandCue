@@ -20,12 +20,17 @@ export type SafetySign = z.output<typeof SafetySignSchema>;
 export const SafetySurfaceSchema = z.enum(['check_in', 'plan', 'cue_check']);
 export type SafetySurface = z.output<typeof SafetySurfaceSchema>;
 
-/** `enabled` governs new reports only; an open stop holds while switched off. */
-export const SafetyStopStateSchema = z.strictObject({
+/**
+ * `enabled` governs new reports only; an open stop holds while switched off.
+ * Not strict: a field added later must not break builds already in use.
+ */
+export const SafetyStopStateSchema = z.object({
   enabled: z.boolean(),
   open: z.boolean(),
   openSince: z.iso.datetime({ offset: true }).nullable(),
   /** Anything prepared at or before this moment is out of date. */
   lastLiftedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Every report the owner ever made, lifted or not. A lift names the number it saw. */
+  reports: z.number().int().nonnegative(),
 });
 export type SafetyStopState = z.output<typeof SafetyStopStateSchema>;

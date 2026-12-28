@@ -51,7 +51,7 @@ Heat Coach and programmes are not entry points, but are blocked during a stop.
 2. **Stop screen, immediately.** Reviewed urgent-care wording first, above everything else. No plan, product advice or upsell anywhere on the screen.
 3. **Then, below the wording, ask about saving.** "Save what happened to your account?" with yes and no. Yes allows choosing a product from the shelf, or "not sure". During a plan, its products are listed first. Skipping counts as no. The stop holds either way.
 4. **While stopped,** Today shows the stop screen in place of the check-in. Shelf, history, Cue Check records, export and account deletion still work.
-5. **Lifting.** A separate screen with one reviewed confirmation, to the effect of "my symptoms have gone or I have been checked". It lifts every open report. The next plan needs a new check-in. No plan is resumed.
+5. **Lifting.** A separate screen with one reviewed confirmation, to the effect of "my symptoms have gone or I have been checked". It lifts every open report, but only if the device knew of all of them when the person confirmed. If a newer report exists, from another device or made since, the stop stays and the person is asked to check again. The next plan needs a new check-in. No plan is resumed.
 
 Accessibility: the stop screen takes screen-reader focus, announces itself, works at large text sizes and does not rely on colour.
 
@@ -71,6 +71,8 @@ A new owner-scoped table, `safety_reports`:
 | lifted_at | Null while the stop is open |
 
 A stop is open when the owner has any row with no `lifted_at`. Rows are readable only by their owner and written only through database functions.
+
+Every stop state carries `reports`, the number of all the owner's reports, lifted or not. A lift sends the number it saw, `lift_safety_stops(operation id, seen reports)`, and the database refuses any other number with `safety-stop-changed` and changes nothing. A repeat of a lift that was saved still gets its answer.
 
 Consent is a new purpose, `safety_report_details`, in the existing consent records. Withdrawing it clears signs and product from all reports and keeps the dates, so an open stop stays open.
 
@@ -129,7 +131,7 @@ Release order: database, then Today service, then app and website privacy pages.
 
 ## 9. Calls made in this design
 
-Change any of these at review: saving is a choice; skipping means no; one confirmation lifts all reports; a lifted stop never resumes a plan; reminders already scheduled are left alone; retention as in 5.4.
+Change any of these at review: saving is a choice; skipping means no; one confirmation lifts all reports the device knew of; a lifted stop never resumes a plan; reminders already scheduled are left alone; retention as in 5.4.
 
 ## 10. Left to the builder
 

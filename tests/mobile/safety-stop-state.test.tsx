@@ -49,27 +49,33 @@ const KEY_A = `strandcue-safety-stop-${A}`;
 const LIFT_KEY_A = `strandcue-safety-stop-lift-${A}`;
 
 /** A small stand-in for the database functions. */
-const server = { online: true, enabled: true, open: false, lastLiftedAt: null as string | null, calls: [] as string[], operations: new Set<string>() };
+const server = { online: true, enabled: true, open: false, lastLiftedAt: null as string | null, reports: 0,
+  calls: [] as string[], operations: new Set<string>(), lifts: new Set<string>() };
 const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null,
-  lastLiftedAt: server.lastLiftedAt });
+  lastLiftedAt: server.lastLiftedAt, reports: server.reports });
 /** Each lift is a minute after the last. */
 const liftOnServer = () => {
   server.open = false;
   server.lastLiftedAt = new Date(Date.parse(server.lastLiftedAt ?? '2026-12-27T11:00:00Z') + 60_000).toISOString();
 };
-const answer = async (name: string, args: Record<string, string> = {}) => {
+const reportOnServer = () => { server.open = true; server.reports += 1; };
+const answer = async (name: string, args: Record<string, unknown> = {}) => {
   server.calls.push(name);
   if (!server.online) return { data: null, error: new Error('network down') };
   if (name === 'record_safety_stop') {
     if (!server.enabled) return { data: null, error: { message: 'safety-stop-disabled' } };
-    if (!server.operations.has(args.p_operation_id!)) {
-      server.operations.add(args.p_operation_id!);
-      server.open = true;
-    }
-    return { data: { reportId: REPORT, state: state() }, error: null };
+    const added = !server.operations.has(String(args.p_operation_id));
+    server.operations.add(String(args.p_operation_id));
+    if (added) reportOnServer();
+    return { data: { reportId: REPORT, added, state: state() }, error: null };
   }
   if (name === 'lift_safety_stops') {
-    liftOnServer();
+    if (!server.lifts.has(String(args.p_operation_id))) {
+      // As in the database: a lift closes only what it saw.
+      if (args.p_seen_reports !== server.reports) return { data: null, error: { message: 'safety-stop-changed' } };
+      server.lifts.add(String(args.p_operation_id));
+      liftOnServer();
+    }
     return { data: { lifted: 1, state: state() }, error: null };
   }
   return { data: state(), error: null };
@@ -128,7 +134,8 @@ beforeEach(async () => {
   vi.clearAllMocks();
   mocks.values.clear();
   seen.length = 0;
-  Object.assign(server, { online: true, enabled: true, open: false, lastLiftedAt: null, calls: [], operations: new Set<string>() });
+  Object.assign(server, { online: true, enabled: true, open: false, lastLiftedAt: null, reports: 0,
+    calls: [], operations: new Set<string>(), lifts: new Set<string>() });
   mocks.storage.getItem.mockImplementation(async key => mocks.values.get(key) ?? null);
   mocks.storage.setItem.mockImplementation(async (key, value) => { mocks.values.set(key, value); });
   mocks.storage.removeItem.mockImplementation(async key => { mocks.values.delete(key); });
@@ -257,6 +264,150 @@ describe('the owner’s safety stop', () => {
     expect(current.status).toBe('clear');
     expect(current.pendingSync).toBe(false);
     expect([...mocks.values.keys()]).toEqual([LIFT_KEY_A]);
+  });
+
+  describe('a lift closes only the reports it saw', () => {
+    const seenByLifts = () => mocks.rpc.mock.calls.filter(([name]) => name === 'lift_safety_stops').map(([, args]) => args.p_seen_reports);
+    const refusedLift = () => act(async () => { await expect(current.lift()).rejects.toMatchObject({ message: 'safety-stop-changed' }); });
+
+    it('is refused when another device has reported since, and works on the second attempt', async () => {
+      reportOnServer();
+      await mount();
+      reportOnServer();
+      await refusedLift();
+      await flush();
+      expect(server.open).toBe(true);
+      expect(current.status).toBe('stopped');
+      await run(() => current.lift());
+      expect(seenByLifts()).toEqual([1, 2]);
+      expect(server.open).toBe(false);
+      expect(current.status).toBe('clear');
+    });
+
+    it('is refused when another device reported while this one was offline with its own stop', async () => {
+      await mount();
+      server.online = false;
+      await run(() => current.report('check_in'));
+      reportOnServer();
+      server.online = true;
+      await refusedLift();
+      await flush();
+      expect(seenByLifts()).toEqual([1]);
+      expect(server.open).toBe(true);
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
+    });
+
+    it('counts an unsent stop from before the app ever had an answer', async () => {
+      reportOnServer();
+      liftOnServer();
+      server.online = false;
+      await mount();
+      await run(() => current.report('check_in'));
+      server.online = true;
+      server.calls.length = 0;
+      await run(() => current.lift());
+      expect(server.calls.slice(0, 3)).toEqual(['get_safety_stop_state', 'record_safety_stop', 'lift_safety_stops']);
+      expect(seenByLifts()).toEqual([2]);
+      expect(current.status).toBe('clear');
+    });
+
+    it('rejects without sending anything when it cannot find out what there is', async () => {
+      server.online = false;
+      await mount();
+      await run(() => current.report('check_in'));
+      server.calls.length = 0;
+      mocks.rpc.mockClear();
+      await act(async () => { await expect(current.lift()).rejects.toThrow('network down'); });
+      expect(server.calls[0]).toBe('get_safety_stop_state');
+      expect(seenByLifts()).toEqual([]);
+      expect(current.status).toBe('stopped');
+    });
+
+    it('does not count a stop the server already had', async () => {
+      await mount();
+      // The server took the stop, but the answer was lost.
+      mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, unknown>) => {
+        await answer(name, args);
+        return { data: null, error: new Error('response lost') };
+      });
+      await run(() => current.report('check_in'));
+      await refusedLift();
+      expect(seenByLifts()).toEqual([0]);
+      await flush();
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
+    });
+
+    it('does not count its own stop twice when a read has already counted it', async () => {
+      await mount();
+      // The stop is on the server, its answer is still on the way, and a later stop's answer counts both.
+      let release!: () => void;
+      mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, unknown>) => {
+        const recorded = await answer(name, args);
+        await new Promise<void>(resolve => { release = resolve; });
+        return recorded;
+      });
+      let first!: Promise<unknown>;
+      await act(async () => { first = current.report('check_in'); });
+      await flush();
+      await run(() => current.report('plan'));
+      let lifting!: Promise<unknown>;
+      await act(async () => { lifting = current.lift().catch((error: unknown) => error); });
+      reportOnServer();
+      await run(async () => { release(); await first; await lifting; });
+      expect(await lifting).toMatchObject({ message: 'safety-stop-changed' });
+      expect(seenByLifts()).toEqual([2]);
+      expect(server.open).toBe(true);
+    });
+
+    it('never takes up a number read while it is running', async () => {
+      reportOnServer();
+      await mount();
+      server.online = false;
+      await run(() => current.report('check_in'));
+      server.online = true;
+      let release!: () => void;
+      mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, unknown>) => {
+        reportOnServer();
+        const recorded = await answer(name, args);
+        await new Promise<void>(resolve => { release = resolve; });
+        return recorded;
+      });
+      let lifting!: Promise<unknown>;
+      await act(async () => { lifting = current.lift().catch((error: unknown) => error); });
+      await flush();
+      await run(async () => { release(); await lifting; });
+      expect(await lifting).toMatchObject({ message: 'safety-stop-changed' });
+      expect(seenByLifts()).toEqual([2]);
+      expect(server.reports).toBe(3);
+      expect(current.status).toBe('stopped');
+    });
+
+    it('shows a lift that went through although its answer was lost', async () => {
+      reportOnServer();
+      await mount();
+      mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, unknown>) => {
+        await answer(name, args);
+        return { data: null, error: new Error('response lost') };
+      });
+      await act(async () => { await expect(current.lift()).rejects.toThrow('response lost'); });
+      await flush();
+      expect(current.status).toBe('clear');
+    });
+
+    it('reads answers that have fields it does not know', async () => {
+      const more = async (name: string, args: Record<string, unknown>) => {
+        const { data, error } = await answer(name, args);
+        const later = { addedLater: true };
+        return { data: data && ('state' in data ? { ...data, ...later, state: { ...data.state, ...later } } : { ...data, ...later }), error };
+      };
+      mocks.rpc.mockImplementation(more);
+      await mount();
+      expect(await run(() => current.report('plan'))).toEqual({ reportId: REPORT });
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
+    });
   });
 
   it('lift offline rejects and stays stopped', async () => {
@@ -472,6 +623,8 @@ describe('the owner’s safety stop', () => {
   });
 
   it('stays stopped when the record cannot be removed after a lift', async () => {
+    // The server never took this stop, so its record is still on the device.
+    server.enabled = false;
     await mount();
     await run(() => current.report('check_in'));
     mocks.storage.removeItem.mockRejectedValue(new Error('keystore busy'));
@@ -699,6 +852,27 @@ describe('the owner’s safety stop', () => {
       await run(() => current.lift());
       expect(current.status).toBe('clear');
       expect(new Set(operations('lift_safety_stops')).size).toBe(1);
+    });
+
+    it('a lift that arrives late cannot close a stop reported since', async () => {
+      await mount();
+      await run(() => current.report('plan'));
+      let late: Record<string, unknown> | undefined;
+      mocks.rpc.mockImplementation((name: string, args: Record<string, unknown>) => {
+        if (name !== 'lift_safety_stops') return answer(name, args);
+        late = args;
+        return never();
+      });
+      await act(async () => { void current.lift().catch(() => undefined); });
+      await pass(15_000);
+      mocks.rpc.mockImplementation(answer);
+      await run(() => current.report('check_in'));
+      expect(await answer('lift_safety_stops', late)).toMatchObject({ error: { message: 'safety-stop-changed' } });
+      expect(server.open).toBe(true);
+      await run(() => current.refresh());
+      expect(current.status).toBe('stopped');
+      await run(() => current.lift());
+      expect(current.status).toBe('clear');
     });
 
     it('covers reading the session, and sends nothing when that answers too late', async () => {

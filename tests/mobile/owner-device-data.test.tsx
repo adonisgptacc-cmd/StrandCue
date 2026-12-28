@@ -182,8 +182,8 @@ describe('a stop that was not sent when the session ended by itself', () => {
     mocks.rpc.mockImplementation(async (name: string) => {
       if (!server.online) return { data: null, error: new Error('network down') };
       if (name === 'record_safety_stop') server.open = true;
-      const state = { enabled: true, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null, lastLiftedAt: null };
-      return { data: name === 'record_safety_stop' ? { reportId: RECORD, state } : state, error: null };
+      const state = { enabled: true, open: server.open, openSince: server.open ? '2026-12-27T10:00:00+00:00' : null, lastLiftedAt: null, reports: server.open ? 1 : 0 };
+      return { data: name === 'record_safety_stop' ? { reportId: RECORD, added: true, state } : state, error: null };
     });
   });
   afterEach(async () => {

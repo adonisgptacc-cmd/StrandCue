@@ -16,9 +16,10 @@ async function record(operationId: string = crypto.randomUUID(), surface = 'chec
   )).rows[0]!.result;
 }
 
-async function lift(operationId: string = crypto.randomUUID()) {
-  return (await db.query<{ result: any }>(
-    'select public.lift_safety_stops($1) result', [operationId])).rows[0]!.result;
+/** Lifts with the number of reports there are now, unless told another. */
+async function lift(operationId: string = crypto.randomUUID(), seen?: number | null) {
+  return (await db.query<{ result: any }>('select public.lift_safety_stops($1,$2) result',
+    [operationId, seen === undefined ? (await state()).reports : seen])).rows[0]!.result;
 }
 
 async function state() {
@@ -73,7 +74,7 @@ describe('safety stop: record and lift', () => {
     await setEnabled(false);
     await asUser(db, USER_A);
     await expect(record()).rejects.toThrow(/safety-stop-disabled/);
-    expect(await state()).toEqual({ enabled: false, open: false, openSince: null, lastLiftedAt: null });
+    expect(await state()).toEqual({ enabled: false, open: false, openSince: null, lastLiftedAt: null, reports: 0 });
   });
 
   it('still reads and lifts an open stop after being switched off', async () => {
@@ -113,7 +114,48 @@ describe('safety stop: record and lift', () => {
     expect(Date.parse(second.state.openSince)).toBe(Date.parse('2026-01-02T00:00:00Z'));
     const result = await lift();
     expect(result).toEqual({ lifted: 2, state: { enabled: true, open: false, openSince: null,
-      lastLiftedAt: expect.any(String) } });
+      lastLiftedAt: expect.any(String), reports: 2 } });
+  });
+
+  it('counts every report, lifted or not, and says which call added one', async () => {
+    const operationId = crypto.randomUUID();
+    expect(await record(operationId)).toMatchObject({ added: true, state: { reports: 1 } });
+    expect(await record(operationId)).toMatchObject({ added: false, state: { reports: 1 } });
+    expect(await lift()).toMatchObject({ state: { open: false, reports: 1 } });
+    expect(await record(operationId)).toMatchObject({ added: false, state: { open: false, reports: 1 } });
+    expect(await record()).toMatchObject({ added: true, state: { open: true, reports: 2 } });
+    expect((await state()).reports).toBe(2);
+    await asUser(db, USER_B);
+    expect((await state()).reports).toBe(0);
+  });
+
+  it('a lift that did not see the newest report is refused and changes nothing', async () => {
+    const operationId = crypto.randomUUID();
+    const seen = (await record()).state.reports;
+    await record();
+    for (const wrong of [seen, 0, 3]) {
+      await expect(lift(operationId, wrong)).rejects.toMatchObject({ message: 'safety-stop-changed', code: 'P0001' });
+    }
+    expect(await state()).toMatchObject({ open: true, lastLiftedAt: null, reports: 2 });
+    expect(await asPostgres('select id from public.safety_reports where lifted_at is null')).toHaveLength(2);
+    expect(await asPostgres('select 1 from strandcue_private.safety_lift_operations')).toEqual([]);
+    await asUser(db, USER_A);
+    // Nothing was saved for the operation, so it can still be used.
+    expect(await lift(operationId, 2)).toMatchObject({ lifted: 2, state: { open: false, reports: 2 } });
+  });
+
+  it('refuses a lift that does not say what it saw', async () => {
+    await record();
+    for (const seen of [null, -1]) {
+      await expect(lift(crypto.randomUUID(), seen)).rejects.toMatchObject({ message: 'invalid-operation', code: '22023' });
+    }
+    expect(await state()).toMatchObject({ open: true });
+  });
+
+  it('has no lift that skips the count', async () => {
+    const rows = await asPostgres(`select pg_get_function_identity_arguments(oid) args from pg_proc
+      where proname='lift_safety_stops'`);
+    expect(rows).toEqual(Array(2).fill({ args: 'p_operation_id uuid, p_seen_reports integer' }));
   });
 
   it('tells every device when the last lift was', async () => {
@@ -138,8 +180,9 @@ describe('safety stop: record and lift', () => {
     await record();
     expect((await lift(operationId)).lifted).toBe(1);
     await record();
-    const replay = await lift(operationId);
-    expect(replay).toMatchObject({ lifted: 1, state: { open: true } });
+    for (const seen of [0, 1, 2]) {
+      expect(await lift(operationId, seen)).toMatchObject({ lifted: 1, state: { open: true, reports: 2 } });
+    }
   });
 
   it('clamps a future reported_at to now', async () => {
@@ -178,7 +221,7 @@ describe('safety stop: record and lift', () => {
   });
 
   it('an unverified or deleting account is refused', async () => {
-    const calls = [record, lift, state];
+    const calls = [record, () => lift(crypto.randomUUID(), 0), state];
     await asUser(db, UNVERIFIED);
     for (const call of calls) await expect(call()).rejects.toThrow(/account-not-active/);
     await asPostgres("update public.profiles set account_status='deleting' where user_id=$1", [USER_A]);
@@ -190,7 +233,7 @@ describe('safety stop: record and lift', () => {
   it('refuses anonymous callers', async () => {
     await asUser(db, null);
     await expect(record()).rejects.toThrow(/permission denied/);
-    await expect(lift()).rejects.toThrow(/permission denied/);
+    await expect(lift(crypto.randomUUID(), 0)).rejects.toThrow(/permission denied/);
     await expect(state()).rejects.toThrow(/permission denied/);
   });
 });

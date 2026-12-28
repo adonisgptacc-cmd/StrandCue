@@ -384,7 +384,9 @@ describe('deployed adapter with published production content', () => {
     edgeMocks.ownerRpc.mockImplementation(async (name: string) => ({
       data: name === 'get_guidance_source_revision' ? 2
         : name === 'reserve_today_guidance_request' ? { allowed: true }
-        : name === 'get_safety_stop_state' ? { enabled: false, open: false, openSince: null, lastLiftedAt: null }
+        : name === 'get_safety_stop_state' ? { enabled: false, open: false, openSince: null, lastLiftedAt: null, reports: 0,
+          // A field added later must not break this build.
+          addedLater: true }
         : name === 'get_passport' ? null
           : { items: [], nextCursor: null },
       error: null,

@@ -1,7 +1,8 @@
 # SF-02 safety stop: verification receipt, 2026-12-27
 
-Branch `bush/sf-02-safety-stop`: the commits up to `e65de8f` plus the commit that
-fixes the findings of the final review and updates this file. Nothing was pushed, deployed or migrated on any hosted service.
+Branch `bush/sf-02-safety-stop`: the commits up to `c037be1` plus the commit that
+makes a lift close only the reports it saw and updates this file. The runs below
+were repeated for it on 2026-12-28. Nothing was pushed, deployed or migrated on any hosted service.
 
 ## Run
 
@@ -12,9 +13,9 @@ fixes the findings of the final review and updates this file. Nothing was pushed
 | `check:runtime` | `NODE-RUNTIME-PASS v24.23.0` |
 | `typecheck` | passed |
 | `lint` (`--max-warnings=0`) | passed |
-| `test:coverage` | 320 test files passed, 11 skipped (331); 6165 tests passed, 85 skipped (6250) |
-| coverage, all files | statements 91.9%, branches 85.93%, functions 92.77%, lines 94.71% |
-| coverage, `apps/mobile/src/safety` | statements 94.04%, branches 88.92%, functions 92.24%, lines 100% |
+| `test:coverage` | 320 test files passed, 11 skipped (331); 6181 tests passed, 87 skipped (6268) |
+| coverage, all files | statements 91.9%, branches 85.93%, functions 92.78%, lines 94.7% |
+| coverage, `apps/mobile/src/safety` | statements 93.78%, branches 88.7%, functions 92.48%, lines 99.44% |
 | `audit:control-plane` | `METADATA-PASS`, no findings |
 | `export:web` | exported |
 
@@ -27,7 +28,7 @@ The default `node` on this machine is v25, which `check:runtime` refuses.
 
 All 95 migrations, then the seven `*-concurrency.pg.test.ts` files, on a new
 PostgreSQL 17.11 server on 127.0.0.1 that was stopped and deleted afterwards: 7
-files and 52 tests passed, 16 of them in `safety-stop-concurrency.pg.test.ts`.
+files and 54 tests passed, 18 of them in `safety-stop-concurrency.pg.test.ts`.
 
 ## Today service
 
@@ -70,8 +71,20 @@ run under Deno.
   screen and the time, never signs. A confirmed sign-out or an account deletion
   removes it.
 - Every safety request is given up after 15 seconds and can be tried again with
-  the same operation id. Remaining risk: a lift given up by the app may still
-  reach the database later and close a stop reported in between.
+  the same operation id.
+
+## A lift closes only the reports it saw
+
+- The stop state counts all the owner's reports. A lift sends the count the
+  device knew when the person confirmed, plus this device's own reports that
+  reached the server after that. The database compares it under the stop lock and
+  refuses any other number with `safety-stop-changed`; no plan ends and nothing
+  is lifted or saved. This covers a lift from a device that has not heard of the
+  newest report, and a lift the app gave up on that arrives late.
+- After any failed lift the app stays stopped and asks the server again, so the
+  next try has the new count, and a lift that did go through shows.
+- A device that has never had an answer reads the count when the person confirms.
+  A report from another device that it learns of only then is lifted too.
 
 ## What differs while the feature is off
 
@@ -114,7 +127,7 @@ switched on, so that should not happen before then.
 - No TalkBack or other screen reader.
 - No large text.
 - No hosted Postgres.
-- `verify:offline` skips the opt-in live tests (85 tests). The concurrency suites
+- `verify:offline` skips the opt-in live tests (87 tests). The concurrency suites
   among them ran separately, see above. The local Supabase API and wire journeys,
   `engine-ruleset-successor-publication.pg.test.ts`,
   `heat-coach-conformance.pg.test.ts` and one Android preflight test did not run.

@@ -174,7 +174,7 @@ describe('safety stop: consented report details', () => {
     await consent(true);
     const lifted = await report('plan');
     await save(lifted, ['swelling'], product, execution);
-    await db.query('select public.lift_safety_stops($1)', [crypto.randomUUID()]);
+    await db.query('select public.lift_safety_stops($1,1)', [crypto.randomUUID()]);
     const open = await report();
     await save(open, ['open-wound'], product);
     await asUser(db, USER_B);
@@ -274,7 +274,7 @@ describe('safety stop: consented report details', () => {
     await consent(true);
     const id = await report();
     await save(id, ['swelling']);
-    await db.query('select public.lift_safety_stops($1)', [crypto.randomUUID()]);
+    await db.query('select public.lift_safety_stops($1,1)', [crypto.randomUUID()]);
     const count = `select
       (select count(*) from public.safety_reports where user_id='${USER_A}')::int reports,
       (select count(*) from strandcue_private.safety_lift_operations where user_id='${USER_A}')::int lifts`;

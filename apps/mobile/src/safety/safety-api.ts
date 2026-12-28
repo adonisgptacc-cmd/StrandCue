@@ -6,8 +6,9 @@ import { supabase } from '../client';
 import { setConsent } from '../consent-api';
 import type { PendingStop } from './safety-stop-store';
 
-const RecordedSchema = z.strictObject({ reportId: z.uuid(), state: SafetyStopStateSchema });
-const LiftedSchema = z.strictObject({ lifted: z.number().int().nonnegative(), state: SafetyStopStateSchema });
+// Not strict, for the same reason as the state.
+const RecordedSchema = z.object({ reportId: z.uuid(), added: z.boolean(), state: SafetyStopStateSchema });
+const LiftedSchema = z.object({ lifted: z.number().int().nonnegative(), state: SafetyStopStateSchema });
 
 const requestMs = 15_000;
 
@@ -63,9 +64,16 @@ export async function recordSafetyStop(owner: string, stop: PendingStop): Promis
   }));
 }
 
-/** Reuse the operation id only to retry the same lift. */
-export async function liftSafetyStops(owner: string, operationId: string): Promise<z.output<typeof LiftedSchema>> {
-  return LiftedSchema.parse(await callRpc(owner, 'lift_safety_stops', { p_operation_id: operationId }));
+/**
+ * Reuse the operation id only to retry the same lift. `seenReports` is how many
+ * reports the person's confirmation covers; the server refuses any other number.
+ */
+export async function liftSafetyStops(
+  owner: string, operationId: string, seenReports: number,
+): Promise<z.output<typeof LiftedSchema>> {
+  return LiftedSchema.parse(await callRpc(owner, 'lift_safety_stops', {
+    p_operation_id: operationId, p_seen_reports: seenReports,
+  }));
 }
 
 export async function getSafetyStopState(owner: string): Promise<SafetyStopState> {
@@ -95,8 +103,14 @@ export async function saveSafetyStopDetails(owner: string, details: {
   });
 }
 
-/** Recording is switched off, so the server will never accept this report. */
-export function isSafetyStopDisabled(error: unknown): boolean {
+function hasCode(error: unknown, code: string): boolean {
   const message = (error as { message?: unknown } | null)?.message;
-  return typeof message === 'string' && message.includes('safety-stop-disabled');
+  return typeof message === 'string' && message.includes(code);
 }
+
+/** Recording is switched off, so the server will never accept this report. */
+export const isSafetyStopDisabled = (error: unknown): boolean => hasCode(error, 'safety-stop-disabled');
+
+/** The lift did not cover every report, so the stop is still there. */
+export const isSafetyStopNotCovered = (error: unknown): boolean =>
+  hasCode(error, 'safety-stop-changed') || hasCode(error, 'safety-stop-still-open');

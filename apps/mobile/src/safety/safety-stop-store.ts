@@ -64,6 +64,12 @@ export interface SafetyStopSnapshot {
   readonly lifts: number;
 }
 
+/**
+ * `base` is what the server had counted when the person confirmed, and `own`
+ * this device's reports that reached the server after that.
+ */
+export interface LiftSeen { readonly base: number; own: number }
+
 export interface SafetyStopMemory {
   snapshot: SafetyStopSnapshot;
   pending: PendingStop | null;
@@ -73,6 +79,10 @@ export interface SafetyStopMemory {
   epoch: number;
   /** Reports made, so a lift can tell that one arrived while it was running. */
   reports: number;
+  /** The most reports any server answer has counted. Null until there is one. */
+  serverReports: number | null;
+  /** While a lift runs: the reports it covers. */
+  liftSeen: LiftSeen | null;
   /** The account's data was cleared: late work must write nothing. */
   forgotten: boolean;
   sending: { operationId: string; result: Promise<string> } | null;
@@ -94,7 +104,7 @@ export function safetyStopMemory(owner: string): SafetyStopMemory {
   const listeners = new Set<() => void>();
   const memory: SafetyStopMemory = {
     snapshot: { status: 'loading', enabled: null, pendingSync: false, reportId: null, lifts: 0 },
-    pending: null, damaged: false, lastLiftedAt: null, epoch: 0, reports: 0, forgotten: false,
+    pending: null, damaged: false, lastLiftedAt: null, epoch: 0, reports: 0, serverReports: null, liftSeen: null, forgotten: false,
     sending: null, inFlight: new Set(), refreshing: null, refreshAgain: false, lifting: null, liftOperationId: null,
     listeners,
     subscribe: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },

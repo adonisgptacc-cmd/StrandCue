@@ -54,6 +54,11 @@ function noteLift(owner: string, memory: SafetyStopMemory, { lastLiftedAt }: Saf
   void writeLastLift(secureStorage, owner, lastLiftedAt).catch(() => undefined);
 }
 
+/** Every server answer goes through here. The number of reports only grows. */
+function noteReports(memory: SafetyStopMemory, { reports }: SafetyStopState): void {
+  memory.serverReports = Math.max(memory.serverReports ?? 0, reports);
+}
+
 /** A stop is not sent while a lift is running, or the lift could close it unseen. */
 async function liftSettled(memory: SafetyStopMemory): Promise<void> {
   while (memory.lifting) await memory.lifting.catch(() => undefined);
@@ -63,7 +68,11 @@ async function liftSettled(memory: SafetyStopMemory): Promise<void> {
 function send(owner: string, memory: SafetyStopMemory, stop: PendingStop): Promise<string> {
   if (memory.sending?.operationId === stop.operationId) return memory.sending.result;
   const result = (async () => {
-    const { reportId, state } = await recordSafetyStop(owner, stop);
+    const { reportId, added, state } = await recordSafetyStop(owner, stop);
+    noteReports(memory, state);
+    // The running lift covers this report too: it was made before the person
+    // confirmed. At or below `base` the server had already counted it.
+    if (added && memory.liftSeen && state.reports > memory.liftSeen.base) memory.liftSeen.own += 1;
     if (memory.forgotten) return reportId;
     noteLift(owner, memory, state);
     const current = memory.pending?.operationId === stop.operationId;
@@ -126,6 +135,7 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
   const asked = memory.epoch;
   const server = await getSafetyStopState(owner).catch(() => null);
   if (memory.forgotten) return;
+  if (server) noteReports(memory, server);
   if (memory.epoch !== asked) {
     memory.refreshAgain = true;
     return;
@@ -202,6 +212,17 @@ async function reportStop(owner: string, memory: SafetyStopMemory, surface: Safe
 
 async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> {
   const reports = memory.reports;
+  // Fixed now, when the person confirms. A number read later could include a
+  // report they have not seen, and the lift would close it.
+  let base = memory.serverReports;
+  if (base === null) {
+    const state = await getSafetyStopState(owner);
+    noteReports(memory, state);
+    base = state.reports;
+    if (memory.forgotten) return;
+  }
+  const seen = { base, own: 0 };
+  memory.liftSeen = seen;
   if (!memory.pending) {
     // An unreadable record rejects the lift: it could hold a stop that would
     // otherwise be sent afterwards and come back.
@@ -225,7 +246,8 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
   // A stop reported since the person confirmed must not be closed with the rest.
   if (overtaken()) throw new Error('safety-stop-still-open');
   memory.liftOperationId ??= Crypto.randomUUID();
-  const { state } = await liftSafetyStops(owner, memory.liftOperationId);
+  const { state } = await liftSafetyStops(owner, memory.liftOperationId, seen.base + seen.own);
+  noteReports(memory, state);
   if (memory.forgotten) return;
   noteLift(owner, memory, state);
   if (overtaken() || memory.epoch !== epoch) throw new Error('safety-stop-still-open');
@@ -246,8 +268,17 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
 }
 
 function liftStop(owner: string, memory: SafetyStopMemory): Promise<void> {
-  memory.lifting ??= liftOnce(owner, memory).finally(() => { memory.lifting = null; });
-  return memory.lifting;
+  if (memory.lifting) return memory.lifting;
+  const lifting = liftOnce(owner, memory).finally(() => {
+    memory.lifting = null;
+    memory.liftSeen = null;
+  });
+  memory.lifting = lifting;
+  // A refresh waits for a running lift, so ask only once this one has settled.
+  // The next try then knows the newer report, and a lift that did reach the
+  // server shows.
+  lifting.catch(() => { if (!memory.forgotten) void refreshStop(owner, memory); });
+  return lifting;
 }
 
 export function useSafetyStop(ownerId: string): {

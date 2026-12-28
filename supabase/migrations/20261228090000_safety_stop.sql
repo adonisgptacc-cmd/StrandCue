@@ -86,6 +86,8 @@ end;
 $$;
 alter function strandcue_private.safety_stop_require_owner() owner to strandcue_mutator;
 
+-- `reports` counts every report, lifted or not, so it only ever grows. A lift
+-- names the number it saw.
 create function strandcue_private.get_safety_stop_state()
 returns jsonb language plpgsql stable security definer set search_path = pg_catalog, pg_temp as $$
 declare
@@ -99,7 +101,8 @@ begin
     'open', since is not null,
     'openSince', since,
     'lastLiftedAt', (select max(o.lifted_at)
-      from strandcue_private.safety_lift_operations o where o.user_id = uid));
+      from strandcue_private.safety_lift_operations o where o.user_id = uid),
+    'reports', (select count(*)::integer from public.safety_reports r where r.user_id = uid));
 end;
 $$;
 alter function strandcue_private.get_safety_stop_state() owner to strandcue_mutator;
@@ -160,6 +163,7 @@ create function strandcue_private.record_safety_stop(
 declare
   uid uuid := strandcue_private.safety_stop_require_owner();
   report uuid;
+  added boolean := false;
 begin
   if p_operation_id is null or p_reported_at is null or p_surface is null
     or not isfinite(p_reported_at)
@@ -176,30 +180,36 @@ begin
     insert into public.safety_reports (user_id, operation_id, reported_at, surface)
       values (uid, p_operation_id, least(p_reported_at, now()), p_surface)
       returning id into report;
+    added := true;
     -- A retried report skips this, so it cannot end a plan started after the
     -- stop was lifted.
     perform strandcue_private.end_plans_for_safety_stop(uid, true);
   end if;
-  return jsonb_build_object('reportId', report,
+  return jsonb_build_object('reportId', report, 'added', added,
     'state', strandcue_private.get_safety_stop_state());
 end;
 $$;
 alter function strandcue_private.record_safety_stop(uuid,text,timestamptz) owner to strandcue_mutator;
 
-create function strandcue_private.lift_safety_stops(p_operation_id uuid)
+-- A lift closes every open report, so it must know them all: one that arrives
+-- late, or from a device that has not heard of the newest report, is refused.
+create function strandcue_private.lift_safety_stops(p_operation_id uuid, p_seen_reports integer)
 returns jsonb language plpgsql security definer set search_path = pg_catalog, pg_temp as $$
 declare
   uid uuid := strandcue_private.safety_stop_require_owner();
   closed integer;
   lifted_now timestamptz;
 begin
-  if p_operation_id is null then
+  if p_operation_id is null or p_seen_reports is null or p_seen_reports < 0 then
     raise exception 'invalid-operation' using errcode = '22023';
   end if;
   perform strandcue_private.lock_for_safety_stop(uid);
   select o.lifted into closed from strandcue_private.safety_lift_operations o
     where o.user_id = uid and o.operation_id = p_operation_id;
   if not found then
+    if (select count(*) from public.safety_reports r where r.user_id = uid) <> p_seen_reports then
+      raise exception 'safety-stop-changed' using errcode = 'P0001';
+    end if;
     -- A device can hold a stop that never got here: its record was damaged, or
     -- recording was switched off. The plan from before it ends now, so that it
     -- cannot come back. A retried lift skips this.
@@ -217,7 +227,7 @@ begin
     'state', strandcue_private.get_safety_stop_state());
 end;
 $$;
-alter function strandcue_private.lift_safety_stops(uuid) owner to strandcue_mutator;
+alter function strandcue_private.lift_safety_stops(uuid,integer) owner to strandcue_mutator;
 
 create function public.record_safety_stop(
   p_operation_id uuid, p_surface text, p_reported_at timestamptz
@@ -227,10 +237,10 @@ begin
 end;
 $$;
 
-create function public.lift_safety_stops(p_operation_id uuid)
+create function public.lift_safety_stops(p_operation_id uuid, p_seen_reports integer)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 begin
-  return strandcue_private.lift_safety_stops(p_operation_id);
+  return strandcue_private.lift_safety_stops(p_operation_id, p_seen_reports);
 end;
 $$;
 
@@ -246,17 +256,17 @@ revoke all on function strandcue_private.safety_stop_require_owner(),
   strandcue_private.end_plans_for_safety_stop(uuid,boolean),
   strandcue_private.get_safety_stop_state(),
   strandcue_private.record_safety_stop(uuid,text,timestamptz),
-  strandcue_private.lift_safety_stops(uuid),
+  strandcue_private.lift_safety_stops(uuid,integer),
   public.get_safety_stop_state(),
   public.record_safety_stop(uuid,text,timestamptz),
-  public.lift_safety_stops(uuid) from public, anon, authenticated;
+  public.lift_safety_stops(uuid,integer) from public, anon, authenticated;
 grant execute on function strandcue_private.safety_stop_require_owner() to strandcue_mutator;
 grant execute on function strandcue_private.get_safety_stop_state(),
   strandcue_private.record_safety_stop(uuid,text,timestamptz),
-  strandcue_private.lift_safety_stops(uuid),
+  strandcue_private.lift_safety_stops(uuid,integer),
   public.get_safety_stop_state(),
   public.record_safety_stop(uuid,text,timestamptz),
-  public.lift_safety_stops(uuid) to authenticated;
+  public.lift_safety_stops(uuid,integer) to authenticated;
 
 -- A plan can always be ended, so a stop can always be recorded. Ending is
 -- terminal: it adds at most one event, and one bounded reason and time to the

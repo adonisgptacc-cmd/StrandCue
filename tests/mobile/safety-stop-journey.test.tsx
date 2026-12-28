@@ -140,10 +140,13 @@ vi.mock('../../apps/mobile/src/screens/ExportScreen.tsx', () => ({ ExportScreen:
 vi.mock('../../apps/mobile/src/screens/DeletionScreen.tsx', () => ({ DeletionScreen: () => 'DELETION SCREEN' }));
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({ clearReminderOwnerState: vi.fn(async () => undefined) }));
 
+const LIFT_CHANGED = 'The stop was not lifted. A newer report was made. Check how you are now, then try again.';
+const LIFT_UNCONFIRMED = 'We could not confirm that the stop was lifted. Treat it as still in place. Check your connection and try again.';
+
 /** A small stand-in for the database: a stop ends the running plan, as it does there. */
-const server = { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null as string | null };
+const server = { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null as string | null, reports: 0 };
 const state = () => ({ enabled: server.enabled, open: server.open, openSince: server.open ? T0 : null,
-  lastLiftedAt: server.lastLiftedAt });
+  lastLiftedAt: server.lastLiftedAt, reports: server.reports });
 const answer = async (name: string, args: Record<string, unknown> = {}) => {
   if (!server.online) return { data: null, error: new Error('network down') };
   if (name === 'get_safety_stop_state') return { data: state(), error: null };
@@ -151,9 +154,11 @@ const answer = async (name: string, args: Record<string, unknown> = {}) => {
     if (!server.enabled) return { data: null, error: new Error('safety-stop-disabled') };
     server.open = true;
     server.planRunning = false;
-    return { data: { reportId: REPORT_ID, state: state() }, error: null };
+    server.reports += 1;
+    return { data: { reportId: REPORT_ID, added: true, state: state() }, error: null };
   }
   if (name === 'lift_safety_stops') {
+    if (args.p_seen_reports !== server.reports) return { data: null, error: { message: 'safety-stop-changed' } };
     server.open = false;
     server.lastLiftedAt = LIFTED;
     // As in the database: a lift also ends a plan the server never stopped.
@@ -270,7 +275,7 @@ beforeEach(() => {
   mocks.brokenReads.value = false;
   mocks.assessHeat.mockReset();
   mocks.readHeat.mockReset();
-  Object.assign(server, { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null });
+  Object.assign(server, { online: true, enabled: true, open: false, planRunning: false, lastLiftedAt: null, reports: 0 });
   owner = `20000000-0000-4000-8000-${String(++owners).padStart(12, '0')}`;
   mocks.sessionOwner.value = owner;
   mocks.rpc.mockImplementation(answer);
@@ -390,6 +395,21 @@ describe('Today', () => {
     expect(rpcs('lift_safety_stops')).toHaveLength(0);
   });
 
+  it('says so when another device has reported again, and lifts on the second try', async () => {
+    const renderer = await today();
+    await report(renderer);
+    await tap(renderer, 'Lift this stop');
+    await tap(renderer, 'TEST confirm lift');
+    server.reports += 1;
+    await tap(renderer, 'Lift the stop');
+    expect(renderedText(renderer)).toContain(LIFT_CHANGED);
+    expect(renderedText(renderer)).not.toContain(LIFT_UNCONFIRMED);
+    expect(server.open).toBe(true);
+    await tap(renderer, 'Lift the stop');
+    expect(server.open).toBe(false);
+    expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
   it('the lift screen can be used again after a lift that never answered', async () => {
     const renderer = await today();
     await report(renderer);
@@ -398,10 +418,11 @@ describe('Today', () => {
       mocks.rpc.mockImplementation((name: string, args?: Record<string, unknown>) =>
         name === 'lift_safety_stops' ? new Promise(() => undefined) : answer(name, args));
       await lift(renderer);
-      expect(renderedText(renderer)).not.toContain('still in place');
+      expect(renderedText(renderer)).not.toContain(LIFT_UNCONFIRMED);
       await act(async () => { vi.advanceTimersByTime(15_000); });
       await flush(12);
-      expect(renderedText(renderer)).toContain('still in place');
+      expect(renderedText(renderer)).toContain(LIFT_UNCONFIRMED);
+      expect(renderedText(renderer)).not.toContain(LIFT_CHANGED);
       mocks.rpc.mockImplementation(answer);
       await tap(renderer, 'Lift the stop');
       expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);

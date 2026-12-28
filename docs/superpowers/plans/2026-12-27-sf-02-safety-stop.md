@@ -53,11 +53,11 @@
 - Modify: `tests/database/migration-inventory.test.ts`
 
 **Interfaces produced:**
-- TS: `SafetySignSchema`, `SafetySurfaceSchema`, `SafetyStopStateSchema` = `{ enabled: boolean; open: boolean; openSince: string | null }`.
+- TS: `SafetySignSchema`, `SafetySurfaceSchema`, `SafetyStopStateSchema` = `{ enabled: boolean; open: boolean; openSince: string | null; lastLiftedAt: string | null; reports: number }`, not strict. `reports` counts all the owner's reports, lifted or not.
 - `public.safety_reports(id uuid pk, user_id uuid → profiles on delete cascade, operation_id uuid, reported_at timestamptz, surface text, execution_id uuid null, signs text[] null, user_product_id uuid null, product_version_id uuid null, lifted_at timestamptz null)`, unique `(user_id, operation_id)`; RLS: owner select only.
 - `strandcue_private.safety_stop_settings(enabled boolean not null default false)`, one row.
-- `public.record_safety_stop(p_operation_id uuid, p_surface text, p_reported_at timestamptz) returns jsonb` → `{ reportId, state }`
-- `public.lift_safety_stops(p_operation_id uuid) returns jsonb` → `{ lifted, state }`
+- `public.record_safety_stop(p_operation_id uuid, p_surface text, p_reported_at timestamptz) returns jsonb` → `{ reportId, added, state }`
+- `public.lift_safety_stops(p_operation_id uuid, p_seen_reports integer) returns jsonb` → `{ lifted, state }`; `safety-stop-changed` when `p_seen_reports` is not the current number of reports
 - `public.get_safety_stop_state() returns jsonb`
 
 - [ ] **Step 1: Write failing tests**
