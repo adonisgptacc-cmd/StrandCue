@@ -95,6 +95,23 @@ describe('a planned wait on the running routine', () => {
   });
 });
 
+describe('why a routine was stopped', () => {
+  it.each([
+    ['safety-stop', 'Stopped: your hair guidance was stopped'],
+    ['Ran out of time', 'Stopped: Ran out of time'],
+  ])('says %s as "%s"', async (closeReason, shown) => {
+    let renderer!: ReactTestRenderer;
+    await act(async () => { renderer = create(createElement(ExecutionProgress, {
+      execution: { status: 'abandoned', steps: [], closeReason } as never, busy: false,
+      terminal: true, actionsHidden: false, stepsHeadingRef: { current: null }, onArmStep: vi.fn(),
+    })); });
+    const rendered = textContent(renderer.toJSON());
+    expect(rendered).toContain(shown);
+    expect(rendered).not.toContain('safety-stop');
+    await act(async () => { renderer.unmount(); });
+  });
+});
+
 describe('item names on the running routine', () => {
   it('names the planned product on its step', async () => {
     const step = {

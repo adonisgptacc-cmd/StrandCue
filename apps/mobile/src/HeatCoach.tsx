@@ -18,21 +18,29 @@ export interface HeatCoachProps {
   readonly getAssessment?: (id: string) => Promise<HeatCoachReceipt>;
   readonly onOpenDestination?: (destination: Destination) => void;
   readonly onUsePlan: (receipt: HeatCoachReceipt) => void;
+  /** Told the code of every assessment that did not go through. */
+  readonly onRefused?: (code: string) => void;
 }
 
 /** Owner-keyed journey; a late copy response cannot paint a different owner or assessment. */
 export function HeatCoach(props: HeatCoachProps) {
-  const { controller, ownerKey } = props;
+  const { controller, ownerKey, onRefused } = props;
   const currentState = useSyncExternalStore(controller.subscribe, controller.getState, controller.getState);
   const [copyResult, setCopy] = useState<{ controller: HeatCoachController; ownerKey: string; assessmentId: string;
     copy: HeatCoachReviewedCopy } | null>(null);
   const startsInFlight = useRef(new Set<string>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => { controller.setOwner(ownerKey); }, [controller, ownerKey]);
   useEffect(() => {
     if (currentState.phase === 'failed' && currentState.failure) {
       AccessibilityInfo.announceForAccessibility(HEAT_COACH_ERROR_COPY[currentState.failure]);
+      onRefused?.(currentState.failure);
     }
-  }, [currentState.failure, currentState.phase]);
+  }, [currentState.failure, currentState.phase, onRefused]);
   const receipt = currentState.ownerKey === ownerKey ? currentState.receipt : null;
   const copy = copyResult?.controller === controller && copyResult.ownerKey === ownerKey
     && copyResult.assessmentId === receipt?.assessmentId
@@ -45,6 +53,8 @@ export function HeatCoach(props: HeatCoachProps) {
     startsInFlight.current.add(attempt);
     try {
       const fresh = await (props.getAssessment ?? getHeatCoachAssessment)(selected.assessmentId);
+      // A safety stop takes this screen away while the check is running.
+      if (!mounted.current) return;
       const latest = controller.getState();
       if (latest.ownerKey !== ownerKey || latest.ownerEpoch !== initial.ownerEpoch
         || latest.receipt !== selected) return;
@@ -84,7 +94,8 @@ export function HeatCoach(props: HeatCoachProps) {
       <Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.error}>
         {HEAT_COACH_ERROR_COPY[currentState.failure]}
       </Text>
-      <Button title="Try again" onPress={() => { void controller.retry(); }}/>
+      {currentState.failure !== 'safety-stop-open'
+        && <Button title="Try again" onPress={() => { void controller.retry(); }}/>}
     </View>}
     {receipt && <Button title="Change heat choices" secondary onPress={controller.newAssessment}/>}
   </View>;

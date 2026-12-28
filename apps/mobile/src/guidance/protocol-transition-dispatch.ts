@@ -94,6 +94,7 @@ export const TRANSITION_USER_COPY: Readonly<Record<string, string>> = {
   'invalid-heat-binding': 'The heat check for this plan could not be verified. Nothing was recorded. Check in again for a new plan.',
   'run-already-executed': 'This plan has already been used, so it was not started again. Check in again for a new plan.',
   'stale-heat-binding': 'The heat check for this plan is out of date. Nothing was recorded. Check in again for a new plan.',
+  'safety-stop-open': 'Your hair guidance is stopped because a warning sign was reported. Nothing was recorded.',
 };
 
 export interface TransitionErrorMapping {
@@ -125,6 +126,7 @@ const DISCARDED_REQUEST_CODES: ReadonlySet<string> = new Set([
   'too-many-extras',
   'unknown-shelf-item',
   'archived-shelf-item',
+  'safety-stop-open',
 ]);
 
 /**

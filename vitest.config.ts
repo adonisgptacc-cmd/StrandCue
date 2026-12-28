@@ -35,6 +35,7 @@ const criticalModules = [
   'apps/mobile/src/CueCheckRoutines.tsx', 'apps/mobile/src/CueCheckJourney.tsx',
   'apps/mobile/src/ProtocolExecution.tsx', 'apps/mobile/src/TodayGuidance.tsx',
   'apps/mobile/src/GuidanceGapResolver.tsx',
+  'apps/mobile/src/safety/**/*.{ts,tsx}', 'packages/domain/src/safety-stop.ts',
   'apps/mobile/src/programme-api.ts', 'apps/mobile/src/programme-errors.ts', 'apps/mobile/src/programme-copy.ts',
   'apps/mobile/src/programme-state.ts', 'apps/mobile/src/programme-controller-view.ts',
   'apps/mobile/src/ProgrammeList.tsx', 'apps/mobile/src/ProgrammeDetail.tsx',

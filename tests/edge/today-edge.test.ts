@@ -59,6 +59,7 @@ function depsOverrides(overrides: Partial<TodayEdgeDependencies> = {}): TodayEdg
     }),
     reserveRequest: overrides.reserveRequest ?? (async () => undefined),
     readRevision: overrides.readRevision ?? (async () => 1),
+    readSafetyStop: overrides.readSafetyStop ?? (async () => false),
     generate: overrides.generate ?? (async () => ({ ...readyResult })),
     persistReady: overrides.persistReady ?? (async () => ({
       id: 'receipt-1',

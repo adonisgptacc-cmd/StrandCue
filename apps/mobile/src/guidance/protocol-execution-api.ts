@@ -184,6 +184,7 @@ const STABLE_ERRORS: Readonly<Record<string, string>> = {
   'too-many-steps': 'too-many-steps',
   'too-many-extras': 'too-many-extras',
   'content-withdrawn': 'content-withdrawn',
+  'safety-stop-open': 'safety-stop-open',
   'text-too-large': 'text-too-large',
   'unowned-substitution': 'unowned-substitution',
   'unknown-shelf-item': 'unknown-shelf-item',

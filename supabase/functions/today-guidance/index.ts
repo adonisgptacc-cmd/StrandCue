@@ -5,6 +5,7 @@ import {
   generateProtocol,
   GuidanceActivityHistoryPageSchema,
   GuidanceToolOwnerFactsSchema,
+  SafetyStopStateSchema,
   ServiceFactsSchema,
   validatePublishedBundle,
 } from '../../../packages/domain/src/index.ts';
@@ -136,6 +137,8 @@ const dependencies: TodayEdgeDependencies = {
     const revision = z.number().int().nonnegative().parse(value);
     return revision;
   },
+  readSafetyStop: async token =>
+    SafetyStopStateSchema.parse(await rpc(ownerClient(token), 'get_safety_stop_state', {})).open,
   loadAssessment: (token, assessmentId) => rpc(ownerClient(token), 'get_heat_coach_assessment', {
     p_id: assessmentId,
   }),

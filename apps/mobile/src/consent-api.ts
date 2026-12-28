@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { abortable } from './abortable';
 import { supabase } from './client';
 
 export const ConsentPurposeSchema = z.enum([
@@ -8,10 +9,11 @@ export const ConsentPurposeSchema = z.enum([
   'community_outcomes',
   'product_analytics',
   'weather_context',
+  'safety_report_details',
 ]);
 export type ConsentPurpose = z.output<typeof ConsentPurposeSchema>;
 
-export const optionalPurposes = ['marketing_email', 'community_outcomes', 'product_analytics', 'weather_context'] as const satisfies readonly ConsentPurpose[];
+export const optionalPurposes = ['marketing_email', 'community_outcomes', 'product_analytics', 'weather_context', 'safety_report_details'] as const satisfies readonly ConsentPurpose[];
 
 const ConsentReceiptSchema = z.object({
   purpose: ConsentPurposeSchema,
@@ -25,19 +27,23 @@ const ConsentListSchema = z.object({
   community_outcomes: z.boolean().optional(),
   product_analytics: z.boolean().optional(),
   weather_context: z.boolean().optional(),
+  safety_report_details: z.boolean().optional(),
 }).strict();
 
 export type ConsentReceipt = z.output<typeof ConsentReceiptSchema>;
 export type ConsentList = z.output<typeof ConsentListSchema>;
 
-async function callRpc(name: string, parameters: Record<string, unknown>): Promise<unknown> {
+async function callRpc(name: string, parameters: Record<string, unknown>, signal?: AbortSignal, accessToken?: string): Promise<unknown> {
   if (!supabase) throw new Error('Consent is unavailable until the client is configured');
-  const { data, error } = await supabase.rpc(name, parameters);
+  const request = supabase.rpc(name, parameters);
+  // A caller that has already checked whose consent this is binds the request to that account.
+  if (accessToken) request.setHeader('Authorization', `Bearer ${accessToken}`);
+  const { data, error } = await abortable(request, signal);
   if (error) throw error;
   return data;
 }
 
-export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean): Promise<ConsentReceipt> {
+export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean, signal?: AbortSignal, accessToken?: string): Promise<ConsentReceipt> {
   const request = z.object({
     operationId: z.string().uuid(),
     purpose: ConsentPurposeSchema,
@@ -47,7 +53,7 @@ export async function setConsent(operationId: string, purpose: ConsentPurpose, g
     p_operation_id: request.operationId,
     p_purpose: request.purpose,
     p_granted: request.granted,
-  });
+  }, signal, accessToken);
   return ConsentReceiptSchema.parse(data);
 }
 
@@ -63,6 +69,7 @@ export function consentPurposeLabel(purpose: ConsentPurpose): string {
     case 'community_outcomes': return 'Anonymous community outcomes (optional)';
     case 'product_analytics': return 'Anonymous usage analytics (optional)';
     case 'weather_context': return 'Weather and coarse city sharing (optional)';
+    case 'safety_report_details': return 'Saved safety report details (optional)';
   }
 }
 

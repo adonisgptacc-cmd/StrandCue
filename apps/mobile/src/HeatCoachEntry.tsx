@@ -32,6 +32,8 @@ export interface HeatCoachEntryProps {
   readonly onNavigate: (destination: Destination) => void;
   /** Passes only the owned assessment identity into Today; no verdict travels. */
   readonly onUseAssessment?: (assessmentId: string) => void;
+  /** Told the code of every assessment that did not go through. */
+  readonly onRefused?: (code: string) => void;
   readonly loadPublication?: () => Promise<Publication | null>;
   readonly loadTools?: (options: { limit: number; cursor: ToolCursor | null }) => Promise<ToolList>;
   readonly loadProducts?: (options: { limit: number; cursor: ShelfCursor | null }) => Promise<ShelfList>;
@@ -132,7 +134,7 @@ export function HeatCoachEntry(props: HeatCoachEntryProps) {
   </View>;
   return <View style={{ gap: 20 }}>
     <HeatCoach ownerKey={ownerKey} controller={state.controller} ownedTools={state.tools}
-      ownedProducts={state.products} onOpenDestination={props.onNavigate}
+      ownedProducts={state.products} onOpenDestination={props.onNavigate} onRefused={props.onRefused}
       onUsePlan={receipt => {
         props.onUseAssessment?.(receipt.assessmentId);
         setNotice({ ownerKey, text: 'Assessment saved. No routine has started. Return to Today to choose a routine.' });

@@ -47,6 +47,7 @@ const EXPECTED_SERVER_CODES = [
   'serialization-failure',
   'deadlock',
   'programme-unavailable',
+  'safety-stop-open',
 ] as const;
 
 const EXPECTED_CLIENT_CODES = ['offline', 'malformed-response', 'malformed-request', 'unavailable', 'unknown'] as const;

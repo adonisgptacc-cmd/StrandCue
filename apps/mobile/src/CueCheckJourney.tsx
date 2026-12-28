@@ -14,7 +14,12 @@ import { entryOptions } from './cue-check-entry';
 import { formatWhen } from './cue-check-records';
 import { parseRoutines, type RoutineSummary } from './cue-check-routines';
 import type { CueCheckCompose, CueCheckController, CueCheckState, TerminalExecutionContext } from './cue-check-state';
+import { SAFETY_REPORT_LABEL } from './guidance/guidance-copy';
 import { listProtocolExecutions, type ProtocolExecutionHistory } from './guidance/protocol-execution-api';
+import { CURRENT_SAFETY_CONTENT } from './safety/safety-content';
+import { SafetyStopReport } from './safety/SafetyStopReport';
+import { SafetyStopPanel } from './safety/SafetyStopPanel';
+import { useSafetyStop } from './safety/use-safety-stop';
 import { defaultCueCheckApi, useCueCheckAnnouncements, useCueCheckController } from './useCueCheckController';
 import { Button, styles } from './ui';
 
@@ -50,7 +55,7 @@ function useRoutines(load: () => Promise<Pick<ProtocolExecutionHistory, 'items'>
 
 const SAVING_PHASES = new Set(['saving-new', 'saving-correction', 'voiding']);
 
-function Composer({ state, controller, compose, loadChanges }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose; loadChanges: CueCheckApi['getExecutionChanges'] }) {
+function Composer({ state, controller, compose, askReaction, loadChanges }: { state: CueCheckState; controller: CueCheckController; compose: CueCheckCompose; askReaction: boolean; loadChanges: CueCheckApi['getExecutionChanges'] }) {
   const saving = SAVING_PHASES.has(state.phase);
   // While a form is open every failure shows inside it, including a failed reload.
   const failure = state.failure;
@@ -79,6 +84,7 @@ function Composer({ state, controller, compose, loadChanges }: { state: CueCheck
     draft={state.draft}
     original={compose.mode === 'correction' ? selected?.observation : undefined}
     reason={state.reason}
+    askReaction={askReaction}
     saving={saving}
     failure={failure}
     reloadRequired={state.reloadRequired}
@@ -104,6 +110,18 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
   const { controller, state } = useCueCheckController(owner, api, pageSize);
   useCueCheckAnnouncements(state);
   const routines = useRoutines(props.loadRoutines ?? defaultLoadRoutines);
+  const safety = useSafetyStop(owner);
+  const [safetyView, setSafetyView] = useState<'none' | 'report' | 'stopped'>('none');
+  // The check-in just saved. Opening an old one is not a reason to ask.
+  const [seenSave, setSeenSave] = useState(state.lastSaved);
+  const [savedRecordId, setSavedRecordId] = useState<string | null>(null);
+  if (seenSave !== state.lastSaved) {
+    setSeenSave(state.lastSaved);
+    setSavedRecordId(state.selected?.recordId ?? null);
+  }
+  // Leaving the check-in ends the offer; a lift ends the stop screen.
+  if (state.selected === null && savedRecordId !== null) setSavedRecordId(null);
+  if (safetyView === 'stopped' && safety.status === 'clear') setSafetyView('none');
 
   // Load on mount, and again whenever the view is back to "not loaded" with nothing
   // open, so a draft cancelled before the first load finished can never strand it.
@@ -143,7 +161,7 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [intent, state.phase]);
 
-  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} loadChanges={loadChanges} />;
+  if (state.compose !== null) return <Composer state={state} controller={controller} compose={state.compose} askReaction={safety.available} loadChanges={loadChanges} />;
 
   if (state.phase === 'loading-detail') {
     return <Text accessibilityLiveRegion="polite" style={styles.body}>Loading this check-in…</Text>;
@@ -153,7 +171,29 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
   if (state.phase === 'detail-ready' && selected !== null) {
     const later = selected.timing === 'immediate'
       && entryOptions({ executionId: selected.executionId, status: selected.executionStatus }, state.items).delayed?.kind === 'start';
-    return <CueCheckDetail
+    // Only right after reporting: while stopped, these records stay usable.
+    if (safetyView === 'stopped') {
+      return <View style={{ gap: 16 }}>
+        <SafetyStopPanel ownerId={owner} />
+        <Button title="Back to this check-in" secondary onPress={() => setSafetyView('none')} />
+      </View>;
+    }
+    if (safetyView === 'report' && safety.available) {
+      return <SafetyStopReport
+        ownerId={owner}
+        content={CURRENT_SAFETY_CONTENT}
+        surface="cue_check"
+        plan={{
+          executionId: selected.executionId,
+          products: selected.confirmedSteps.flatMap(step => (step.productId === null ? [] : [{ userProductId: step.productId, label: null }])),
+        }}
+        onCancel={() => setSafetyView('none')}
+        onStopped={() => { setSavedRecordId(null); setSafetyView('stopped'); }}
+      />;
+    }
+    const offerReport = safety.available && selected.recordId === savedRecordId && selected.lifecycle === 'active'
+      && selected.observation.immediateReaction === 'some-noticed';
+    const detail = <CueCheckDetail
       detail={selected}
       canAddLater={later}
       historyUnavailable={state.historyUnavailable}
@@ -164,6 +204,14 @@ function OwnerCueCheckJourney(props: CueCheckJourneyProps) {
       loadChanges={loadChanges}
       onAddLater={() => begin({ executionId: selected.executionId, status: selected.executionStatus }, 'delayed')}
     />;
+    if (!offerReport) return detail;
+    return <View style={{ gap: 20 }}>
+      <View accessibilityLiveRegion="polite" style={styles.card}>
+        <Text style={styles.body}>You noted a reaction. If it was a warning sign, you can report it and stop your guidance.</Text>
+        <Button title={SAFETY_REPORT_LABEL} onPress={() => setSafetyView('report')} />
+      </View>
+      {detail}
+    </View>;
   }
 
   const loading = state.phase === 'loading-list' || state.phase === 'idle';

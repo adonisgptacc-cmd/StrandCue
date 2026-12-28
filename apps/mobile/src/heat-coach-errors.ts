@@ -2,7 +2,7 @@
 export const HEAT_COACH_SERVER_CODES = [
   'account-not-active', 'invalid-heat-intent', 'operation-conflict',
   'heat-content-pending', 'publication-mismatch', 'assessment-quota-exceeded',
-  'assessment-not-found', 'invalid-page',
+  'assessment-not-found', 'invalid-page', 'safety-stop-open',
 ] as const;
 export const HEAT_COACH_CLIENT_CODES = ['offline', 'malformed-response', 'unavailable', 'unknown'] as const;
 export type HeatCoachErrorCode = typeof HEAT_COACH_SERVER_CODES[number] | typeof HEAT_COACH_CLIENT_CODES[number];
@@ -16,6 +16,7 @@ export const HEAT_COACH_ERROR_COPY: Readonly<Record<HeatCoachErrorCode, string>>
   'assessment-quota-exceeded': 'You have reached the Heat Coach history limit.',
   'assessment-not-found': 'We could not find that assessment.',
   'invalid-page': 'This history page could not be loaded.',
+  'safety-stop-open': 'Your hair guidance is stopped because a warning sign was reported. Nothing was recorded.',
   offline: 'You appear to be offline. Your unsent choices are still here.',
   'malformed-response': 'Heat Coach could not be read safely. Please try again.',
   unavailable: 'Heat Coach is not available right now.',

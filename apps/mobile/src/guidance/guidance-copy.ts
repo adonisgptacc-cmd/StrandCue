@@ -383,6 +383,9 @@ export const CHECK_IN_SUMMARY_SESSION_ONLY =
  * nothing names a diagnosis, treatment, retailer or purchase.
  */
 
+/** Every control that opens the warning-sign report (SF-02). */
+export const SAFETY_REPORT_LABEL = 'Report a warning sign';
+
 export const EXECUTION_START_LABEL = 'Start this plan';
 export const EXECUTION_STARTING_LABEL = 'Starting…';
 export const EXECUTION_START_BODY =
@@ -428,6 +431,8 @@ export const EXECUTION_STATUS_LABELS = {
   completed: 'Completed',
   abandoned: 'Stopped',
 } as const;
+/** Shown in place of the reason the server stores when a safety stop ends a plan. */
+export const EXECUTION_ENDED_BY_SAFETY_STOP = 'your hair guidance was stopped';
 /** Today's headline once a routine exists: the server-confirmed state. */
 export const ROUTINE_HEADLINES = {
   in_progress: 'Your routine is in progress',

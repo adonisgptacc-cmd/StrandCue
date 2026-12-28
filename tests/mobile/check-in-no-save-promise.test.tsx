@@ -51,7 +51,10 @@ vi.mock('expo-crypto', () => ({
   },
 }));
 
-vi.mock('../../apps/mobile/src/client', () => ({ supabase: null }));
+vi.mock('../../apps/mobile/src/client', () => ({
+  supabase: null,
+  secureStorage: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined },
+}));
 vi.mock('../../apps/mobile/src/guidance/today-guidance-server-api', () => ({
   requestTodayGuidance: mocks.generate,
   hasMatchingTrustedReceipt: () => false,

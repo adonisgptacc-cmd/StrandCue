@@ -76,6 +76,11 @@ describe('authenticated Today guidance request', () => {
     expect(mocks.invoke.mock.calls[0][1].body).not.toHaveProperty('decision');
   });
 
+  it('reports a safety stop, carrying nothing else from the response', async () => {
+    mocks.invoke.mockResolvedValue({ data: { status: 'safety_stop', decision: {} }, error: null });
+    expect(await requestTodayGuidance(command)).toEqual({ status: 'safety_stop' });
+  });
+
   it('fails closed on transport or malformed responses', async () => {
     mocks.invoke.mockResolvedValueOnce({ data: null, error: new Error('offline') });
     await expect(requestTodayGuidance(command)).rejects.toThrow('could not be loaded');

@@ -44,6 +44,7 @@ export const PROGRAMME_SERVER_CODES = [
   'serialization-failure',
   'deadlock',
   'programme-unavailable',
+  'safety-stop-open',
 ] as const;
 
 /** States raised by this boundary rather than by a server code. */
@@ -102,6 +103,7 @@ export const PROGRAMME_ERROR_COPY: Readonly<Record<ProgrammeErrorCode, string>> 
   'serialization-failure': 'This programme changed at the same moment. Please try again.',
   'deadlock': 'This programme changed at the same moment. Please try again.',
   'programme-unavailable': 'Treatment programmes are not available right now. Please try again later.',
+  'safety-stop-open': 'Your hair guidance is stopped because a warning sign was reported. Nothing was recorded.',
   offline: 'You appear to be offline. Your unsent change is still here.',
   'malformed-response': 'This programme could not be read safely.',
   'malformed-request': 'That request could not be sent. Please check it and try again.',

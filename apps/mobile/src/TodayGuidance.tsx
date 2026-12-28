@@ -29,6 +29,7 @@ import {
   RESOLVER_FAILED_HEADING,
   RESOLVER_HEADING,
   RESOLVER_SETUP_HEADING,
+  SAFETY_REPORT_LABEL,
   SAVE_FAILED,
   START_OVER_LABEL,
   statusTitle,
@@ -56,9 +57,13 @@ import { useTodayRestore } from './guidance/today-restore';
 import { GuidanceGapResolver } from './GuidanceGapResolver';
 import { TodayVerificationCard } from './TodayVerificationCard';
 import { TodayCheckIn } from './TodayCheckIn';
-import { ProtocolExecution, type TerminalAbandonReceipt } from './ProtocolExecution';
+import { isPlanRunning, ProtocolExecution, type TerminalAbandonReceipt } from './ProtocolExecution';
 import type { GuidanceRoute } from './navigation';
 import type { TerminalExecutionContext } from './cue-check-state';
+import { CURRENT_SAFETY_CONTENT } from './safety/safety-content';
+import { SafetyStopReport } from './safety/SafetyStopReport';
+import { SafetyStopPanel } from './safety/SafetyStopPanel';
+import { useSafetyStop } from './safety/use-safety-stop';
 import { Button, styles } from './ui';
 
 export interface TodayGuidanceProps {
@@ -190,6 +195,11 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
   const restore = useTodayRestore(ownerId);
   // Reported by the execution surface once the server confirms a change.
   const [routineStatus, setRoutineStatus] = useState<keyof typeof ROUTINE_HEADLINES | null>(null);
+  // `loading` does not hold anything back: a stop this device knows of is read
+  // before the network answers, and the database refuses a plan regardless.
+  const { status: safetyStatus, available: canReportSafety, lifts, planRefused } = useSafetyStop(ownerId);
+  const stopped = safetyStatus === 'stopped';
+  const [reportingSafety, setReportingSafety] = useState(false);
   const requestEpoch = useRef(0);
   const ownerToken = useRef(0);
   const inflight = useRef(false);
@@ -221,6 +231,44 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     const draft = loadCheckInDraft(ownerId);
     if (draft !== null) dispatch({ type: 'restore_check_in', draft });
   }
+
+  // A stop ends whatever was here, also one that was lifted before this device
+  // heard of it. The next plan starts from a new check-in.
+  const [seenStopped, setSeenStopped] = useState(false);
+  const [seenLifts, setSeenLifts] = useState(lifts);
+  if (seenStopped !== stopped || seenLifts !== lifts) {
+    setSeenStopped(stopped);
+    setSeenLifts(lifts);
+    if (stopped || seenLifts !== lifts) {
+      dispatch({ type: 'safety_stopped' });
+      setSaving(false);
+      setSaveFailed(false);
+      setRetryFailed(false);
+      setStartRequested(false);
+      setRoutineStatus(null);
+      setFocusSection(null);
+      if (stopped) setReportingSafety(false);
+    }
+  }
+  const wasStopped = useRef(false);
+  const endedLifts = useRef(lifts);
+  const { releaseAbandoned: releaseStoppedPlan, retry: readPlanAgain } = restore;
+  useEffect(() => {
+    const missed = endedLifts.current !== lifts;
+    endedLifts.current = lifts;
+    if (stopped || missed) {
+      requestEpoch.current += 1;
+      inflight.current = false;
+      releaseStoppedPlan();
+    }
+    if (stopped) {
+      wasStopped.current = true;
+    } else if (wasStopped.current || missed) {
+      wasStopped.current = false;
+      // The stop ended any plan on the server; ask rather than assume.
+      readPlanAgain();
+    }
+  }, [stopped, lifts, releaseStoppedPlan, readPlanAgain]);
 
   useEffect(() => {
     mounted.current = true;
@@ -300,6 +348,11 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
         ...(assessmentId ? { assessmentId } : {}),
       });
       if (!live()) return;
+      // Held as a refusal, so it shows even where this device thought it was clear.
+      if (result.status === 'safety_stop') {
+        planRefused('safety-stop-open');
+        return;
+      }
 
       dispatch({ type: 'generation_finished', requestEpoch: current, result });
 
@@ -321,9 +374,10 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           if (!live()) return;
           setSaving(false);
           setSaveFailed(false);
-        } catch {
+        } catch (error) {
           // The plan stands; only the private copy failed. Never regenerate.
           if (!live()) return;
+          planRefused(error instanceof Error ? error.message : '');
           setSaving(false);
           setSaveFailed(true);
         }
@@ -332,9 +386,14 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
       // A read has failed. A later failure is a retry that failed again, not
       // the first failure, and is said as such.
       if (result.status === 'source_error' && readFailed.current) setRetryFailed(true);
-      if (result.status === 'source_error') readFailed.current = true;
+      if (result.status === 'source_error') {
+        readFailed.current = true;
+        planRefused(result.status);
+      }
     } catch {
       if (!live()) return;
+      // The service does not say why it failed; a stop is one reason.
+      planRefused('source_error');
       dispatch({
         type: 'generation_finished',
         requestEpoch: current,
@@ -343,9 +402,10 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
       if (readFailed.current) setRetryFailed(true);
       readFailed.current = true;
     } finally {
-      inflight.current = false;
+      // A newer request owns the guard once this one was superseded.
+      if (live()) inflight.current = false;
     }
-  }, [assessmentId, preflight.checkIn, preflight.phase]);
+  }, [assessmentId, planRefused, preflight.checkIn, preflight.phase]);
 
   // Fix G: post-abandon return to idle, gated on the authoritative terminal
   // receipt. The execution surface notifies only after the server confirms
@@ -521,8 +581,26 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
     onOpenHeatCoach?.(condition);
   }, [onOpenHeatCoach, preflight.checkIn, preflight.phase]);
 
+  if (stopped) return <SafetyStopPanel ownerId={ownerId} />;
+
+  // A running plan has its own control, which also records which plan it was.
+  const offerReport = canReportSafety && (reportingSafety || !isPlanRunning(routineStatus));
+
   return <View style={{ gap: 16 }}>
     <Text style={styles.kicker}>TODAY · {GOAL_LABEL.toUpperCase()}</Text>
+    {offerReport && !reportingSafety && (
+      <Button title={SAFETY_REPORT_LABEL} secondary onPress={() => setReportingSafety(true)} />
+    )}
+    {/* Above the rest, which stays mounted so backing out loses nothing. */}
+    {offerReport && reportingSafety && (
+      <SafetyStopReport
+        ownerId={ownerId}
+        content={CURRENT_SAFETY_CONTENT}
+        surface="check_in"
+        onCancel={() => setReportingSafety(false)}
+        onStopped={() => setReportingSafety(false)}
+      />
+    )}
     {onOpenHeatCoach && restore.phase === 'absent'
       && todayHasHeatContext(preflight.checkIn) &&
       <Button title="Review heat choices in Heat Coach" secondary onPress={openHeatChoices}/>}
@@ -576,6 +654,8 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
           itemNames={planItemNames(restore.run?.input)}
           initialExecution={restore.execution}
           initialRevision={restore.revision ?? undefined}
+          onPlanRefused={planRefused}
+          canReportSafety={canReportSafety}
           onTerminalAbandoned={handleTerminalAbandoned}
           onOpenCueCheck={onCueCheck}
           onStatusChange={setRoutineStatus}
@@ -687,6 +767,8 @@ export function TodayGuidance({ ownerId, assessmentId, onNavigate, onCueCheck, o
             decision={result.decision}
             itemNames={planItemNames(result.input)}
             startOnOpen
+            onPlanRefused={planRefused}
+            canReportSafety={canReportSafety}
             onOpenCueCheck={onCueCheck}
             onStatusChange={setRoutineStatus}
             onContentWithdrawn={setReportedWithdrawnRunId}

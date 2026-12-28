@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createChunkStorage, type SecureBackend } from '../../apps/mobile/src/chunk-storage';
+import { createChunkStorage, SecureValueError, type SecureBackend } from '../../apps/mobile/src/chunk-storage';
 
 function fixture() {
   const entries = new Map<string, string>();
@@ -34,4 +34,14 @@ it('serializes overlapping writes and rejects incomplete saved chunks', async ()
   expect(await storage.getItem('session')).toBe('last');
   entries.delete([...entries.keys()].find(key => key.endsWith('-0'))!);
   await expect(storage.getItem('session')).rejects.toThrow();
+});
+it('can replace or remove a value whose manifest is unreadable', async () => {
+  const {storage, entries} = fixture();
+  entries.set('session', '{');
+  await expect(storage.getItem('session')).rejects.toBeInstanceOf(SecureValueError);
+  await storage.setItem('session', 'new');
+  expect(await storage.getItem('session')).toBe('new');
+  entries.set('session', '{');
+  await storage.removeItem('session');
+  expect(await storage.getItem('session')).toBeNull();
 });

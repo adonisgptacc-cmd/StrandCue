@@ -121,6 +121,8 @@ export function useProtocolExecutionController(
   initialExecution?: ProtocolExecutionRecord,
   /** The authoritative server revision belonging to `initialExecution`. */
   initialRevision?: number,
+  /** Told the code of every start or action that did not go through. */
+  onPlanRefused?: (code: string) => void,
 ): ProtocolExecutionController {
   const [ui, dispatch] = useReducer(executionUiReducer, ownerId, initialExecutionUi);
   const [armed, setArmed] = useState<ArmedFlow | null>(null);
@@ -334,6 +336,7 @@ export function useProtocolExecutionController(
         if (!live() || token !== ownerToken.current) return;
         const failure = startErrorCopy(error, unconfirmedStartRef.current === request.operationId);
         unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
+        onPlanRefused?.(failure.code);
         dispatch({ type: mustDiscardRequest(failure.code) ? 'request_refused' : 'start_failed', error: failure.copy });
       }
       return;
@@ -364,6 +367,7 @@ export function useProtocolExecutionController(
       if (!live() || token !== ownerToken.current) return;
       const failure = startErrorCopy(error);
       unconfirmedStartRef.current = failure.unconfirmed ? request.operationId : null;
+      onPlanRefused?.(failure.code);
       dispatch({ type: mustDiscardRequest(failure.code) ? 'request_refused' : 'start_failed', error: failure.copy });
     }
   }
@@ -379,6 +383,7 @@ export function useProtocolExecutionController(
         revision: outcome.receipt.revision,
       });
     } else if (outcome.status === 'failed') {
+      onPlanRefused?.(outcome.code);
       // The dispatcher already mapped the stable code to user copy: the raw
       // code never reaches the screen.
       dispatch({
