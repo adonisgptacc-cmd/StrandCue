@@ -108,6 +108,10 @@ strong locks this takes are held until the migration commits. Apply it at a quie
 time with a short `lock_timeout`, and retry if it times out. Do not let it
 wait: requests queue behind it.
 
+Afterwards, compare live permissions with the migrations as
+[database-permissions.md](../runbooks/database-permissions.md) describes. That
+check needs the migration on the live database, so it has not been run.
+
 ## For privacy and legal review
 
 - Withdrawing the `safety_report_details` consent removes the signs, product and
