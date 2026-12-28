@@ -140,7 +140,7 @@ vi.mock('../../apps/mobile/src/screens/ExportScreen.tsx', () => ({ ExportScreen:
 vi.mock('../../apps/mobile/src/screens/DeletionScreen.tsx', () => ({ DeletionScreen: () => 'DELETION SCREEN' }));
 vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({ clearReminderOwnerState: vi.fn(async () => undefined) }));
 
-const LIFT_CHANGED = 'The stop was not lifted. A newer report was made. Check how you are now, then try again.';
+const LIFT_CHANGED = 'The stop was not lifted. There may be a newer report. Check how you are now, then tick the box and try again.';
 const LIFT_UNCONFIRMED = 'We could not confirm that the stop was lifted. Treat it as still in place. Check your connection and try again.';
 
 /** A small stand-in for the database: a stop ends the running plan, as it does there. */
@@ -256,6 +256,9 @@ async function comeBackAfterMissedStop() {
   await act(async () => { emitAppStateChange('active'); });
   await flush(12);
 }
+const ticked = (renderer: ReactTestRenderer) => renderer.root.findAll(node =>
+  node.props.accessibilityRole === 'checkbox' && node.props.accessibilityLabel === 'TEST confirm lift')[0]!
+  .props.accessibilityState.checked as boolean;
 const rpcs = (name: string) => mocks.rpc.mock.calls.filter(call => call[0] === name);
 
 const originalConsoleError = console.error.bind(console);
@@ -405,9 +408,30 @@ describe('Today', () => {
     expect(renderedText(renderer)).toContain(LIFT_CHANGED);
     expect(renderedText(renderer)).not.toContain(LIFT_UNCONFIRMED);
     expect(server.open).toBe(true);
+    expect(ticked(renderer)).toBe(false);
+    await tap(renderer, 'TEST confirm lift');
     await tap(renderer, 'Lift the stop');
     expect(server.open).toBe(false);
     expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
+  });
+
+  it('a tick does not cover a report this device learned of after it', async () => {
+    const renderer = await today();
+    await report(renderer);
+    await tap(renderer, 'Lift this stop');
+    await tap(renderer, 'TEST confirm lift');
+    server.reports += 1;
+    await act(async () => { emitAppStateChange('active'); });
+    await flush(12);
+    expect(ticked(renderer)).toBe(true);
+    await tap(renderer, 'Lift the stop');
+    expect(rpcs('lift_safety_stops').map(call => call[1].p_seen_reports)).toEqual([1]);
+    expect(renderedText(renderer)).toContain(LIFT_CHANGED);
+    expect(server.open).toBe(true);
+    // Ticking again covers it.
+    await tap(renderer, 'TEST confirm lift');
+    await tap(renderer, 'Lift the stop');
+    expect(server.open).toBe(false);
   });
 
   it('the lift screen can be used again after a lift that never answered', async () => {
@@ -423,7 +447,9 @@ describe('Today', () => {
       await flush(12);
       expect(renderedText(renderer)).toContain(LIFT_UNCONFIRMED);
       expect(renderedText(renderer)).not.toContain(LIFT_CHANGED);
+      expect(ticked(renderer)).toBe(false);
       mocks.rpc.mockImplementation(answer);
+      await tap(renderer, 'TEST confirm lift');
       await tap(renderer, 'Lift the stop');
       expect(hasPressable(renderer, CHECK_IN_START_LABEL)).toBe(true);
     } finally { vi.useRealTimers(); }

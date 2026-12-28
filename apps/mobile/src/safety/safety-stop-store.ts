@@ -65,8 +65,8 @@ export interface SafetyStopSnapshot {
 }
 
 /**
- * `base` is what the server had counted when the person confirmed, and `own`
- * this device's reports that reached the server after that.
+ * `base` is what the server had counted when the person ticked the box, and `own`
+ * this device's reports that reach the server while the lift runs.
  */
 export interface LiftSeen { readonly base: number; own: number }
 

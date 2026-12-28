@@ -396,6 +396,34 @@ describe('the owner’s safety stop', () => {
       expect(current.status).toBe('clear');
     });
 
+    it('uses the number it is given, not one learned since', async () => {
+      reportOnServer();
+      await mount();
+      reportOnServer();
+      await run(() => current.refresh());
+      await act(async () => { await expect(current.lift(1)).rejects.toMatchObject({ message: 'safety-stop-changed' }); });
+      expect(seenByLifts()).toEqual([1]);
+      expect(server.open).toBe(true);
+    });
+
+    it('starts a new lift for a report made after a lift whose answer was lost', async () => {
+      reportOnServer();
+      await mount();
+      mocks.rpc.mockImplementationOnce(async (name: string, args: Record<string, unknown>) => {
+        await answer(name, args);
+        return { data: null, error: new Error('response lost') };
+      });
+      await act(async () => { await expect(current.lift()).rejects.toThrow('response lost'); });
+      await flush();
+      expect(current.status).toBe('clear');
+      reportOnServer();
+      await run(() => current.refresh());
+      expect(current.status).toBe('stopped');
+      await run(() => current.lift());
+      expect(server.open).toBe(false);
+      expect(current.status).toBe('clear');
+    });
+
     it('reads answers that have fields it does not know', async () => {
       const more = async (name: string, args: Record<string, unknown>) => {
         const { data, error } = await answer(name, args);

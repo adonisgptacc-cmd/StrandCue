@@ -1,8 +1,9 @@
 # SF-02 safety stop: verification receipt, 2026-12-27
 
-Branch `bush/sf-02-safety-stop`: the commits up to `c037be1` plus the commit that
-makes a lift close only the reports it saw and updates this file. The runs below
-were repeated for it on 2026-12-28. Nothing was pushed, deployed or migrated on any hosted service.
+Branch `bush/sf-02-safety-stop`: the commits up to `6a9ccb3` plus the commit that
+fixes the number of reports at the tick and updates this file. `verify:offline`
+was repeated for it on 2026-12-28. The PostgreSQL run was made for `6a9ccb3`; no
+SQL or database test has changed since. Nothing was pushed, deployed or migrated on any hosted service.
 
 ## Run
 
@@ -13,9 +14,9 @@ were repeated for it on 2026-12-28. Nothing was pushed, deployed or migrated on 
 | `check:runtime` | `NODE-RUNTIME-PASS v24.23.0` |
 | `typecheck` | passed |
 | `lint` (`--max-warnings=0`) | passed |
-| `test:coverage` | 320 test files passed, 11 skipped (331); 6181 tests passed, 87 skipped (6268) |
-| coverage, all files | statements 91.9%, branches 85.93%, functions 92.78%, lines 94.7% |
-| coverage, `apps/mobile/src/safety` | statements 93.78%, branches 88.7%, functions 92.48%, lines 99.44% |
+| `test:coverage` | 320 test files passed, 11 skipped (331); 6184 tests passed, 87 skipped (6271) |
+| coverage, all files | statements 91.9%, branches 85.92%, functions 92.78%, lines 94.7% |
+| coverage, `apps/mobile/src/safety` | statements 93.84%, branches 88.56%, functions 92.42%, lines 99.45% |
 | `audit:control-plane` | `METADATA-PASS`, no findings |
 | `export:web` | exported |
 
@@ -76,14 +77,17 @@ run under Deno.
 ## A lift closes only the reports it saw
 
 - The stop state counts all the owner's reports. A lift sends the count the
-  device knew when the person confirmed, plus this device's own reports that
-  reached the server after that. The database compares it under the stop lock and
+  device knew when the person ticked the box, plus this device's own reports that
+  reach the server while the lift runs. One that gets there between the tick and
+  the tap is not counted, so that lift is refused and the person ticks again. The
+  database compares the number under the stop lock and
   refuses any other number with `safety-stop-changed`; no plan ends and nothing
   is lifted or saved. This covers a lift from a device that has not heard of the
   newest report, and a lift the app gave up on that arrives late.
-- After any failed lift the app stays stopped and asks the server again, so the
-  next try has the new count, and a lift that did go through shows.
-- A device that has never had an answer reads the count when the person confirms.
+- After any failed lift the app stays stopped, unticks the box and asks the
+  server again, so the next try has the new count, and a lift that did go through
+  shows.
+- A device that has never had an answer reads the count at the tap instead.
   A report from another device that it learns of only then is lifted too.
 
 ## What differs while the feature is off

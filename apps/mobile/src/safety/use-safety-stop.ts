@@ -150,6 +150,8 @@ async function refreshOnce(owner: string, memory: SafetyStopMemory): Promise<voi
     publish(memory, { status: 'stopped', enabled: server.enabled });
     await writeSeenStop(secureStorage, owner).catch(() => undefined);
   } else if (!held() && readable) {
+    // Any lift tried before is over: a later stop needs a new one.
+    memory.liftOperationId = null;
     publish(memory, { status: 'clear', enabled: server.enabled });
     await removeSeenStop(secureStorage, owner).catch(() => undefined);
   } else {
@@ -210,19 +212,19 @@ async function reportStop(owner: string, memory: SafetyStopMemory, surface: Safe
   }
 }
 
-async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> {
+async function liftOnce(owner: string, memory: SafetyStopMemory, ticked: number | null): Promise<void> {
   const reports = memory.reports;
-  // Fixed now, when the person confirms. A number read later could include a
+  // Fixed when the person ticked the box. A number read later could include a
   // report they have not seen, and the lift would close it.
-  let base = memory.serverReports;
+  let base = ticked ?? memory.serverReports;
   if (base === null) {
     const state = await getSafetyStopState(owner);
     noteReports(memory, state);
     base = state.reports;
     if (memory.forgotten) return;
   }
-  const seen = { base, own: 0 };
-  memory.liftSeen = seen;
+  const covered = { base, own: 0 };
+  memory.liftSeen = covered;
   if (!memory.pending) {
     // An unreadable record rejects the lift: it could hold a stop that would
     // otherwise be sent afterwards and come back.
@@ -246,7 +248,7 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
   // A stop reported since the person confirmed must not be closed with the rest.
   if (overtaken()) throw new Error('safety-stop-still-open');
   memory.liftOperationId ??= Crypto.randomUUID();
-  const { state } = await liftSafetyStops(owner, memory.liftOperationId, seen.base + seen.own);
+  const { state } = await liftSafetyStops(owner, memory.liftOperationId, covered.base + covered.own);
   noteReports(memory, state);
   if (memory.forgotten) return;
   noteLift(owner, memory, state);
@@ -267,9 +269,9 @@ async function liftOnce(owner: string, memory: SafetyStopMemory): Promise<void> 
   await removeSeenStop(secureStorage, owner).catch(() => undefined);
 }
 
-function liftStop(owner: string, memory: SafetyStopMemory): Promise<void> {
+function liftStop(owner: string, memory: SafetyStopMemory, seen: number | null): Promise<void> {
   if (memory.lifting) return memory.lifting;
-  const lifting = liftOnce(owner, memory).finally(() => {
+  const lifting = liftOnce(owner, memory, seen).finally(() => {
     memory.lifting = null;
     memory.liftSeen = null;
   });
@@ -290,7 +292,8 @@ export function useSafetyStop(ownerId: string): {
   /** Changes when a stop this device never showed was lifted: drop what was made before it. */
   lifts: number;
   report(surface: SafetySurface): Promise<{ reportId: string | null }>;
-  lift(): Promise<void>;
+  /** `seen`: the number of reports known when the person confirmed, if there was one. */
+  lift(seen?: number | null): Promise<void>;
   refresh(): Promise<void>;
   /** Call with the code of every refused plan request. */
   planRefused(code: string): void;
@@ -298,7 +301,7 @@ export function useSafetyStop(ownerId: string): {
   const memory = safetyStopMemory(ownerId);
   const snapshot = useSyncExternalStore(memory.subscribe, () => memory.snapshot, () => memory.snapshot);
   const report = useCallback((surface: SafetySurface) => reportStop(ownerId, memory, surface), [ownerId, memory]);
-  const lift = useCallback(() => liftStop(ownerId, memory), [ownerId, memory]);
+  const lift = useCallback((seen: number | null = null) => liftStop(ownerId, memory, seen), [ownerId, memory]);
   const refresh = useCallback(() => refreshStop(ownerId, memory), [ownerId, memory]);
 
   // After a stop another device is often told only that the plan has ended, so

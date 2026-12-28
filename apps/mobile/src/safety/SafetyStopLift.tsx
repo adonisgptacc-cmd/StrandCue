@@ -5,6 +5,7 @@ import { focusOn } from '../focus';
 import { Button, colors, styles } from '../ui';
 import { isSafetyStopNotCovered } from './safety-api';
 import type { SafetyContent } from './safety-content';
+import { safetyStopMemory } from './safety-stop-store';
 import { useSafetyStop } from './use-safety-stop';
 
 export interface SafetyStopLiftProps {
@@ -14,13 +15,15 @@ export interface SafetyStopLiftProps {
   readonly onCancel: () => void;
 }
 
-const NOT_COVERED = 'The stop was not lifted. A newer report was made. Check how you are now, then try again.';
+const NOT_COVERED = 'The stop was not lifted. There may be a newer report. Check how you are now, then tick the box and try again.';
 const NOT_CONFIRMED = 'We could not confirm that the stop was lifted. Treat it as still in place. Check your connection and try again.';
 
 /** Lifting is deliberate: one reviewed confirmation, unchecked to begin with. */
 export function SafetyStopLift({ ownerId, content, onLifted, onCancel }: SafetyStopLiftProps) {
   const { lift } = useSafetyStop(ownerId);
   const [confirmed, setConfirmed] = useState(false);
+  /** The reports known when the box was ticked: the tick is not about later ones. */
+  const [seen, setSeen] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const headingRef = useRef<unknown>(null);
@@ -28,14 +31,20 @@ export function SafetyStopLift({ ownerId, content, onLifted, onCancel }: SafetyS
   useEffect(() => { focusOn(headingRef); }, []);
   useEffect(() => { if (failure) focusOn(errorRef); }, [failure]);
 
+  const toggle = () => {
+    setSeen(confirmed ? null : safetyStopMemory(ownerId).serverReports);
+    setConfirmed(!confirmed);
+  };
   const submit = async () => {
     if (!confirmed || busy) return;
     setBusy(true);
     setFailure(null);
     try {
-      await lift();
+      await lift(seen);
     } catch (error) {
       setFailure(isSafetyStopNotCovered(error) ? NOT_COVERED : NOT_CONFIRMED);
+      setConfirmed(false);
+      setSeen(null);
       setBusy(false);
       return;
     }
@@ -49,7 +58,7 @@ export function SafetyStopLift({ ownerId, content, onLifted, onCancel }: SafetyS
       accessibilityLabel={content.liftConfirmation}
       accessibilityState={{ checked: confirmed, disabled: busy }}
       disabled={busy}
-      onPress={() => setConfirmed(value => !value)}
+      onPress={toggle}
       style={[styles.pill, confirmed && styles.selected]}
     >
       <Text style={[styles.body, confirmed && { color: colors.white }]}>{confirmed ? '✓ ' : ''}{content.liftConfirmation}</Text>
