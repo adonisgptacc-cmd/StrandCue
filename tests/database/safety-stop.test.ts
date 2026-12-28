@@ -18,8 +18,12 @@ async function record(operationId: string = crypto.randomUUID(), surface = 'chec
 
 /** Lifts with the number of reports there are now, unless told another. */
 async function lift(operationId: string = crypto.randomUUID(), seen?: number | null) {
-  return (await db.query<{ result: any }>('select public.lift_safety_stops($1,$2) result',
-    [operationId, seen === undefined ? (await state()).reports : seen])).rows[0]!.result;
+  const { rows } = await db.query<{ result: any }>('select public.lift_safety_stops($1,$2) result',
+    [operationId, seen === undefined ? (await state()).reports : seen]);
+  // The test database's clock counts whole milliseconds: let it move on, so
+  // that what comes next is not stamped at the same moment as this lift.
+  await new Promise(resolve => setTimeout(resolve, 5));
+  return rows[0]!.result;
 }
 
 async function state() {

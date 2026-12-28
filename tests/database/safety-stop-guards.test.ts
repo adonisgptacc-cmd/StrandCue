@@ -28,11 +28,21 @@ async function openReportOnly(owner = USER_A) {
 const recordStop = async (operationId: string = crypto.randomUUID()) => (await db.query<{ result: any }>(
   "select public.record_safety_stop($1,'plan',now()) result", [operationId])).rows[0]!.result;
 
+/**
+ * The test database's clock counts whole milliseconds, and anything stamped at
+ * the same moment as a lift counts as older than it. Let the clock move on.
+ */
+const clockMovesOn = () => new Promise(resolve => setTimeout(resolve, 5));
+
 /** Lifts with the number of reports there are now, unless told another. */
-const lift = async (operationId: string = crypto.randomUUID(), seen?: number) => (await db.query<{ result: any }>(
-  `select public.lift_safety_stops($1,
-    coalesce($2,(public.get_safety_stop_state()->>'reports')::integer)) result`,
-  [operationId, seen ?? null])).rows[0]!.result;
+async function lift(operationId: string = crypto.randomUUID(), seen?: number) {
+  const { rows } = await db.query<{ result: any }>(
+    `select public.lift_safety_stops($1,
+      coalesce($2,(public.get_safety_stop_state()->>'reports')::integer)) result`,
+    [operationId, seen ?? null]);
+  await clockMovesOn();
+  return rows[0]!.result;
+}
 
 async function recordServerRun(owner = USER_A, extra: { asOf?: string; heatAssessmentBinding?: unknown } = {}) {
   const id = crypto.randomUUID();
