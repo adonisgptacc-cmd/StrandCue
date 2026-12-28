@@ -50,6 +50,8 @@ Run `backup`, `verify`, `restore`, `restore-empty` and `rehearse` with Linux too
 
 ## Before reopening after an operational restore
 
+Before clients connect, [check database permissions](database-permissions.md).
+
 A restore returns the database to the backup's point in time. The script replays
 deletion tombstones held in the archive; decisions made after the backup are not
 in it. Re-record them before clients can connect:

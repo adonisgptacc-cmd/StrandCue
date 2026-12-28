@@ -168,6 +168,9 @@ Expect:
 
 Run the Supabase security advisor and record new findings.
 
+Then [check database permissions](database-permissions.md). The query above covers only the functions it
+names.
+
 ### 4. Smoke test (writes synthetic data, approval B)
 
 Without published content no hosted routine can be started, so this proves only
