@@ -40,8 +40,12 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
     removeItem: async (key: string) => { mocks.values.delete(key); },
   },
   supabase: {
-    rpc: mocks.rpc,
-    auth: { getSession: async () => ({ data: { session: { user: { id: OWNER } } }, error: null }) },
+    // Like the real builder, the call accepts a per-request header.
+    rpc: (...args: unknown[]) => {
+      const call = mocks.rpc(...args);
+      return Object.assign(call, { setHeader: () => call });
+    },
+    auth: { getSession: async () => ({ data: { session: { user: { id: OWNER }, access_token: 'synthetic-token' } }, error: null }) },
   },
 }));
 

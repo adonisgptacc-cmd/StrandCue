@@ -40,8 +40,12 @@ vi.mock('expo-crypto', () => ({
 }));
 vi.mock('../../apps/mobile/src/client.ts', () => ({
   supabase: {
-    auth: { getSession: async () => ({ data: { session: { user: { id: mocks.sessionOwner } } }, error: null }) },
-    rpc: mocks.rpc,
+    auth: { getSession: async () => ({ data: { session: { user: { id: mocks.sessionOwner }, access_token: 'synthetic-token' } }, error: null }) },
+    // Like the real builder, the call accepts a per-request header.
+    rpc: (...args: unknown[]) => {
+      const call = mocks.rpc(...args);
+      return Object.assign(call, { setHeader: () => call });
+    },
   },
 }));
 vi.mock('../../apps/mobile/src/safety/use-safety-stop.ts', () => ({

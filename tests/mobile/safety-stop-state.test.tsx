@@ -37,7 +37,11 @@ vi.mock('../../apps/mobile/src/reminder-owner-lifecycle.ts', () => ({ clearRemin
 vi.mock('../../apps/mobile/src/client.ts', () => ({
   secureStorage: mocks.storage,
   supabase: {
-    rpc: mocks.rpc,
+    // Like the real builder, the call accepts a per-request header.
+    rpc: (...args: unknown[]) => {
+      const call = mocks.rpc(...args);
+      return Object.assign(call, { setHeader: () => call });
+    },
     auth: { getSession: mocks.getSession },
   },
 }));
@@ -140,7 +144,7 @@ beforeEach(async () => {
   mocks.storage.setItem.mockImplementation(async (key, value) => { mocks.values.set(key, value); });
   mocks.storage.removeItem.mockImplementation(async key => { mocks.values.delete(key); });
   mocks.rpc.mockImplementation(answer);
-  mocks.getSession.mockImplementation(async () => ({ data: { session: { user: { id: mocks.session.userId } } }, error: null }));
+  mocks.getSession.mockImplementation(async () => ({ data: { session: { user: { id: mocks.session.userId }, access_token: 'synthetic-token' } }, error: null }));
   await launch();
 });
 afterEach(async () => { await unmountAll(); vi.useRealTimers(); });
@@ -912,7 +916,7 @@ describe('the owner’s safety stop', () => {
       await act(async () => { void current.report('plan').then(value => { reported = value; }); });
       await pass(15_000);
       expect(reported).toEqual({ reportId: null });
-      await act(async () => { answerSession({ data: { session: { user: { id: A } } }, error: null }); });
+      await act(async () => { answerSession({ data: { session: { user: { id: A }, access_token: 'synthetic-token' } }, error: null }); });
       await flush();
       expect(operations('record_safety_stop')).toEqual([]);
     });

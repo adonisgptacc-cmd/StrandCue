@@ -38,10 +38,14 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
   RECOVERY_ACTIVE_KEY: 'recovery-active',
   secureStorage: mocks.storage,
   supabase: {
-    rpc: mocks.rpc,
+    // Like the real builder, the call accepts a per-request header.
+    rpc: (...args: unknown[]) => {
+      const call = mocks.rpc(...args);
+      return Object.assign(call, { setHeader: () => call });
+    },
     auth: {
       getUser: mocks.getUser,
-      getSession: async () => ({ data: { session: mocks.session.userId ? { user: { id: mocks.session.userId } } : null }, error: null }),
+      getSession: async () => ({ data: { session: mocks.session.userId ? { user: { id: mocks.session.userId }, access_token: 'synthetic-token' } : null }, error: null }),
       signOut: async () => ({ error: null }),
       onAuthStateChange: (listener: (event: string) => void) => {
         mocks.authListener = listener;

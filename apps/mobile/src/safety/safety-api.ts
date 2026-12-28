@@ -33,24 +33,29 @@ async function limited<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T>
 }
 
 /**
- * The database acts for whoever is signed in, so every call first checks that
- * this is still the account it is meant for. Otherwise one person's unsent stop
- * could be recorded, or another's lifted, after an account switch.
+ * The database acts for whoever's token a request carries, so every call takes
+ * the client and that token from one reading of the session. The caller puts the
+ * token on the request itself: the shared client would otherwise read the session
+ * again when it sends, and an account switch in between would record one person's
+ * unsent stop, or lift another's, under the wrong account.
  */
-async function assertOwner(owner: string, signal: AbortSignal) {
+async function ownerSession(owner: string, signal: AbortSignal) {
   if (!supabase) throw new Error('Safety stop is unavailable until the client is configured');
   const session = await supabase.auth.getSession();
   // The caller has been told this failed, so it must not happen after all.
   if (signal.aborted) throw new Error('safety-stop-timeout');
   if (session.error) throw session.error;
-  if (session.data.session?.user.id !== owner) throw new Error('safety-stop-owner-changed');
-  return supabase;
+  const current = session.data.session;
+  const token = current?.access_token?.trim();
+  if (current?.user.id !== owner || !token) throw new Error('safety-stop-owner-changed');
+  return { client: supabase, token };
 }
 
 async function callRpc(owner: string, name: string, parameters: Record<string, unknown>): Promise<unknown> {
   return limited(async signal => {
-    const client = await assertOwner(owner, signal);
-    const { data, error } = await abortable(client.rpc(name, parameters), signal);
+    const { client, token } = await ownerSession(owner, signal);
+    const request = client.rpc(name, parameters).setHeader('Authorization', `Bearer ${token}`);
+    const { data, error } = await abortable(request, signal);
     if (error) throw error;
     return data as unknown;
   });
@@ -83,8 +88,10 @@ export async function getSafetyStopState(owner: string): Promise<SafetyStopState
 /** Only after the person's explicit yes. Reuse the operation id to retry it. */
 export async function grantSafetyDetailsConsent(owner: string, operationId: string): Promise<void> {
   await limited(async signal => {
-    await assertOwner(owner, signal);
-    await setConsent(operationId, 'safety_report_details', true, signal);
+    const { token } = await ownerSession(owner, signal);
+    const receipt = await setConsent(operationId, 'safety_report_details', true, signal, token);
+    // Saving signs relies on this consent, so a receipt that refuses it is a failure.
+    if (!receipt.granted) throw new Error('safety-stop-consent-refused');
   });
 }
 

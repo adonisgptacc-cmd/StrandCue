@@ -33,14 +33,17 @@ const ConsentListSchema = z.object({
 export type ConsentReceipt = z.output<typeof ConsentReceiptSchema>;
 export type ConsentList = z.output<typeof ConsentListSchema>;
 
-async function callRpc(name: string, parameters: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+async function callRpc(name: string, parameters: Record<string, unknown>, signal?: AbortSignal, accessToken?: string): Promise<unknown> {
   if (!supabase) throw new Error('Consent is unavailable until the client is configured');
-  const { data, error } = await abortable(supabase.rpc(name, parameters), signal);
+  const request = supabase.rpc(name, parameters);
+  // A caller that has already checked whose consent this is binds the request to that account.
+  if (accessToken) request.setHeader('Authorization', `Bearer ${accessToken}`);
+  const { data, error } = await abortable(request, signal);
   if (error) throw error;
   return data;
 }
 
-export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean, signal?: AbortSignal): Promise<ConsentReceipt> {
+export async function setConsent(operationId: string, purpose: ConsentPurpose, granted: boolean, signal?: AbortSignal, accessToken?: string): Promise<ConsentReceipt> {
   const request = z.object({
     operationId: z.string().uuid(),
     purpose: ConsentPurposeSchema,
@@ -50,7 +53,7 @@ export async function setConsent(operationId: string, purpose: ConsentPurpose, g
     p_operation_id: request.operationId,
     p_purpose: request.purpose,
     p_granted: request.granted,
-  }, signal);
+  }, signal, accessToken);
   return ConsentReceiptSchema.parse(data);
 }
 

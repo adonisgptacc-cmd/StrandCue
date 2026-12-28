@@ -75,10 +75,14 @@ vi.mock('../../apps/mobile/src/client.ts', () => ({
   supabase: {
     auth: {
       signOut: mocks.signOut,
-      getSession: async () => ({ data: { session: { user: { id: mocks.sessionOwner.value } } }, error: null }),
+      getSession: async () => ({ data: { session: { user: { id: mocks.sessionOwner.value }, access_token: 'synthetic-token' } }, error: null }),
     },
     from: () => ({ select: () => ({ maybeSingle: async () => ({ data: { username: 'owner_a' }, error: null }) }) }),
-    rpc: mocks.rpc,
+    // Like the real builder, the call accepts a per-request header.
+    rpc: (...args: unknown[]) => {
+      const call = mocks.rpc(...args);
+      return Object.assign(call, { setHeader: () => call });
+    },
   },
 }));
 vi.mock('../../apps/mobile/src/safety/safety-content.ts', async importOriginal => {
